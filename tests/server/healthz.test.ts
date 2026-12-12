@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/server/app.js';
+import { loadConfig } from '../../src/server/config.js';
 
 interface PackageJson {
   version: string;
@@ -12,7 +13,14 @@ const pkg = JSON.parse(
 
 describe('GET /healthz', () => {
   it('returns 200 with status, version and commit', async () => {
-    const app = buildApp();
+    const app = buildApp(
+      loadConfig({
+        DATABASE_URL: 'sqlite:/data/moniki.db',
+        BASE_URL: 'https://wiki.example.com',
+        SECRET_KEY: 'a'.repeat(32),
+        LOG_LEVEL: 'fatal',
+      }),
+    );
     const response = await app.inject({ method: 'GET', url: '/healthz' });
 
     expect(response.statusCode).toBe(200);

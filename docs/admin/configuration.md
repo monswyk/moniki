@@ -1,0 +1,30 @@
+# Configuration
+
+Moniki is configured exclusively through environment variables. Blank values are treated as
+unset. On startup the configuration is validated; every problem produces one English line on
+stderr (variable name and reason, never the value itself) and the process exits with code 1.
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | yes | — | Database connection string: `postgres://…`, `mysql://…` or `sqlite:/data/moniki.db`. |
+| `BASE_URL` | yes | — | Public URL of this instance, e.g. `https://wiki.example.com`. |
+| `SECRET_KEY` | yes | — | Signing secret for sessions and tokens; at least 32 characters. |
+| `STORAGE` | no | `fs` | Attachment storage: `fs` (files under `DATA_DIR/files`) or `s3`. |
+| `S3_ENDPOINT` | only with `STORAGE=s3` | — | S3 endpoint URL. |
+| `S3_BUCKET` | only with `STORAGE=s3` | — | S3 bucket name. |
+| `S3_ACCESS_KEY` | only with `STORAGE=s3` | — | S3 access key id. |
+| `S3_SECRET_KEY` | only with `STORAGE=s3` | — | S3 secret access key. |
+| `S3_REGION` | only with `STORAGE=s3` | — | S3 region. |
+| `MCP_ENABLED` | no | `true` | Enable the MCP server; `true` or `false` (case-insensitive). |
+| `MONIKI_LANGUAGES` | no | (empty) | Comma-separated two-letter language codes to activate, e.g. `de,es,fr`. |
+| `MONIKI_ADMIN_EMAIL` | no; only as a pair | — | Email of the initial instance admin. |
+| `MONIKI_ADMIN_PASSWORD` | no; only as a pair | — | Password of the initial admin; at least 12 characters. |
+| `PORT` | no | `3000` | HTTP listen port (1–65535). |
+| `LOG_LEVEL` | no | `info` | Log level: `fatal`, `error`, `warn`, `info`, `debug` or `trace`. |
+| `DATA_DIR` | no | `/data` | Data directory for uploads and the SQLite database. |
+
+`MONIKI_ADMIN_EMAIL` and `MONIKI_ADMIN_PASSWORD` must be set together or not at all. `S3_*`
+variables that are set while `STORAGE=fs` are ignored.
+
+Logs are JSON on stdout. The fields `req.headers.authorization`, `req.headers.cookie`,
+`*.password` and `*.token` are redacted (value replaced by `[REDACTED]`).
