@@ -1,0 +1,35 @@
+# Moniki – Rules for Hermes cards
+
+These rules apply to every Kanban card of profile `project-moniki`. A card may add rules; it never removes one.
+
+## Scope
+a. Do only the task on the card. No refactoring, renaming or "improvements" outside it. Ideas for other work go into the report, never into code.
+b. Read only what the task needs: this file, the spec files named on the card, and the code you change. Read large files in parts (line ranges). Keep the session small (target < 50k tokens); never paste whole files or long logs into the context (`| tail -50`).
+c. The spec in `docs/spec/` is binding. If the spec and the card contradict each other, follow the card and name the contradiction in the report. If the spec is silent, choose the simplest solution and name it under "decisions".
+
+## Language
+d. Everything in the repository is English: code, identifiers, comments, commit messages, docs, UI source strings. Reports and Kanban comments to the product owner are German (Swiss spelling, "ss" instead of "ß").
+e. No hard-coded UI text. Every user-visible string is an i18n key in `locales/en/*.json`.
+
+## Code
+f. TypeScript strict. No `any` without a comment explaining why. No TODO/FIXME or placeholder code in delivered code.
+g. Database access only through Kysely in `src/server/db/`. Only portable SQL (see `docs/spec/02-data-model.md`). Every query on tenant data filters by `tenant_id` through the repository helpers.
+h. New dependencies only with an OSI license (MIT, Apache-2.0, BSD, ISC, MPL-2.0) or, for fonts, SIL OFL 1.1. Name each new dependency and its license in the report. No TipTap Pro extensions.
+i. No secrets, internal host names, IP addresses or personal data in the repository (public repo). Configuration only via environment variables; document new ones in `.env.example` and `docs/admin/configuration.md`.
+
+## Tests and gate
+j. Every new behaviour has tests (Vitest). Existing tests stay green; change an existing test only if the card requires the changed behaviour, and say so in the report.
+k. Before committing run `npm run gate` (format, lint, typecheck, tests, i18n check). It must be green. If it is red after three correction rounds: commit nothing, comment the failing output (shortened) and request review.
+
+## Git
+l. Work on `main` in `/opt/data/projekte/moniki` unless the card says otherwise. Start with `git fetch && git pull --ff-only`.
+m. One commit per card. Stage files explicitly (`git add <file> …`, never `git add -A`). Conventional commit message (`feat: …`, `fix: …`, `docs: …`, `chore: …`, `test: …`). Last line of the message: `Co-Authored-By: Qwen 3.8 Flash`.
+n. Push with `git push origin main` after `git fetch && git merge-base --is-ancestor origin/main HEAD`. Never force-push. Never create tags (tags are set by Torsten only).
+o. Version: bump the patch version in `package.json` (and `package-lock.json`) once per card that changes code (`npm version patch --no-git-tag-version`). Docs-only cards do not bump.
+p. Append one entry to `docs/development.md` (max 8 lines): date, card title, what changed, decisions, open points.
+
+## Interruptions
+q. The Hermes host has an offline backup every Wednesday at 06:00 (short downtime). If a card is interrupted, resume from the git state: check `git status` and `git log -3` first, never redo completed steps blindly.
+
+## Finish
+r. Report (German): what was done, changed files, test result (count), commit hash, version, decisions, contradictions, open points. Then `kanban_request_review`. Do not create follow-up cards.

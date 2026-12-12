@@ -1,0 +1,40 @@
+# Moniki – Overview
+
+Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/moniki` (public, MIT license).
+
+## Requirements
+| # | Requirement |
+|---|---|
+| R1 | WYSIWYG editor (TipTap/ProseMirror), tables, images from clipboard, slash menu |
+| R2 | Good look and feel: typography, reading width, light/dark, edit without page change |
+| R3 | Links between all levels and to headings; stable through rename/move; backlinks |
+| R4 | Simple mouse use: drag & drop in tree, editor, tree → editor, file drop |
+| R5 | Full-text search across all levels, filters, quick search `Cmd+K` |
+| R6 | Structure: Tenant → Organization → Project → Book → Chapter → Page; pages in a chapter or directly in a book; sub-pages of any depth |
+| R7 | Portable SQL: PostgreSQL ≥ 15, MySQL 8 / MariaDB 11, SQLite |
+| R8 | Built-in MCP server exposing every function |
+| R9 | One Node process, target < 250 MB RSS, limit 512 MB under load (20 open editor sessions) |
+| R10 | Markdown export (page … project, ZIP with attachments) |
+| R11 | Project language English (code, commits, docs) |
+| R12 | UI in English; translations are add-ons; DE, ES, FR shipped in the repo, installable separately |
+| R13 | Multi-user, multi-tenant in one instance, data strictly separated |
+| R14 | Delivery: Docker image, `compose.yaml`, Unraid template |
+| R15 | Real-time collaboration (several users in one page) |
+| R16 | Page comments and inline comments |
+| R17 | Imports: Markdown/Obsidian, Confluence (HTML space export), Wiki.js |
+
+## Out of scope
+Office document editing, whiteboards, Notion-like databases, AI features inside the UI (AI comes via MCP), native mobile apps, translation of page content.
+
+## Spec files
+| File | Content |
+|---|---|
+| 01-architecture.md | stack, repo layout, service layer, config, delivery, versioning |
+| 02-data-model.md | tables, portable SQL rules, migrations |
+| 03-hierarchy-permissions.md | tenants, hierarchy, roles, auth |
+| 04-editor-collaboration.md | editor blocks, drag & drop, collaboration, versions, comments |
+| 05-links-search.md | links, anchors, backlinks, search |
+| 06-mcp.md | MCP server, auth, tools |
+| 07-i18n-addons.md | i18n, language add-ons |
+| 08-export-import.md | Markdown export/import, Confluence/Wiki.js import |
+| 09-ui-design.md | layout, typography, design tokens |
