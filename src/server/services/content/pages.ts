@@ -1,0 +1,411 @@
+import { z } from 'zod';
+import type { Kysely } from 'kysely';
+import { scoped } from '../../db/repositories/scoped.js';
+import type { Database } from '../../db/schema.js';
+import { newId } from '../../db/util.js';
+import { effectiveRole } from '../../permissions/engine.js';
+import { defineService } from '../define.js';
+import { NotFoundError } from '../errors.js';
+import { requireTenantContext } from '../hierarchy/organizations.js';
+import { nextPosition } from '../hierarchy/position.js';
+
+/**
+ * Page structure services (docs/spec/02 Placement rules, docs/spec/04
+ * "Publish and versions"; card 14). This card covers only the structure:
+ * a page is created as a `draft` at version 0 with its content stored as
+ * text, and read back with its breadcrumb. Content editing, publishing and
+ * the version history arrive in later cards — publish will write
+ * `content_json`, bump `version` and insert `page_versions` (spec 04), and
+ * readers only ever see published pages (spec 04), which `pages.get`
+ * enforces with 404 so drafts stay editor-only.
+ *
+ * Placement (spec 02): exactly one of `bookId` (top level in a book),
+ * `chapterId` (chapter top level) or `parentPageId` (sub-page) — other
+ * combinations are 400. The book/chapter columns are derived from the
+ * placement: a chapter contributes its book, a parent page contributes its
+ * book and its chapter (a sub-page's `chapter_id` equals the parent's). The
+ * permission object is derived the same way: the engine resolves chapter
+ * and page targets through their book (spec 03: pages have no own grants),
+ * so `edit` is always enforced on the book and unknown, foreign or
+ * soft-deleted placement targets answer 404 before any insert.
+ *
+ * Card 12/13 patterns reused: `requireTenantContext`, `nextPosition` over
+ * the live siblings of the same placement, live-row honesty guards, audit
+ * stamps, soft-deleted rows and deleted-ancestor chains invisible
+ * everywhere.
+ */
+
+const ID_MAX = 64;
+const TITLE_MAX = 200; // pages.title is varchar(200)
+const SLUG_MAX = 80; // card 14: slugs are capped at 80 characters
+
+const titleSchema = z.string().trim().min(1).max(TITLE_MAX);
+const idSchema = z.string().min(1).max(ID_MAX);
+
+/** What a brand-new draft page carries as published content when the caller
+ * supplies none (spec 04: readers see `content_json`; the editor card will
+ * replace it through the first publish). */
+const EMPTY_CONTENT_DOC = '{"type":"doc","content":[]}';
+
+/**
+ * URL slug from a title (card 14): lower-case, only `a-z0-9-`, max 80
+ * characters. German umlauts and `ss` are transliterated the way German
+ * readers expect (ae/oe/ue/ss); everything else loses accents through NFD
+ * decomposition; every other run of characters collapses into one hyphen;
+ * leading/trailing hyphens go. A title without any sluggable character
+ * falls back to `page` — slugs carry no uniqueness constraint, so a
+ * constant fallback cannot collide with a DB rule.
+ */
+export function slugify(title: string): string {
+  const transliterated = title
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '');
+  const cleaned = transliterated
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, SLUG_MAX)
+    .replace(/-+$/g, '');
+  return cleaned === '' ? 'page' : cleaned;
+}
+
+/** A page's structural row as the API and the MCP tools see it. */
+const pageSchema = z.object({
+  id: z.string(),
+  bookId: z.string(),
+  chapterId: z.string().nullable(),
+  parentPageId: z.string().nullable(),
+  title: z.string(),
+  slug: z.string(),
+  status: z.enum(['draft', 'published']),
+  version: z.number().int(),
+  position: z.number().int(),
+});
+
+const objectRoleSchema = z.enum(['admin', 'editor', 'reader', 'none']);
+
+/** One breadcrumb step: id plus title, uniform across the levels. */
+const crumbSchema = z.object({ id: z.string(), title: z.string() });
+
+const breadcrumbSchema = z.object({
+  organization: crumbSchema,
+  project: crumbSchema,
+  book: crumbSchema,
+  chapter: crumbSchema.nullable(),
+  /** Ancestor pages root-most first (immediate parent last). */
+  parents: z.array(crumbSchema),
+});
+
+type PageRow = z.infer<typeof pageSchema>;
+
+function toPage(row: {
+  id: string;
+  book_id: string;
+  chapter_id: string | null;
+  parent_page_id: string | null;
+  title: string;
+  slug: string;
+  status: string;
+  version: number;
+  position: number;
+}): PageRow {
+  return {
+    id: row.id,
+    bookId: row.book_id,
+    chapterId: row.chapter_id,
+    parentPageId: row.parent_page_id,
+    title: row.title,
+    slug: row.slug,
+    status: row.status === 'published' ? 'published' : 'draft',
+    version: Number(row.version),
+    position: Number(row.position),
+  };
+}
+
+/** The live page row, or undefined for foreign/unknown/deleted ids. */
+async function livePageRow(
+  db: Kysely<Database>,
+  tenantId: string,
+  id: string,
+): Promise<PageRow | undefined> {
+  const row = await scoped(db, tenantId)
+    .selectFrom('pages')
+    .select([
+      'id',
+      'book_id',
+      'chapter_id',
+      'parent_page_id',
+      'title',
+      'slug',
+      'status',
+      'version',
+      'position',
+    ])
+    .where('id', '=', id)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
+  return row === undefined ? undefined : toPage(row);
+}
+
+/** The live chapter row (placement/breadcrumb columns only), or undefined
+ * for foreign/unknown/deleted ids. */
+async function liveChapterRow(
+  db: Kysely<Database>,
+  tenantId: string,
+  id: string,
+): Promise<{ id: string; bookId: string; title: string } | undefined> {
+  const row = await scoped(db, tenantId)
+    .selectFrom('chapters')
+    .select(['id', 'book_id', 'title'])
+    .where('id', '=', id)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
+  return row === undefined ? undefined : { id: row.id, bookId: row.book_id, title: row.title };
+}
+
+export const pagesCreateService = defineService({
+  name: 'pages.create',
+  description:
+    'Creates a page as a draft at version 0: pass exactly one of bookId (top level in the book), chapterId (chapter top level) or parentPageId (sub-page, inheriting its chapter). Requires edit on the book.',
+  input: z
+    .object({
+      bookId: idSchema.optional(),
+      chapterId: idSchema.optional(),
+      parentPageId: idSchema.optional(),
+      title: titleSchema,
+      // Stored verbatim as JSON text when given; any JSON value is accepted
+      // (editor-schema validation belongs to the later editor/publish card).
+      contentJson: z.unknown().optional(),
+    })
+    .refine(
+      (input) =>
+        [input.bookId, input.chapterId, input.parentPageId].filter((v) => v !== undefined)
+          .length === 1,
+      { message: 'Provide exactly one of bookId, chapterId or parentPageId' },
+    ),
+  output: pageSchema,
+  // The engine resolves chapter/page targets through their book, so this
+  // always enforces `edit` on the book the page lands in — and 404s
+  // unknown, foreign or soft-deleted placement targets.
+  permission: {
+    action: 'edit',
+    object: (input) =>
+      input.bookId !== undefined
+        ? { type: 'book', id: input.bookId }
+        : input.chapterId !== undefined
+          ? { type: 'chapter', id: input.chapterId }
+          : // The input refine guarantees exactly one placement field, so
+            // the parent id is present whenever this branch runs.
+            { type: 'page', id: input.parentPageId! },
+  },
+  http: { method: 'POST', path: '/api/pages' },
+  mcp: { tool: 'create_page' },
+  handler: async (ctx, input) => {
+    const { tenantId } = requireTenantContext(ctx, 'Page administration');
+    const db = scoped(ctx.db, tenantId);
+    // Resolve the placement. The engine already accepted `edit` on the book
+    // behind the given target, so the target exists with a fully live
+    // chain; the live-row reads are the card 13 honesty guard, not the
+    // security boundary.
+    let bookId: string;
+    let chapterId: string | null;
+    let parentPageId: string | null;
+    if (input.parentPageId !== undefined) {
+      const parent = await livePageRow(ctx.db, tenantId, input.parentPageId);
+      if (parent === undefined) {
+        throw new NotFoundError();
+      }
+      bookId = parent.bookId;
+      // Spec 02: a sub-page's chapter equals the parent's.
+      chapterId = parent.chapterId;
+      parentPageId = parent.id;
+    } else if (input.chapterId !== undefined) {
+      const chapter = await liveChapterRow(ctx.db, tenantId, input.chapterId);
+      if (chapter === undefined) {
+        throw new NotFoundError();
+      }
+      bookId = chapter.bookId;
+      chapterId = chapter.id;
+      parentPageId = null;
+    } else {
+      // Exactly one placement field survives the refine, so this branch
+      // only ever runs with an explicit book id.
+      bookId = input.bookId!;
+      chapterId = null;
+      parentPageId = null;
+    }
+    // Siblings are the live pages of the same placement: children of the
+    // same parent, the top level of the same chapter, or the top level of
+    // the book (neither chapter nor parent).
+    let siblingRows = db.selectFrom('pages').select('position').where('deleted_at', 'is', null);
+    if (parentPageId !== null) {
+      siblingRows = siblingRows.where('parent_page_id', '=', parentPageId);
+    } else if (chapterId !== null) {
+      siblingRows = siblingRows
+        .where('book_id', '=', bookId)
+        .where('chapter_id', '=', chapterId)
+        .where('parent_page_id', 'is', null);
+    } else {
+      siblingRows = siblingRows
+        .where('book_id', '=', bookId)
+        .where('chapter_id', 'is', null)
+        .where('parent_page_id', 'is', null);
+    }
+    const siblings = await siblingRows.execute();
+    const position = nextPosition(siblings.map((row) => row.position));
+    const slug = slugify(input.title);
+    const id = newId();
+    const now = ctx.now().getTime();
+    const createdBy = ctx.user!.id;
+    const contentJson =
+      input.contentJson === undefined ? EMPTY_CONTENT_DOC : JSON.stringify(input.contentJson);
+    await db
+      .insertInto('pages', {
+        id,
+        book_id: bookId,
+        chapter_id: chapterId,
+        parent_page_id: parentPageId,
+        title: input.title,
+        slug,
+        content_json: contentJson,
+        version: 0,
+        status: 'draft',
+        position,
+        created_at: now,
+        updated_at: now,
+        created_by: createdBy,
+        updated_by: createdBy,
+      })
+      .execute();
+    return {
+      id,
+      bookId,
+      chapterId,
+      parentPageId,
+      title: input.title,
+      slug,
+      status: 'draft' as const,
+      version: 0,
+      position,
+    };
+  },
+});
+
+export const pagesGetService = defineService({
+  name: 'pages.get',
+  description:
+    "Reads one page: structure, published content, breadcrumb (organization, project, book, chapter, parent pages) and the caller's role. Drafts are visible to editors only — readers get 404 on them.",
+  input: z.object({ id: idSchema }),
+  output: pageSchema.extend({
+    contentJson: z.string().nullable(),
+    role: objectRoleSchema,
+    breadcrumb: breadcrumbSchema,
+  }),
+  // The engine resolves pages through their book and 404s deleted pages or
+  // deleted-ancestor chains; `read` maps to reader-or-above (spec 03).
+  permission: {
+    action: 'read',
+    object: (input) => ({ type: 'page', id: input.id }),
+  },
+  http: { method: 'GET', path: '/api/pages/:id' },
+  mcp: { tool: 'get_page_meta' },
+  handler: async (ctx, { id }) => {
+    const { tenantId } = requireTenantContext(ctx, 'Reading pages');
+    const db = scoped(ctx.db, tenantId);
+    // The pipeline consulted the same resolution (memoised on the request),
+    // so this is free and only widens the result into the response.
+    const role = await effectiveRole(ctx, { type: 'page', id });
+    const page = await livePageRow(ctx.db, tenantId, id);
+    if (page === undefined) {
+      throw new NotFoundError();
+    }
+    // Spec 04: drafts are visible to editors only — for readers a draft
+    // page answers exactly like a missing one.
+    if (page.status === 'draft' && role !== 'editor' && role !== 'admin') {
+      throw new NotFoundError();
+    }
+    // Breadcrumb. The engine guarantees the book chain is live; the
+    // live-row guards keep the answer aligned with the card 12/13 doctrine
+    // that soft-deleted containers are invisible — a page whose chapter or
+    // parent page is trashed is invisible with it.
+    const book = await db
+      .selectFrom('books')
+      .select(['id', 'project_id', 'name'])
+      .where('id', '=', page.bookId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    if (book === undefined) {
+      throw new NotFoundError();
+    }
+    const project = await db
+      .selectFrom('projects')
+      .select(['id', 'organization_id', 'name'])
+      .where('id', '=', book.project_id)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    if (project === undefined) {
+      throw new NotFoundError();
+    }
+    const organization = await db
+      .selectFrom('organizations')
+      .select(['id', 'name'])
+      .where('id', '=', project.organization_id)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    if (organization === undefined) {
+      throw new NotFoundError();
+    }
+    let chapter: { id: string; title: string } | null = null;
+    if (page.chapterId !== null) {
+      const chapterRow = await liveChapterRow(ctx.db, tenantId, page.chapterId);
+      if (chapterRow === undefined) {
+        throw new NotFoundError();
+      }
+      chapter = { id: chapterRow.id, title: chapterRow.title };
+    }
+    // Ancestors nearest-first, then reversed to root-most first. The cap is
+    // a cycle guard for malformed data; real chains are far shorter.
+    const ancestors: { id: string; title: string }[] = [];
+    let cursor: string | null = page.parentPageId;
+    while (cursor !== null) {
+      if (ancestors.length >= 100) {
+        throw new NotFoundError();
+      }
+      const ancestor = await db
+        .selectFrom('pages')
+        .select(['id', 'title', 'parent_page_id'])
+        .where('id', '=', cursor)
+        .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+      if (ancestor === undefined) {
+        throw new NotFoundError();
+      }
+      ancestors.push({ id: ancestor.id, title: ancestor.title });
+      cursor = ancestor.parent_page_id;
+    }
+    const contentRow = await db
+      .selectFrom('pages')
+      .select('content_json')
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return {
+      ...page,
+      contentJson: contentRow?.content_json ?? null,
+      role,
+      breadcrumb: {
+        organization: { id: organization.id, title: organization.name },
+        project: { id: project.id, title: project.name },
+        book: { id: book.id, title: book.name },
+        chapter,
+        parents: ancestors.reverse(),
+      },
+    };
+  },
+});
+
+/** Page services registered with every instance. */
+export const pageServices = [pagesCreateService, pagesGetService];

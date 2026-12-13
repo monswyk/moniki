@@ -1,0 +1,578 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Kysely } from 'kysely';
+import { buildApp } from '../../../../src/server/app.js';
+import { hashPassword } from '../../../../src/server/auth/password.js';
+import { resetLoginRateLimiter } from '../../../../src/server/auth/services.js';
+import { loadConfig } from '../../../../src/server/config.js';
+import { scoped } from '../../../../src/server/db/repositories/scoped.js';
+import type { DatabaseHandle } from '../../../../src/server/db/index.js';
+import type {
+  Database,
+  ObjectRole,
+  PageStatus,
+  TenantRole,
+} from '../../../../src/server/db/schema.js';
+import { newId, nowMs } from '../../../../src/server/db/util.js';
+import { slugify } from '../../../../src/server/services/content/pages.js';
+import { testDb } from '../../../db/helpers.js';
+import { testEnv } from '../helpers.js';
+
+const PASSWORD = 'correct-' + 'horse-22';
+
+/** Opens a migrated database plus an app over it; every test gets its own pair. */
+async function openTest() {
+  const handle: DatabaseHandle = await testDb();
+  const app = buildApp(loadConfig(testEnv()), { db: handle, migrate: false });
+  return { handle, db: handle.db, app };
+}
+
+type TestApp = Awaited<ReturnType<typeof openTest>>['app'];
+
+async function seedTenant(db: Kysely<Database>, key: string): Promise<string> {
+  const id = newId();
+  await db
+    .insertInto('tenants')
+    .values({
+      id,
+      key,
+      name: `Tenant ${key}`,
+      status: 'active',
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+  return id;
+}
+
+async function seedUser(db: Kysely<Database>, email: string, name: string): Promise<string> {
+  const id = newId();
+  await db
+    .insertInto('users')
+    .values({
+      id,
+      email: email.toLowerCase(),
+      name,
+      password_hash: await hashPassword(PASSWORD),
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+  return id;
+}
+
+async function seedMembership(
+  db: Kysely<Database>,
+  tenantId: string,
+  userId: string,
+  role: TenantRole,
+): Promise<void> {
+  await scoped(db, tenantId)
+    .insertInto('tenant_members', {
+      id: newId(),
+      user_id: userId,
+      role,
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+}
+
+async function seedOrganization(
+  db: Kysely<Database>,
+  tenantId: string,
+  key: string,
+): Promise<string> {
+  const id = newId();
+  await scoped(db, tenantId)
+    .insertInto('organizations', {
+      id,
+      key,
+      name: `Organization ${key}`,
+      position: 1024,
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+  return id;
+}
+
+async function seedProject(
+  db: Kysely<Database>,
+  tenantId: string,
+  organizationId: string,
+  key: string,
+): Promise<string> {
+  const id = newId();
+  await scoped(db, tenantId)
+    .insertInto('projects', {
+      id,
+      organization_id: organizationId,
+      key,
+      name: `Project ${key}`,
+      position: 1024,
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+  return id;
+}
+
+async function seedBook(
+  db: Kysely<Database>,
+  tenantId: string,
+  projectId: string,
+  name: string,
+): Promise<string> {
+  const id = newId();
+  await scoped(db, tenantId)
+    .insertInto('books', {
+      id,
+      project_id: projectId,
+      name,
+      position: 1024,
+      is_public: false,
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+  return id;
+}
+
+async function seedChapter(
+  db: Kysely<Database>,
+  tenantId: string,
+  bookId: string,
+  options: { title?: string; position?: number; deletedAt?: number } = {},
+): Promise<string> {
+  const id = newId();
+  await scoped(db, tenantId)
+    .insertInto('chapters', {
+      id,
+      book_id: bookId,
+      title: options.title ?? 'Seeded chapter',
+      position: options.position ?? 1024,
+      deleted_at: options.deletedAt ?? null,
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+  return id;
+}
+
+interface PageSeedOptions {
+  chapterId?: string;
+  parentPageId?: string;
+  title?: string;
+  slug?: string;
+  status?: PageStatus;
+  version?: number;
+  position?: number;
+  contentJson?: string;
+  deletedAt?: number;
+}
+
+async function seedPage(
+  db: Kysely<Database>,
+  tenantId: string,
+  bookId: string,
+  options: PageSeedOptions = {},
+): Promise<string> {
+  const id = newId();
+  await scoped(db, tenantId)
+    .insertInto('pages', {
+      id,
+      book_id: bookId,
+      chapter_id: options.chapterId ?? null,
+      parent_page_id: options.parentPageId ?? null,
+      title: options.title ?? 'Seeded page',
+      slug: options.slug ?? 'seeded-page',
+      content_json: options.contentJson ?? '{"type":"doc","content":[]}',
+      version: options.version ?? 0,
+      status: options.status ?? 'draft',
+      position: options.position ?? 1024,
+      deleted_at: options.deletedAt ?? null,
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+  return id;
+}
+
+async function seedGrant(
+  db: Kysely<Database>,
+  tenantId: string,
+  objectType: 'organization' | 'project' | 'book',
+  objectId: string,
+  userId: string,
+  role: ObjectRole,
+): Promise<void> {
+  await scoped(db, tenantId)
+    .insertInto('permissions', {
+      id: newId(),
+      object_type: objectType,
+      object_id: objectId,
+      principal_type: 'user',
+      principal_id: userId,
+      role,
+      created_at: nowMs(),
+      updated_at: nowMs(),
+    })
+    .execute();
+}
+
+/** Signs in and hands back the ready-to-use Cookie request header. */
+async function signIn(app: TestApp, email: string): Promise<string> {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email, password: PASSWORD },
+  });
+  const raw = (response.headers as Record<string, string | string[] | undefined>)['set-cookie'];
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (first === undefined) {
+    throw new Error('expected a set-cookie header');
+  }
+  return first.split(';')[0]!;
+}
+
+interface PageJson {
+  id: string;
+  bookId: string;
+  chapterId: string | null;
+  parentPageId: string | null;
+  title: string;
+  slug: string;
+  status: PageStatus;
+  version: number;
+  position: number;
+}
+
+interface PageGetJson extends PageJson {
+  contentJson: string | null;
+  role: ObjectRole;
+  breadcrumb: {
+    organization: { id: string; title: string };
+    project: { id: string; title: string };
+    book: { id: string; title: string };
+    chapter: { id: string; title: string } | null;
+    parents: { id: string; title: string }[];
+  };
+}
+
+function errorCode(response: { json(): unknown }): string {
+  return (response.json() as { error: { code: string } }).error.code;
+}
+
+describe('Page services over HTTP', () => {
+  beforeEach(() => {
+    resetLoginRateLimiter();
+  });
+
+  it('creates pages in each placement, deriving book and chapter', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    const chapterId = await seedChapter(db, tenantId, bookId, { title: 'Chapter One' });
+
+    const create = async (payload: object) =>
+      await app.inject({ method: 'POST', url: '/api/pages', payload, headers: { cookie } });
+
+    // Placement one: top level in the book.
+    const top = (await create({ bookId, title: 'Book Top' })).json() as PageJson;
+    expect(top).toEqual({
+      id: top.id,
+      bookId,
+      chapterId: null,
+      parentPageId: null,
+      title: 'Book Top',
+      slug: 'book-top',
+      status: 'draft',
+      version: 0,
+      position: 1024,
+    });
+
+    // Placement two: chapter top level — the book is derived from the chapter.
+    const inChapter = (await create({ chapterId, title: 'Chapter Top' })).json() as PageJson;
+    expect(inChapter.bookId).toBe(bookId);
+    expect(inChapter.chapterId).toBe(chapterId);
+    expect(inChapter.parentPageId).toBeNull();
+    expect(inChapter.position).toBe(1024);
+
+    // Placement three: sub-page — book AND chapter are inherited from the
+    // parent (spec 02: a sub-page's chapter equals the parent's).
+    const sub = (await create({ parentPageId: inChapter.id, title: 'Sub' })).json() as PageJson;
+    expect(sub.bookId).toBe(bookId);
+    expect(sub.chapterId).toBe(chapterId);
+    expect(sub.parentPageId).toBe(inChapter.id);
+    expect(sub.position).toBe(1024);
+
+    // A second book-top page continues the position grid; chapter and
+    // book placements keep separate sibling lists.
+    const second = (await create({ bookId, title: 'Second Top' })).json() as PageJson;
+    expect(second.position).toBe(2048);
+
+    // Draft, version 0, empty doc and audit stamps land in the row.
+    const row = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select(['content_json', 'status', 'version', 'created_by', 'updated_by', 'created_at'])
+      .where('id', '=', top.id)
+      .executeTakeFirstOrThrow();
+    expect(row.content_json).toBe('{"type":"doc","content":[]}');
+    expect(row.status).toBe('draft');
+    expect(row.version).toBe(0);
+    expect(row.created_by).toBe(ada);
+    expect(row.updated_by).toBe(ada);
+
+    // Given content is stored verbatim as JSON text.
+    const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const withContent = (
+      await create({ bookId, title: 'With Content', contentJson: doc })
+    ).json() as PageJson;
+    const contentRow = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select('content_json')
+      .where('id', '=', withContent.id)
+      .executeTakeFirstOrThrow();
+    expect(contentRow.content_json).toBe(JSON.stringify(doc));
+  });
+
+  it('rejects every invalid placement combination with 400', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    const chapterId = await seedChapter(db, tenantId, bookId);
+    const pageId = await seedPage(db, tenantId, bookId, { chapterId });
+
+    const invalid = [
+      { title: 'No placement' },
+      { bookId, chapterId, title: 'Book and chapter' },
+      { bookId, parentPageId: pageId, title: 'Book and parent' },
+      { chapterId, parentPageId: pageId, title: 'Chapter and parent' },
+      { bookId, chapterId, parentPageId: pageId, title: 'All three' },
+    ];
+    for (const payload of invalid) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload,
+        headers: { cookie },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(errorCode(response)).toBe('validation_error');
+    }
+    // Unknown placement targets behave like missing pages (engine 404) and
+    // a soft-deleted chapter like a missing chapter.
+    const trashedChapter = await seedChapter(db, tenantId, bookId, { deletedAt: nowMs() });
+    for (const payload of [
+      { bookId: 'no-such-book', title: 'Unknown book' },
+      { chapterId: 'no-such-chapter', title: 'Unknown chapter' },
+      { parentPageId: 'no-such-page', title: 'Unknown parent' },
+      { chapterId: trashedChapter, title: 'Trashed chapter' },
+    ]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload,
+        headers: { cookie },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(errorCode(response)).toBe('not_found');
+    }
+  });
+
+  it('derives slugs: umlauts, accents, special characters, caps, length', () => {
+    expect(slugify('Book Top')).toBe('book-top');
+    expect(slugify('Grüße, Welt!')).toBe('gruesse-welt');
+    expect(slugify('ÄÖÜ äöü ß')).toBe('aeoeue-aeoeue-ss');
+    expect(slugify('Café naïve')).toBe('cafe-naive');
+    expect(slugify('  --Hello--  World-- ')).toBe('hello-world');
+    expect(slugify('A/B\\C?D=E&F')).toBe('a-b-c-d-e-f');
+    // Å decomposes to a; Æ and Ø have no ASCII transliteration and drop.
+    expect(slugify('ÆØÅ test')).toBe('a-test');
+    expect(slugify('!!! ???')).toBe('page');
+    expect(slugify('   ')).toBe('page');
+    const long = slugify('word '.repeat(40).trim());
+    expect(long.length).toBeLessThanOrEqual(80);
+    expect(long).not.toMatch(/-$/);
+    // The cap never cuts in the middle leaving a dangling hyphen.
+    expect(slugify('x'.repeat(79) + '-yz')).toBe('x'.repeat(79));
+  });
+
+  it('generates the slug from the title on create', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/pages',
+      payload: { bookId, title: 'Einführung & Überblick 2026!' },
+      headers: { cookie },
+    });
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as PageJson).slug).toBe('einfuehrung-ueberblick-2026');
+  });
+
+  it('reads a page with breadcrumb, content and caller role', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const bob = await seedUser(db, 'bob@example.com', 'Bob');
+    await seedMembership(db, tenantId, bob, 'user');
+    const adaCookie = await signIn(app, 'ada@example.com');
+    const bobCookie = await signIn(app, 'bob@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    await seedGrant(db, tenantId, 'book', bookId, bob, 'reader');
+    const chapterId = await seedChapter(db, tenantId, bookId, { title: 'Chapter One' });
+    const ancestor = await seedPage(db, tenantId, bookId, {
+      chapterId,
+      title: 'Middle',
+      status: 'published',
+    });
+    const leaf = await seedPage(db, tenantId, bookId, {
+      parentPageId: ancestor,
+      // Spec 02 invariant that pages.create enforces: a sub-page's chapter
+      // equals the parent's, so the seed carries it too.
+      chapterId,
+      title: 'Leaf',
+      status: 'published',
+      contentJson: '{"type":"doc","content":[1]}',
+    });
+
+    const get = async (id: string, cookie: string) =>
+      await app.inject({ method: 'GET', url: `/api/pages/${id}`, headers: { cookie } });
+
+    const response = await get(leaf, adaCookie);
+    expect(response.statusCode).toBe(200);
+    const json = response.json() as PageGetJson;
+    expect(json.status).toBe('published');
+    expect(json.role).toBe('admin');
+    expect(json.contentJson).toBe('{"type":"doc","content":[1]}');
+    expect(json.breadcrumb).toEqual({
+      organization: { id: orgId, title: 'Organization org-one' },
+      project: { id: projectId, title: 'Project p-one' },
+      book: { id: bookId, title: 'Book One' },
+      chapter: { id: chapterId, title: 'Chapter One' },
+      // Root-most first: the immediate parent comes last.
+      parents: [{ id: ancestor, title: 'Middle' }],
+    });
+
+    // A published page is readable by readers; they see role `reader`.
+    const asReader = await get(leaf, bobCookie);
+    expect(asReader.statusCode).toBe(200);
+    expect((asReader.json() as PageGetJson).role).toBe('reader');
+
+    // Drafts stay editor-only: for the reader a draft answers like a
+    // missing page (spec 04), while the admin reads it.
+    const draft = await seedPage(db, tenantId, bookId, { title: 'Draft page' });
+    expect((await get(draft, bobCookie)).statusCode).toBe(404);
+    expect((await get(draft, adaCookie)).statusCode).toBe(200);
+
+    // Unknown ids and soft-deleted ancestors stay invisible.
+    expect((await get('no-such-page', adaCookie)).statusCode).toBe(404);
+    const trashedParent = await seedPage(db, tenantId, bookId, {
+      title: 'Trashed parent',
+      deletedAt: nowMs(),
+    });
+    const underTrashed = await seedPage(db, tenantId, bookId, {
+      parentPageId: trashedParent,
+      title: 'Under trashed',
+      status: 'published',
+    });
+    expect((await get(underTrashed, adaCookie)).statusCode).toBe(404);
+    const trashedChapter = await seedChapter(db, tenantId, bookId, { deletedAt: nowMs() });
+    const underTrashedChapter = await seedPage(db, tenantId, bookId, {
+      chapterId: trashedChapter,
+      title: 'Under trashed chapter',
+      status: 'published',
+    });
+    expect((await get(underTrashedChapter, adaCookie)).statusCode).toBe(404);
+    // The page itself can be soft-deleted too.
+    const deletedPage = await seedPage(db, tenantId, bookId, {
+      title: 'Deleted',
+      status: 'published',
+      deletedAt: nowMs(),
+    });
+    expect((await get(deletedPage, adaCookie)).statusCode).toBe(404);
+  });
+
+  it('enforces edit on the book and the anonymous rules', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const bob = await seedUser(db, 'bob@example.com', 'Bob');
+    const cara = await seedUser(db, 'cara@example.com', 'Cara');
+    await seedMembership(db, tenantId, bob, 'user');
+    await seedMembership(db, tenantId, cara, 'user');
+    const adaCookie = await signIn(app, 'ada@example.com');
+    const bobCookie = await signIn(app, 'bob@example.com');
+    const caraCookie = await signIn(app, 'cara@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    await seedGrant(db, tenantId, 'book', bookId, bob, 'reader');
+    await seedGrant(db, tenantId, 'book', bookId, cara, 'editor');
+
+    const create = async (cookie: string) =>
+      await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload: { bookId, title: 'New page' },
+        headers: { cookie },
+      });
+
+    expect((await create(bobCookie)).statusCode).toBe(403);
+    expect((await create(caraCookie)).statusCode).toBe(200);
+
+    // Anonymous callers never reach the engine (pipeline 401 on both routes).
+    const anonCreate = await app.inject({
+      method: 'POST',
+      url: '/api/pages',
+      payload: { bookId, title: 'Anon' },
+    });
+    expect(anonCreate.statusCode).toBe(401);
+    expect(errorCode(anonCreate)).toBe('unauthorized');
+    const anonGet = await app.inject({ method: 'GET', url: `/api/pages/${bookId}` });
+    expect(anonGet.statusCode).toBe(401);
+
+    // A page of another tenant is unreachable: create under it and read it
+    // both answer 404.
+    const otherTenant = await seedTenant(db, 'other');
+    const otherOrg = await seedOrganization(db, otherTenant, 'org-x');
+    const otherProject = await seedProject(db, otherTenant, otherOrg, 'p-x');
+    const otherBook = await seedBook(db, otherTenant, otherProject, 'Foreign Book');
+    const foreignPage = await seedPage(db, otherTenant, otherBook, { title: 'Foreign' });
+    const crossCreate = await app.inject({
+      method: 'POST',
+      url: '/api/pages',
+      payload: { parentPageId: foreignPage, title: 'Cross' },
+      headers: { cookie: caraCookie },
+    });
+    expect(crossCreate.statusCode).toBe(404);
+    const crossGet = await app.inject({
+      method: 'GET',
+      url: `/api/pages/${foreignPage}`,
+      headers: { cookie: adaCookie },
+    });
+    expect(crossGet.statusCode).toBe(404);
+  });
+});

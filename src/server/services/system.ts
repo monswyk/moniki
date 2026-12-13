@@ -7,6 +7,8 @@ import { adminUserServices } from './admin/users.js';
 import { accountServices } from './account/account.js';
 import { bookServices } from './content/books.js';
 import { chapterServices } from './content/chapters.js';
+import { pageServices } from './content/pages.js';
+import { treeServices } from './content/tree.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
 import { organizationServices } from './hierarchy/organizations.js';
 import { projectServices } from './hierarchy/projects.js';
@@ -42,5 +44,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...projectServices,
   ...bookServices,
   ...chapterServices,
+  ...pageServices,
+  ...treeServices,
   ...accountServices,
 ];
