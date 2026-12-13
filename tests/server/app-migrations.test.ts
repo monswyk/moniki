@@ -16,7 +16,7 @@ function makeConfig(): AppConfig {
 
 async function expectMigrated(db: Kysely<Database>): Promise<void> {
   const count = await sql<{ n: number }>`select count(*) as n from kysely_migration`.execute(db);
-  expect(count.rows[0]?.n).toBe(2);
+  expect(count.rows[0]?.n).toBe(3);
   const tables = await sql<{ name: string }>`
     select name from sqlite_master where type = 'table' and name = 'users'
   `.execute(db);

@@ -4,5 +4,6 @@
   "validation": "Invalid request",
   "unauthorized": "Authentication required",
   "forbidden": "Not allowed",
-  "conflict": "Conflicts with the current state"
+  "conflict": "Conflicts with the current state",
+  "tooManyAttempts": "Too many failed attempts. Try again later."
 }

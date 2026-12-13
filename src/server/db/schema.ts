@@ -56,6 +56,11 @@ export interface TenantMembersTable extends CommonColumns {
   role: TenantRole;
 }
 
+/**
+ * DB-backed sessions (docs/spec/03). `id` holds the SHA-256 hex digest
+ * (64 characters) of the cookie secret, widened from the common varchar(36)
+ * by migration 0003.
+ */
 export interface SessionsTable extends CommonColumns {
   user_id: string;
   expires_at: number;

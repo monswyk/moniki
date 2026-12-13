@@ -1,5 +1,15 @@
 import SqliteDatabase from 'better-sqlite3';
-import { Kysely, MysqlDialect, PostgresDialect, SqliteDialect } from 'kysely';
+import {
+  Kysely,
+  MysqlDialect,
+  OperationNodeTransformer,
+  PostgresDialect,
+  SqliteDialect,
+  type KyselyPlugin,
+  type PrimitiveValueListNode,
+  type QueryId,
+  type ValueNode,
+} from 'kysely';
 import { createPool } from 'mysql2/promise';
 import { Pool } from 'pg';
 import type { AppConfig } from '../config.js';
@@ -100,6 +110,44 @@ function openMysql(
   return { kind: 'mysql', db: new Kysely<Database>({ dialect }) };
 }
 
+/**
+ * better-sqlite3 binds only numbers, strings, bigints, buffers and null, so a
+ * JS boolean in a query fails at bind time. SQLite stores booleans as 0/1
+ * (docs/spec/02), which is exactly what this transformer rewrites boolean
+ * query values into. It is attached to the SQLite handle only: PostgreSQL and
+ * MySQL speak booleans natively and are deliberately untouched.
+ */
+class SqliteBooleanValueTransformer extends OperationNodeTransformer {
+  protected override transformValue(node: ValueNode, queryId?: QueryId): ValueNode {
+    const transformed = super.transformValue(node, queryId);
+    return typeof transformed.value === 'boolean'
+      ? { ...transformed, value: transformed.value ? 1 : 0 }
+      : transformed;
+  }
+
+  protected override transformPrimitiveValueList(
+    node: PrimitiveValueListNode,
+    queryId?: QueryId,
+  ): PrimitiveValueListNode {
+    const transformed = super.transformPrimitiveValueList(node, queryId);
+    if (!transformed.values.some((value) => typeof value === 'boolean')) {
+      return transformed;
+    }
+    return {
+      ...transformed,
+      values: transformed.values.map((value) =>
+        typeof value === 'boolean' ? (value ? 1 : 0) : value,
+      ),
+    };
+  }
+}
+
+const sqliteBooleanPlugin: KyselyPlugin = {
+  transformQuery: (args) =>
+    new SqliteBooleanValueTransformer().transformNode(args.node, args.queryId),
+  transformResult: async (args) => args.result,
+};
+
 function openSqlite(
   path: string,
   isDestroyed: () => boolean,
@@ -107,5 +155,5 @@ function openSqlite(
   const dialect = new SqliteDialect({
     database: refuseAfterDestroy(async () => openSqliteConnection(path), isDestroyed),
   });
-  return { kind: 'sqlite', db: new Kysely<Database>({ dialect }) };
+  return { kind: 'sqlite', db: new Kysely<Database>({ dialect }).withPlugin(sqliteBooleanPlugin) };
 }

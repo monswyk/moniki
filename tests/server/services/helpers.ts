@@ -33,6 +33,9 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
     t: getT(),
     now: () => new Date('2026-01-01T00:00:00.000Z'),
     source: 'ui',
+    ip: '127.0.0.1',
+    sessionId: null,
+    setCookie: null,
     ...overrides,
   };
 }

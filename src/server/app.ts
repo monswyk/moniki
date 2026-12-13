@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
 import { sql } from 'kysely';
+import { bootstrapAdmin } from './auth/bootstrap.js';
+import { startSessionCleanup } from './auth/sessions.js';
 import type { AppConfig } from './config.js';
 import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
@@ -21,7 +23,8 @@ export interface AppDeps {
   extraServices?: readonly AnyServiceDefinition[];
   /** Overrides the interim permission checker (card 11 ships the real engine). */
   permissionChecker?: PermissionChecker;
-  /** Overrides how a request becomes a ServiceContext (auth arrives in card 10). */
+  /** Overrides how a request becomes a ServiceContext; the default resolves
+   * user and tenant from the session cookie (src/server/auth/context.ts). */
   buildContext?: BuildContext;
 }
 
@@ -39,13 +42,22 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     }
   });
 
-  // Migrations run once at startup and must have finished before any route
-  // serves traffic; the onReady hook covers listen() and inject().
+  // Migrations and first-start admin bootstrap run once at startup and must
+  // have finished before any route serves traffic; the onReady hook covers
+  // listen() and inject().
   if (deps.migrate !== false) {
     app.addHook('onReady', async () => {
       await migrateToLatest(database.db, { kind: database.kind, log: app.log });
+      await bootstrapAdmin(database.db, config.admin, app.log);
     });
   }
+
+  // Hourly cleanup of expired sessions. Registered after the database hook:
+  // onClose runs in reverse order, so the timer stops before the pool closes.
+  const stopSessionCleanup = startSessionCleanup(database.db, app.log);
+  app.addHook('onClose', async () => {
+    stopSessionCleanup();
+  });
 
   app.get('/healthz', async () => {
     return { status: 'ok', version, commit };
@@ -70,6 +82,9 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     db: database.db,
     checker: deps.permissionChecker,
     buildContext: deps.buildContext,
+    // Session cookies go Secure only when the instance is served over https
+    // (docs/spec/03).
+    cookieSecure: new URL(config.baseUrl).protocol === 'https:',
   });
 
   return app;

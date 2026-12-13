@@ -1,11 +1,18 @@
 /**
  * Service-layer error taxonomy. Every error carries an HTTP status, a stable
- * machine code and maps to an `errors:*` i18n key at the HTTP boundary
+ * machine code and a translated message at the HTTP boundary
  * (see src/server/http/routes.ts). Messages on the class itself are English
  * developer-facing text and never sent to the client.
  */
 export type ServiceErrorCode =
-  'validation_error' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'internal_error';
+  | 'validation_error'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'conflict'
+  | 'internal_error'
+  | 'invalid_credentials'
+  | 'too_many_requests';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -44,6 +51,22 @@ export class UnauthorizedError extends ServiceError {
 export class ForbiddenError extends ServiceError {
   constructor(message = 'Not allowed') {
     super(message, 403, 'forbidden');
+  }
+}
+
+/** Login credentials matched no user (HTTP 401). One message for unknown
+ * email and wrong password: the response must not reveal which emails exist
+ * (docs/spec/03, card 10). */
+export class InvalidCredentialsError extends ServiceError {
+  constructor(message = 'Invalid credentials') {
+    super(message, 401, 'invalid_credentials');
+  }
+}
+
+/** Too many failed login attempts from one client (HTTP 429). */
+export class TooManyRequestsError extends ServiceError {
+  constructor(message = 'Login rate limit exceeded') {
+    super(message, 429, 'too_many_requests');
   }
 }
 

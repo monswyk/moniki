@@ -31,7 +31,20 @@ export interface PermissionDef<TInput> {
 /** How the invocation reached the service; drives audit and rate-limit decisions later. */
 export type ServiceSource = 'ui' | 'mcp' | 'import';
 
-/** The caller identity part of a ServiceContext; null until auth exists (card 10). */
+/** Cookie attributes a handler requests through the context's cookie sink.
+ * `secure` defaults to the HTTP layer's BASE_URL decision when left out. */
+export interface CookieAttributes {
+  path?: string;
+  httpOnly?: boolean;
+  sameSite?: 'lax' | 'strict' | 'none';
+  secure?: boolean;
+  maxAgeSeconds?: number;
+}
+
+/** Cookie sink injected by the REST layer; handlers never touch the reply object. */
+export type CookieSetter = (name: string, value: string, attributes: CookieAttributes) => void;
+
+/** The caller identity part of a ServiceContext. */
 export interface ServiceUser {
   id: string;
   email: string;
@@ -51,6 +64,15 @@ export interface ServiceContext {
   /** Single clock for the whole invocation. */
   now(): Date;
   source: ServiceSource;
+  /** Client IP of the request; null when the call did not arrive over HTTP.
+   * The login rate limit keys on it. */
+  ip: string | null;
+  /** Hashed id of the caller's session row; null without a live session
+   * (anonymous or API-token calls, tokens arrive with card 10b). */
+  sessionId: string | null;
+  /** Cookie sink the REST layer injects for every HTTP call; null for other
+   * sources. Handlers set cookies exclusively through it. */
+  setCookie: CookieSetter | null;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

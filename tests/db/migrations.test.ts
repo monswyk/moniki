@@ -62,7 +62,7 @@ describe('migrateToLatest', () => {
     const db = handle.db;
 
     const applied = await migrateToLatest(db, { kind: handle.kind });
-    expect(applied).toEqual(['0001_identity', '0002_content']);
+    expect(applied).toEqual(['0001_identity', '0002_content', '0003_session_token']);
     const names = await tableNames(db, handle.kind);
     for (const table of IDENTITY_TABLES) {
       expect(names).toContain(table);
@@ -70,7 +70,7 @@ describe('migrateToLatest', () => {
 
     const down = await createMigrator(db).migrateTo(NO_MIGRATIONS);
     expect(down.error).toBeUndefined();
-    expect(down.results?.map((result) => result.status)).toEqual(['Success', 'Success']);
+    expect(down.results?.map((r) => r.status)).toEqual(['Success', 'Success', 'Success']);
     const afterDown = await tableNames(db, handle.kind);
     for (const table of IDENTITY_TABLES) {
       expect(afterDown).not.toContain(table);
@@ -85,7 +85,7 @@ describe('migrateToLatest', () => {
 
     const second = await migrateToLatest(handle.db, { kind: handle.kind });
     expect(second).toEqual([]);
-    expect(await countRows(handle.db, 'kysely_migration')).toBe(2);
+    expect(await countRows(handle.db, 'kysely_migration')).toBe(3);
 
     await handle.destroy();
   });
@@ -96,10 +96,14 @@ describe('migrateToLatest', () => {
     const log = { info: (message: string) => lines.push(message) };
 
     await migrateToLatest(handle.db, { kind: handle.kind, log });
-    expect(lines).toEqual(['applied migration 0001_identity', 'applied migration 0002_content']);
+    expect(lines).toEqual([
+      'applied migration 0001_identity',
+      'applied migration 0002_content',
+      'applied migration 0003_session_token',
+    ]);
 
     await migrateToLatest(handle.db, { kind: handle.kind, log });
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(3);
 
     await handle.destroy();
   });

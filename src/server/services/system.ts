@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { authServices } from '../auth/services.js';
 import { commit, version } from '../version.js';
-import { defineService } from './define.js';
+import { defineService, type AnyServiceDefinition } from './define.js';
 
 /**
  * Sample service that proves the pipeline end to end: one definition yields
@@ -21,4 +22,4 @@ export const systemInfoService = defineService({
 });
 
 /** Services every Moniki instance registers; domain services join as cards land. */
-export const coreServices = [systemInfoService];
+export const coreServices: readonly AnyServiceDefinition[] = [systemInfoService, ...authServices];
