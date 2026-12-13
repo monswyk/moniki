@@ -3,5 +3,6 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["src/server", "src/shared", "tests"]
+  "include": ["src/server", "src/shared", "scripts", "tests"],
+  "exclude": ["tests/fixtures"]
 }

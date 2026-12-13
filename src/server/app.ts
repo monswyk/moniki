@@ -5,6 +5,7 @@ import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
 import { createLogger } from './logger.js';
 import { commit, version } from './version.js';
+import { registerI18n } from './i18n.js';
 
 /** Optional dependencies; tests inject a database they control. */
 export interface AppDeps {
@@ -16,6 +17,7 @@ export interface AppDeps {
 /** Builds the Fastify instance without starting it; used by main.ts and by tests. */
 export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   const app = Fastify({ loggerInstance: createLogger(config) });
+  registerI18n(app);
   const database = deps.db ?? createDb(config);
 
   app.addHook('onClose', async () => {

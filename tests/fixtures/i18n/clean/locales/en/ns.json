@@ -1,0 +1,7 @@
+{
+  "keyed": "Keyed",
+  "dynamic": "Dynamic",
+  "nested": {
+    "deep": "Deep"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "internal": "Internal server error",
+  "notFound": "Not found",
+  "validation": "Invalid request",
+  "unauthorized": "Authentication required",
+  "forbidden": "Not allowed"
+}

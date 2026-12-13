@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "MIT",
@@ -14,14 +14,16 @@
     "test": "vitest run",
     "test:db": "vitest run tests/db",
     "lint": "oxlint",
+    "check-i18n": "tsx scripts/check-i18n.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.json",
-    "gate": "npm run format:check && npm run lint && npm run typecheck && npm run test"
+    "gate": "npm run format:check && npm run lint && npm run check-i18n && npm run typecheck && npm run test"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.6.2",
+    "i18next": "^27.2.12",
     "kysely": "^0.29.9",
     "mysql2": "^3.26.6",
     "pg": "^8.23.1",
