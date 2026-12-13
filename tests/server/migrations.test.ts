@@ -122,6 +122,25 @@ describe('migrateToLatest', () => {
 
     await handle.destroy();
   });
+
+  it('throws an error naming the migration whose up failed', async () => {
+    const handle = createDb(makeConfig());
+    // Pre-create a table of 0001 so its up fails with "already exists".
+    await sql`create table tenants (id text)`.execute(handle.db);
+
+    const failure = await migrateToLatest(handle.db, { kind: handle.kind }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+
+    expect(failure).toBeInstanceOf(Error);
+    if (failure instanceof Error) {
+      expect(failure.message).toMatch(/^migration "0001_identity" failed: /);
+      expect(failure.cause).toBeInstanceOf(Error);
+    }
+
+    await handle.destroy();
+  });
 });
 
 describe('unique constraints of migration 0001', () => {
