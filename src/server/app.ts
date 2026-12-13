@@ -9,6 +9,7 @@ import { createLogger } from './logger.js';
 import { commit, version } from './version.js';
 import { registerI18n } from './i18n.js';
 import { registerServiceRoutes, type BuildContext } from './http/routes.js';
+import { engineChecker } from './permissions/engine.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
 import type { AnyServiceDefinition } from './services/define.js';
@@ -21,7 +22,8 @@ export interface AppDeps {
   migrate?: boolean;
   /** Extra services registered alongside the core set (used by route tests). */
   extraServices?: readonly AnyServiceDefinition[];
-  /** Overrides the interim permission checker (card 11 ships the real engine). */
+  /** Overrides the permission checker; the default is the card 11 engine
+   * (`engineChecker`), tests inject their own, e.g. an allow-all stub. */
   permissionChecker?: PermissionChecker;
   /** Overrides how a request becomes a ServiceContext; the default resolves
    * user and tenant from the session cookie (src/server/auth/context.ts). */
@@ -80,7 +82,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   registerServiceRoutes(app, {
     registry,
     db: database.db,
-    checker: deps.permissionChecker,
+    checker: deps.permissionChecker ?? engineChecker,
     buildContext: deps.buildContext,
     // Session cookies go Secure only when the instance is served over https
     // (docs/spec/03).

@@ -35,7 +35,7 @@ const probes = [
   }),
   defineService({
     name: 'probe.edit',
-    description: 'Requires the edit grant (engine lands in card 11).',
+    description: 'Requires the edit grant.',
     input: z.object({}),
     output: z.object({ done: z.literal(true) }),
     permission: { action: 'edit', object: () => ({ type: 'page', id: 'p-1' }) },
@@ -139,7 +139,11 @@ describe('generated REST routes', () => {
   });
 
   it('returns 403 when the permission checker denies the action', async () => {
+    // Card 11 made buildApp default to the engine checker, which queries the
+    // database; this route-mapping test injects an explicit denying checker so
+    // it still asserts the 403 mapping of a denial (probe.edit needs `edit`).
     const app = appWith({
+      permissionChecker: { can: async () => false },
       buildContext: (request) =>
         makeContext({
           db: noopDb,

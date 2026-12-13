@@ -2,7 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { TFunction } from 'i18next';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
-import type { Database, TenantRole } from '../db/schema.js';
+import type { Database, ObjectRole, TenantRole } from '../db/schema.js';
 
 /** Object a permission check is scoped to (spec 01, service layer example). */
 export interface PermissionObjectRef {
@@ -77,6 +77,10 @@ export interface ServiceContext {
   /** Cookie sink the REST layer injects for every HTTP call; null for other
    * sources. Handlers set cookies exclusively through it. */
   setCookie: CookieSetter | null;
+  /** Per-request memo for resolved effective roles (card 11 engine), keyed
+   * `${type}:${id}`. Lives on the context object, so nothing survives the
+   * request; the permission engine creates it lazily. */
+  roleCache?: Map<string, ObjectRole>;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

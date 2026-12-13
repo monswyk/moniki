@@ -102,3 +102,13 @@ One entry per card (rule p), newest last.
 - New error codes `invalid_token` (401) and `session_required` (403) with `auth:invalidToken` and `auth:sessionRequired` keys; no new dependencies.
 - Decisions: bearer values go through the token lookup without a prefix gate; expired token rows stay for auditing (cleanup not asked for); list/revoke require a selected tenant (403 otherwise); timestamps leave the API as ISO-8601.
 - Tests: `tests/server/auth/tokens.test.ts` (6) and `tokens-http.test.ts` (10) cover all eight card cases; gate green 182/182 in 26 files; version bumped to 0.1.10.
+
+## 2026-12-13 — Moniki 11: Permission engine – effective role, inheritance, groups, public books
+
+- Added `src/server/permissions/engine.ts`: `effectiveRole(ctx, object)` resolves the path (page → book_id; chapter → book; book → project → organization, one tenant-scoped query per level), reads grants of user and groups from `permissions`, scores them — most specific level with any grant wins (book > project > organization), highest role on the same level, `none` restricts — tenant admins get `admin`, instance admins no rights by themselves, a public book gives everyone at least `reader` (book, chapters, pages, anonymous included).
+- Deleted handling: a target or any soft-deleted ancestor is `NotFoundError`, except the `manage` path (`allowDeleted`), which stays open for the later restore services; `engineChecker` maps read/comment → reader, edit → editor, manage → admin and keeps the non-object semantics of `basicChecker`.
+- Per-request cache: `ServiceContext` gained an optional `roleCache` Map the engine fills lazily; key includes `allowDeleted` so a cached manage lookup never weakens the strict read path; no global cache.
+- `listReadableBookIds(ctx)` for search/tree filtering: fixed query set (books, projects, organizations, group ids, grants) regardless of book count — no N+1; deleted books and books under deleted projects/organizations are hidden, tenant admins see every live book, anonymous callers only public ones.
+- Wiring: `buildApp` now defaults to `engineChecker` (tests can still inject); `basicChecker` remains the fallback for direct `registerServiceRoutes` test wiring.
+- Decisions: pages inherit via their book only (chapter not in the chain, spec 03: no own grants); public overrides a `none` on the book; unknown object types or missing object on object-actions deny instead of throwing; a null-tenant context sees every object as not found.
+- Tests: `tests/server/permissions/engine.test.ts` (46) covering all nine card cases; gate green 228/228 in 27 files; version bumped to 0.1.11.

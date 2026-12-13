@@ -23,9 +23,11 @@ export interface PermissionChecker {
 }
 
 /**
- * Interim checker until card 11: tenant-wide booleans only. Object-scoped
- * actions (read/comment/edit/manage) deny everything — they need the grant
- * engine and must never accidentally pass.
+ * Interim checker from card 09: tenant-wide booleans only. Production wiring
+ * uses the card 11 engine (src/server/permissions/engine.ts); this fallback
+ * remains for direct `registerServiceRoutes`/`createInvoker` test wiring.
+ * Object-scoped actions (read/comment/edit/manage) deny everything — they
+ * need the grant engine and must never accidentally pass.
  */
 export const basicChecker: PermissionChecker = {
   async can(ctx, action) {
