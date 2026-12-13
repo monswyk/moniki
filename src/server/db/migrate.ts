@@ -1,0 +1,86 @@
+import type { Kysely } from 'kysely';
+import { Migrator, type Migration, type MigrationProvider } from 'kysely/migration';
+import { type ColumnDialect, setColumnDialect } from './columns.js';
+import { migration as identityMigration } from './migrations/0001_identity.js';
+import type { Database } from './schema.js';
+
+/** Minimal logger surface used while migrating (pino satisfies it). */
+export interface MigrationLog {
+  info(message: string): void;
+}
+
+export interface MigrationOptions {
+  /** Dialect kind of `db`; selects the dialect-specific column types. */
+  kind: ColumnDialect;
+  log?: MigrationLog;
+}
+
+/**
+ * All migrations, oldest first. Migrations are imported, never scanned from
+ * the file system, so the runner also works inside the built image.
+ */
+const MIGRATIONS: ReadonlyArray<{ name: string; migration: Migration }> = [
+  { name: '0001_identity', migration: identityMigration },
+];
+
+/** Rethrows failures as `migration "<name>" failed: …`, preserving the cause. */
+function nameFailures(name: string, migration: Migration): Migration {
+  const wrap =
+    (run: (db: Kysely<Database>) => Promise<void>) =>
+    async (db: Kysely<Database>): Promise<void> => {
+      try {
+        await run(db);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(`migration "${name}" failed: ${detail}`, { cause: err });
+      }
+    };
+  const up = wrap(migration.up);
+  return migration.down === undefined ? { up } : { up, down: wrap(migration.down) };
+}
+
+class StaticMigrationProvider implements MigrationProvider {
+  async getMigrations(): Promise<Record<string, Migration>> {
+    const byName: Record<string, Migration> = {};
+    for (const { name, migration } of MIGRATIONS) {
+      byName[name] = nameFailures(name, migration);
+    }
+    return byName;
+  }
+}
+
+/** Migrator over the static migration list (also used for `down` runs). */
+export function createMigrator(db: Kysely<Database>): Migrator {
+  return new Migrator({ db, provider: new StaticMigrationProvider() });
+}
+
+/**
+ * Applies every pending migration, logging each applied migration name.
+ * On failure an Error naming the migration is thrown; already-applied
+ * migrations stay applied (Kysely runs one migration per transaction).
+ * Returns the names applied by this call — empty when already at latest.
+ */
+export async function migrateToLatest(
+  db: Kysely<Database>,
+  options: MigrationOptions,
+): Promise<string[]> {
+  setColumnDialect(options.kind);
+
+  const { error, results } = await createMigrator(db).migrateToLatest();
+
+  const applied: string[] = [];
+  for (const result of results ?? []) {
+    if (result.status === 'Success' && result.direction === 'Up') {
+      applied.push(result.migrationName);
+      options.log?.info(`applied migration ${result.migrationName}`);
+    }
+  }
+
+  if (error !== undefined) {
+    if (error instanceof Error && error.message.startsWith('migration "')) {
+      throw error;
+    }
+    throw new Error('migrations failed to run', { cause: error });
+  }
+  return applied;
+}

@@ -25,7 +25,9 @@ describe('GET /readyz', () => {
 
   it('returns 503 without error details after the database was destroyed', async () => {
     const db = createDb(makeConfig('sqlite::memory:'));
-    const app = buildApp(makeConfig('sqlite::memory:'), { db });
+    // migrate: false — the handle is destroyed below, so the onReady hook
+    // must not try to run migrations on it (card 04 requires this skip).
+    const app = buildApp(makeConfig('sqlite::memory:'), { db, migrate: false });
     await db.destroy();
 
     const response = await app.inject({ method: 'GET', url: '/readyz' });

@@ -20,6 +20,9 @@ describe('GET /healthz', () => {
         SECRET_KEY: 'a'.repeat(32),
         LOG_LEVEL: 'fatal',
       }),
+      // The health route must not touch the database; migration is skipped so
+      // the lazily opened placeholder URL stays unopened.
+      { migrate: false },
     );
     const response = await app.inject({ method: 'GET', url: '/healthz' });
 
