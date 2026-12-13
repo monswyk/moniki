@@ -2,9 +2,11 @@ import { z } from 'zod';
 import { tokenServices } from '../auth/token-services.js';
 import { authServices } from '../auth/services.js';
 import { commit, version } from '../version.js';
+import { adminGroupServices } from './admin/groups.js';
 import { adminUserServices } from './admin/users.js';
 import { accountServices } from './account/account.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
+import { permissionServices } from './permissions/permissions.js';
 
 /**
  * Sample service that proves the pipeline end to end: one definition yields
@@ -30,5 +32,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...authServices,
   ...tokenServices,
   ...adminUserServices,
+  ...adminGroupServices,
+  ...permissionServices,
   ...accountServices,
 ];

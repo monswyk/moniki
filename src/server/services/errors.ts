@@ -17,7 +17,9 @@ export type ServiceErrorCode =
   | 'too_many_requests'
   | 'password_mismatch'
   | 'last_admin'
-  | 'already_member';
+  | 'already_member'
+  | 'group_name_taken'
+  | 'invalid_principal';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -113,6 +115,23 @@ export class LastAdminError extends ServiceError {
 export class AlreadyMemberError extends ServiceError {
   constructor(message = 'Already a member of this tenant') {
     super(message, 409, 'already_member');
+  }
+}
+
+/** A group name is already used by another group of this tenant (HTTP 409,
+ * card 11c). Group name uniqueness is enforced here, not by the schema. */
+export class GroupNameTakenError extends ServiceError {
+  constructor(message = 'A group with this name already exists in the tenant') {
+    super(message, 409, 'group_name_taken');
+  }
+}
+
+/** The permission grant addresses a principal that does not belong to the
+ * current tenant — an unknown user, a non-member or an unknown group
+ * (HTTP 400, card 11c). */
+export class InvalidPrincipalError extends ServiceError {
+  constructor(message = 'The principal does not belong to this tenant') {
+    super(message, 400, 'invalid_principal');
   }
 }
 

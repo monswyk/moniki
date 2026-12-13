@@ -1,4 +1,6 @@
 {
   "lastAdmin": "The last remaining tenant admin cannot be removed or demoted",
-  "alreadyMember": "This user is already a member of the tenant"
+  "alreadyMember": "This user is already a member of the tenant",
+  "groupNameTaken": "A group with this name already exists in the tenant",
+  "invalidPrincipal": "This user or group does not belong to the tenant"
 }

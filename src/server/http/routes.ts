@@ -65,6 +65,10 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('admin:lastAdmin');
     case 'already_member':
       return t('admin:alreadyMember');
+    case 'group_name_taken':
+      return t('admin:groupNameTaken');
+    case 'invalid_principal':
+      return t('admin:invalidPrincipal');
   }
 }
 
