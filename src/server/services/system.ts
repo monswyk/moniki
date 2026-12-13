@@ -5,6 +5,8 @@ import { commit, version } from '../version.js';
 import { adminGroupServices } from './admin/groups.js';
 import { adminUserServices } from './admin/users.js';
 import { accountServices } from './account/account.js';
+import { bookServices } from './content/books.js';
+import { chapterServices } from './content/chapters.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
 import { organizationServices } from './hierarchy/organizations.js';
 import { projectServices } from './hierarchy/projects.js';
@@ -38,5 +40,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...permissionServices,
   ...organizationServices,
   ...projectServices,
+  ...bookServices,
+  ...chapterServices,
   ...accountServices,
 ];
