@@ -93,3 +93,12 @@ One entry per card (rule p), newest last.
 - Decisions: unknown email and wrong password answer a byte-identical generic 401 `invalid_credentials`, and a user without any active tenant gets the same generic error (a session row requires a tenant); exactly one membership is auto-selected; unselected or disabled tenants run without a tenant until `auth.selectTenant`; rate limit answers 429 `errors:tooManyAttempts`; a SQLite-only Kysely plugin converts booleans to 0/1 because better-sqlite3 cannot bind booleans.
 - New dependency: `argon2@0.45.3` (MIT, napi prebuilds for the supported platforms).
 - Tests: `tests/server/auth/` password (4), rate-limit (7), sessions (11), bootstrap (5), HTTP flow (11) covering all eight card-8 cases; gate green 166/166 in 24 files; version bumped to 0.1.9.
+
+## 2026-12-13 — Moniki 10b: API tokens – create/list/revoke, Bearer authentication
+
+- Added `src/server/auth/tokens.ts`: API tokens are the `mk` prefix plus 32 random bytes as base64url; only their SHA-256 hash goes into `api_tokens` (user + current tenant, name, optional expiry), `last_used_at` is written at most once per minute, deletes are owner+tenant bound.
+- Added `src/server/auth/token-services.ts`: `tokens.create` (POST `/api/tokens`, token shown once, session-only — `mcp: false` "tokens must not create tokens"), `tokens.list` (GET `/api/tokens`, MCP `list_api_tokens`, safe fields only, never the hash), `tokens.revoke` (DELETE `/api/tokens/:id`, MCP `revoke_api_token`, foreign/another-tenant/already-gone ids all 404).
+- `buildContext` honours `Authorization: Bearer`: the token fixes user and tenant for the request (not changeable per request), bearer wins when a cookie is present too, and unknown/revoked/expired/disabled-tenant tokens all answer one identical 401; `ctx.tokenName` feeds the later version source "mcp". Routes build the context inside the mapped error path so context rejections get the standard envelope.
+- New error codes `invalid_token` (401) and `session_required` (403) with `auth:invalidToken` and `auth:sessionRequired` keys; no new dependencies.
+- Decisions: bearer values go through the token lookup without a prefix gate; expired token rows stay for auditing (cleanup not asked for); list/revoke require a selected tenant (403 otherwise); timestamps leave the API as ISO-8601.
+- Tests: `tests/server/auth/tokens.test.ts` (6) and `tokens-http.test.ts` (10) cover all eight card cases; gate green 182/182 in 26 files; version bumped to 0.1.10.

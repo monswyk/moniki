@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tokenServices } from '../auth/token-services.js';
 import { authServices } from '../auth/services.js';
 import { commit, version } from '../version.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
@@ -22,4 +23,8 @@ export const systemInfoService = defineService({
 });
 
 /** Services every Moniki instance registers; domain services join as cards land. */
-export const coreServices: readonly AnyServiceDefinition[] = [systemInfoService, ...authServices];
+export const coreServices: readonly AnyServiceDefinition[] = [
+  systemInfoService,
+  ...authServices,
+  ...tokenServices,
+];

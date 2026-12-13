@@ -68,8 +68,12 @@ export interface ServiceContext {
    * The login rate limit keys on it. */
   ip: string | null;
   /** Hashed id of the caller's session row; null without a live session
-   * (anonymous or API-token calls, tokens arrive with card 10b). */
+   * (anonymous or API-token calls). */
   sessionId: string | null;
+  /** Name of the API token that authenticated this request (card 10b); null
+   * for session-cookie and non-HTTP calls. Later cards derive the page
+   * version source "mcp" from it. */
+  tokenName: string | null;
   /** Cookie sink the REST layer injects for every HTTP call; null for other
    * sources. Handlers set cookies exclusively through it. */
   setCookie: CookieSetter | null;

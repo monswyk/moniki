@@ -12,6 +12,8 @@ export type ServiceErrorCode =
   | 'conflict'
   | 'internal_error'
   | 'invalid_credentials'
+  | 'invalid_token'
+  | 'session_required'
   | 'too_many_requests';
 
 /** One field-level problem found while validating input against a Zod schema. */
@@ -60,6 +62,23 @@ export class ForbiddenError extends ServiceError {
 export class InvalidCredentialsError extends ServiceError {
   constructor(message = 'Invalid credentials') {
     super(message, 401, 'invalid_credentials');
+  }
+}
+
+/** A bearer API token that is unknown, revoked, expired or bound to a
+ * disabled tenant (HTTP 401). One answer for all four states: the response
+ * must not reveal which tokens exist (card 10b). */
+export class InvalidTokenError extends ServiceError {
+  constructor(message = 'Invalid API token') {
+    super(message, 401, 'invalid_token');
+  }
+}
+
+/** The action needs a signed-in session; an API token caller is refused
+ * (HTTP 403). Tokens must not mint or move sessions around (card 10b). */
+export class SessionRequiredError extends ServiceError {
+  constructor(message = 'A signed-in session is required') {
+    super(message, 403, 'session_required');
   }
 }
 

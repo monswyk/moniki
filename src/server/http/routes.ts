@@ -53,6 +53,10 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('errors:internal');
     case 'invalid_credentials':
       return t('auth:invalidCredentials');
+    case 'invalid_token':
+      return t('auth:invalidToken');
+    case 'session_required':
+      return t('auth:sessionRequired');
     case 'too_many_requests':
       return t('errors:tooManyAttempts');
   }
@@ -102,28 +106,30 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
       method,
       url: path,
       handler: async (request: FastifyRequest, reply: FastifyReply) => {
-        const base = await buildContext(request);
         // The route owns the cookie sink: handlers declare cookies through the
         // context, this layer serialises them with the BASE_URL-derived Secure
         // flag and flushes them to the response — also on error paths.
         const setCookies: string[] = [];
-        const ctx: ServiceContext = {
-          ...base,
-          setCookie: (name, value, attributes) => {
-            setCookies.push(
-              serializeSetCookie(name, value, {
-                ...attributes,
-                secure: attributes.secure ?? cookieSecure,
-              }),
-            );
-          },
-        };
         const input = {
           ...(request.params as object),
           ...(request.query as object),
           ...(typeof request.body === 'object' && request.body !== null ? request.body : {}),
         };
         try {
+          // Building the context can itself reject — an invalid bearer token
+          // is a 401 — so it runs inside the mapped error path.
+          const base = await buildContext(request);
+          const ctx: ServiceContext = {
+            ...base,
+            setCookie: (name, value, attributes) => {
+              setCookies.push(
+                serializeSetCookie(name, value, {
+                  ...attributes,
+                  secure: attributes.secure ?? cookieSecure,
+                }),
+              );
+            },
+          };
           const result = await invoke(def.name, ctx, input);
           if (setCookies.length > 0) {
             reply.header('set-cookie', setCookies);
