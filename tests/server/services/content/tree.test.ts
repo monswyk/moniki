@@ -422,6 +422,40 @@ describe('tree.get over HTTP', () => {
     expect(three[0]!.children![4]!.hasChildren).toBe(false); // Draft Top has no children
   });
 
+  it('orders a service-created chapter and page mix on the shared grid', async () => {
+    // Interleaving proven on rows the create services actually wrote — no
+    // hand-seeded positions: every append lands strictly past every live
+    // chapter AND top-level page of the book.
+    const { app, nodes, world, adaCookie } = await fixture();
+    const post = async (url: string, payload: object) => {
+      const response = await app.inject({
+        method: 'POST',
+        url,
+        payload,
+        headers: { cookie: adaCookie },
+      });
+      expect(response.statusCode).toBe(200);
+    };
+    await post(`/api/books/${world.bookTwo}/chapters`, { title: 'Chapter A' }); // 1024
+    await post('/api/pages', { bookId: world.bookTwo, title: 'Top A' }); // 2048
+    await post(`/api/books/${world.bookTwo}/chapters`, { title: 'Chapter B' }); // 3072
+    await post('/api/pages', { bookId: world.bookTwo, title: 'Top B' }); // 4096
+    await post(`/api/books/${world.bookTwo}/chapters`, { title: 'Chapter C' }); // 5120
+
+    const two = await nodes(`rootType=book&rootId=${world.bookTwo}&depth=2`);
+    const book = two[0]!;
+    expect(book.children!.map((n) => [n.type, n.title])).toEqual([
+      ['chapter', 'Chapter A'],
+      ['page', 'Top A'],
+      ['chapter', 'Chapter B'],
+      ['page', 'Top B'],
+      ['chapter', 'Chapter C'],
+    ]);
+    const positions = book.children!.map((n) => n.position);
+    expect(positions).toEqual([1024, 2048, 3072, 4096, 5120]);
+    expect(new Set(positions).size).toBe(positions.length);
+  });
+
   it('caps at the requested depth but keeps hasChildren truthful', async () => {
     const { nodes, world } = await fixture();
     // depth 2 on a chapter root: its pages show, their children only as

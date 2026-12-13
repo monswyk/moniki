@@ -407,6 +407,43 @@ describe('Chapter services over HTTP', () => {
     await app.close();
   }, 60_000);
 
+  it('appends chapters past existing book-top page positions', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+
+    // Two book-top pages arrive through the page service first.
+    const createPage = async (title: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload: { bookId, title },
+        headers: { cookie },
+      });
+      expect(response.statusCode).toBe(200);
+      return (response.json() as { position: number }).position;
+    };
+    expect([await createPage('Top One'), await createPage('Top Two')]).toEqual([1024, 2048]);
+
+    // A chapter appended into the same book shares that grid: it lands
+    // strictly past both pages instead of tying with the first chapter slot.
+    const chapter = await app.inject({
+      method: 'POST',
+      url: `/api/books/${bookId}/chapters`,
+      payload: { title: 'Late Chapter' },
+      headers: { cookie },
+    });
+    expect(chapter.statusCode).toBe(200);
+    expect((chapter.json() as ChapterJson).position).toBe(3072);
+
+    await app.close();
+  }, 60_000);
+
   it('lets editors create chapters and refuses reader writes', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');

@@ -282,7 +282,8 @@ describe('Page services over HTTP', () => {
     const create = async (payload: object) =>
       await app.inject({ method: 'POST', url: '/api/pages', payload, headers: { cookie } });
 
-    // Placement one: top level in the book.
+    // Placement one: top level in the book — appended on the position grid
+    // shared with chapters, so it lands past the seeded chapter (1024).
     const top = (await create({ bookId, title: 'Book Top' })).json() as PageJson;
     expect(top).toEqual({
       id: top.id,
@@ -293,7 +294,7 @@ describe('Page services over HTTP', () => {
       slug: 'book-top',
       status: 'draft',
       version: 0,
-      position: 1024,
+      position: 2048,
     });
 
     // Placement two: chapter top level — the book is derived from the chapter.
@@ -311,10 +312,10 @@ describe('Page services over HTTP', () => {
     expect(sub.parentPageId).toBe(inChapter.id);
     expect(sub.position).toBe(1024);
 
-    // A second book-top page continues the position grid; chapter and
-    // book placements keep separate sibling lists.
+    // A second book-top page continues the SHARED grid: chapters {1024}
+    // plus book-top pages {2048} → 3072, strictly past both sibling sets.
     const second = (await create({ bookId, title: 'Second Top' })).json() as PageJson;
-    expect(second.position).toBe(2048);
+    expect(second.position).toBe(3072);
 
     // Draft, version 0, empty doc and audit stamps land in the row.
     const row = await scoped(db, tenantId)
@@ -339,6 +340,58 @@ describe('Page services over HTTP', () => {
       .where('id', '=', withContent.id)
       .executeTakeFirstOrThrow();
     expect(contentRow.content_json).toBe(JSON.stringify(doc));
+
+    // An explicit null contentJson falls back to the empty doc, instead of
+    // storing the literal text "null".
+    const nullContent = (
+      await create({ bookId, title: 'Null Content', contentJson: null })
+    ).json() as PageJson;
+    const nullRow = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select('content_json')
+      .where('id', '=', nullContent.id)
+      .executeTakeFirstOrThrow();
+    expect(nullRow.content_json).toBe('{"type":"doc","content":[]}');
+  });
+
+  it('appends book-top pages and chapters strictly past each other on the shared grid', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+
+    const create = async (payload: object) =>
+      await app.inject({ method: 'POST', url: '/api/pages', payload, headers: { cookie } });
+    const createChapter = async (title: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/books/${bookId}/chapters`,
+        payload: { title },
+        headers: { cookie },
+      });
+      expect(response.statusCode).toBe(200);
+      return (response.json() as { position: number }).position;
+    };
+    const createTop = async (title: string) =>
+      ((await create({ bookId, title })).json() as PageJson).position;
+
+    // Every grid entry arrives through the services, alternating placement,
+    // so each append must clear BOTH sibling sets — chapters and pages.
+    const positions = [
+      await createChapter('Chapter One'), // 1024 — nothing to clear
+      await createTop('Top One'), // 2048 — past the chapter
+      await createTop('Top Two'), // 3072 — past the previous page
+      await createChapter('Chapter Two'), // 4096 — past both pages
+      await createTop('Top Three'), // 5120 — past three chapters
+      await createChapter('Chapter Three'), // 6144 — past three pages
+    ];
+    expect(positions).toEqual([1024, 2048, 3072, 4096, 5120, 6144]);
+    // No ties anywhere — the shared grid keeps positionBetween usable (14b).
+    expect(new Set(positions).size).toBe(positions.length);
   });
 
   it('rejects every invalid placement combination with 400', async () => {

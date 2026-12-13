@@ -240,7 +240,11 @@ export const pagesCreateService = defineService({
     }
     // Siblings are the live pages of the same placement: children of the
     // same parent, the top level of the same chapter, or the top level of
-    // the book (neither chapter nor parent).
+    // the book (neither chapter nor parent). Book-top pages share their
+    // position grid with the book's live chapters (spec 02: chapters and
+    // top-level pages interleave by position), so on the book level the
+    // chapter positions join the sibling set — an append must never tie
+    // with a chapter (card 14b's positionBetween throws on ties).
     let siblingRows = db.selectFrom('pages').select('position').where('deleted_at', 'is', null);
     if (parentPageId !== null) {
       siblingRows = siblingRows.where('parent_page_id', '=', parentPageId);
@@ -255,14 +259,27 @@ export const pagesCreateService = defineService({
         .where('chapter_id', 'is', null)
         .where('parent_page_id', 'is', null);
     }
-    const siblings = await siblingRows.execute();
-    const position = nextPosition(siblings.map((row) => row.position));
+    const siblingPositions = (await siblingRows.execute()).map((row) => row.position);
+    if (chapterId === null && parentPageId === null) {
+      const chapterRows = await db
+        .selectFrom('chapters')
+        .select('position')
+        .where('book_id', '=', bookId)
+        .where('deleted_at', 'is', null)
+        .execute();
+      siblingPositions.push(...chapterRows.map((row) => row.position));
+    }
+    const position = nextPosition(siblingPositions);
     const slug = slugify(input.title);
     const id = newId();
     const now = ctx.now().getTime();
     const createdBy = ctx.user!.id;
+    // An explicit null counts as "not given" (z.unknown() lets it through),
+    // so the stored text is never the literal `null`.
     const contentJson =
-      input.contentJson === undefined ? EMPTY_CONTENT_DOC : JSON.stringify(input.contentJson);
+      input.contentJson === undefined || input.contentJson === null
+        ? EMPTY_CONTENT_DOC
+        : JSON.stringify(input.contentJson);
     await db
       .insertInto('pages', {
         id,

@@ -96,13 +96,27 @@ export const chaptersCreateService = defineService({
     // The engine already 404s unknown/foreign/deleted books for `edit`
     // (no allowDeleted pass); the live book cannot disappear between check
     // and insert outside a race, and FKs protect the row either way.
-    const siblings = await scoped(ctx.db, tenantId)
+    const chapterSiblings = await scoped(ctx.db, tenantId)
       .selectFrom('chapters')
       .select('position')
       .where('book_id', '=', bookId)
       .where('deleted_at', 'is', null)
       .execute();
-    const position = nextPosition(siblings.map((row) => row.position));
+    // Mirror of pages.create's book placement: book-top pages interleave
+    // with chapters on one position grid (spec 02), so appending a chapter
+    // must clear the live top-level page positions too, never tie with them.
+    const bookTopPages = await scoped(ctx.db, tenantId)
+      .selectFrom('pages')
+      .select('position')
+      .where('book_id', '=', bookId)
+      .where('chapter_id', 'is', null)
+      .where('parent_page_id', 'is', null)
+      .where('deleted_at', 'is', null)
+      .execute();
+    const position = nextPosition([
+      ...chapterSiblings.map((row) => row.position),
+      ...bookTopPages.map((row) => row.position),
+    ]);
     const id = newId();
     const now = ctx.now().getTime();
     const createdBy = ctx.user!.id;
