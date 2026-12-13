@@ -1,0 +1,24 @@
+import { z } from 'zod';
+import { commit, version } from '../version.js';
+import { defineService } from './define.js';
+
+/**
+ * Sample service that proves the pipeline end to end: one definition yields
+ * the REST route and the MCP tool registration, with a public permission.
+ */
+export const systemInfoService = defineService({
+  name: 'system.info',
+  description: 'Report the running Moniki version and build commit.',
+  input: z.object({}),
+  output: z.object({
+    version: z.string(),
+    commit: z.string(),
+  }),
+  permission: { action: 'public' },
+  http: { method: 'GET', path: '/api/system/info' },
+  mcp: { tool: 'system_info' },
+  handler: async () => ({ version, commit }),
+});
+
+/** Services every Moniki instance registers; domain services join as cards land. */
+export const coreServices = [systemInfoService];

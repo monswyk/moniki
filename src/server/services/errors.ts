@@ -1,0 +1,86 @@
+/**
+ * Service-layer error taxonomy. Every error carries an HTTP status, a stable
+ * machine code and maps to an `errors:*` i18n key at the HTTP boundary
+ * (see src/server/http/routes.ts). Messages on the class itself are English
+ * developer-facing text and never sent to the client.
+ */
+export type ServiceErrorCode =
+  'validation_error' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'internal_error';
+
+/** One field-level problem found while validating input against a Zod schema. */
+export interface FieldIssue {
+  /** Dot-joined path to the offending field, e.g. `data.title`. */
+  path: string;
+  message: string;
+}
+
+/** Base class for all errors the service pipeline understands. */
+export class ServiceError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+    readonly code: ServiceErrorCode,
+  ) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+/** Input failed schema validation (HTTP 400). */
+export class ValidationError extends ServiceError {
+  constructor(readonly issues: FieldIssue[]) {
+    super('Input validation failed', 400, 'validation_error');
+  }
+}
+
+/** The caller is anonymous but the service requires a user (HTTP 401). */
+export class UnauthorizedError extends ServiceError {
+  constructor(message = 'Authentication required') {
+    super(message, 401, 'unauthorized');
+  }
+}
+
+/** An authenticated user lacks the required permission (HTTP 403). */
+export class ForbiddenError extends ServiceError {
+  constructor(message = 'Not allowed') {
+    super(message, 403, 'forbidden');
+  }
+}
+
+/** The addressed service or domain object does not exist (HTTP 404). */
+export class NotFoundError extends ServiceError {
+  constructor(message = 'Not found') {
+    super(message, 404, 'not_found');
+  }
+}
+
+/** The request conflicts with current state, e.g. a duplicate name (HTTP 409). */
+export class ConflictError extends ServiceError {
+  constructor(
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message, 409, 'conflict');
+  }
+}
+
+/** A handler returned data its own output schema rejects (HTTP 500).
+ * This is a programming error: the client gets the generic internal error. */
+export class OutputValidationError extends ServiceError {
+  constructor(
+    readonly serviceName: string,
+    readonly issues: FieldIssue[],
+  ) {
+    super(`Output validation failed for service "${serviceName}"`, 500, 'internal_error');
+  }
+}
+
+/** Flattens a Zod v4 error into path/message pairs for the API envelope. */
+export function toFieldIssues(error: {
+  issues: readonly { path: readonly (string | number | symbol)[]; message: string }[];
+}): FieldIssue[] {
+  return error.issues.map((issue) => ({
+    path: issue.path.map((segment) => String(segment)).join('.'),
+    message: issue.message,
+  }));
+}

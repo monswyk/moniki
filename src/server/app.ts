@@ -6,12 +6,23 @@ import { migrateToLatest } from './db/migrate.js';
 import { createLogger } from './logger.js';
 import { commit, version } from './version.js';
 import { registerI18n } from './i18n.js';
+import { registerServiceRoutes, type BuildContext } from './http/routes.js';
+import { coreServices } from './services/system.js';
+import { createRegistry } from './services/registry.js';
+import type { AnyServiceDefinition } from './services/define.js';
+import type { PermissionChecker } from './services/invoke.js';
 
 /** Optional dependencies; tests inject a database they control. */
 export interface AppDeps {
   db?: DatabaseHandle;
   /** Set to false to skip running migrations (tests that skip the schema). */
   migrate?: boolean;
+  /** Extra services registered alongside the core set (used by route tests). */
+  extraServices?: readonly AnyServiceDefinition[];
+  /** Overrides the interim permission checker (card 11 ships the real engine). */
+  permissionChecker?: PermissionChecker;
+  /** Overrides how a request becomes a ServiceContext (auth arrives in card 10). */
+  buildContext?: BuildContext;
 }
 
 /** Builds the Fastify instance without starting it; used by main.ts and by tests. */
@@ -48,6 +59,17 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
       app.log.error(err, 'readiness probe failed');
       return reply.code(503).send({ status: 'unavailable' });
     }
+  });
+
+  const registry = createRegistry();
+  for (const service of [...coreServices, ...(deps.extraServices ?? [])]) {
+    registry.register(service);
+  }
+  registerServiceRoutes(app, {
+    registry,
+    db: database.db,
+    checker: deps.permissionChecker,
+    buildContext: deps.buildContext,
   });
 
   return app;

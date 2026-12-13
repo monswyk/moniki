@@ -1,0 +1,133 @@
+import type { FastifyBaseLogger } from 'fastify';
+import type { TFunction } from 'i18next';
+import type { Kysely } from 'kysely';
+import { z } from 'zod';
+import type { Database, TenantRole } from '../db/schema.js';
+
+/** Object a permission check is scoped to (spec 01, service layer example). */
+export interface PermissionObjectRef {
+  type: string;
+  id: string;
+}
+
+/** Coarse actions a service can require; the engine behind them arrives in card 11. */
+export type PermissionAction =
+  | 'read'
+  | 'comment'
+  | 'edit'
+  | 'manage'
+  | 'tenantAdmin'
+  | 'instanceAdmin'
+  | 'authenticated'
+  | 'public';
+
+export interface PermissionDef<TInput> {
+  action: PermissionAction;
+  /** Derives the object the action applies to from the validated input.
+   * Method syntax keeps the parameter bivariant (see ServiceDefinition). */
+  object?(input: TInput): PermissionObjectRef;
+}
+
+/** How the invocation reached the service; drives audit and rate-limit decisions later. */
+export type ServiceSource = 'ui' | 'mcp' | 'import';
+
+/** The caller identity part of a ServiceContext; null until auth exists (card 10). */
+export interface ServiceUser {
+  id: string;
+  email: string;
+  name: string;
+  isInstanceAdmin: boolean;
+  tenantRole: TenantRole | null;
+}
+
+/** Everything a handler may use. Handlers never read the request directly (spec 01). */
+export interface ServiceContext {
+  tenantId: string | null;
+  user: ServiceUser | null;
+  db: Kysely<Database>;
+  logger: FastifyBaseLogger;
+  /** Translations for the locale resolved for this request. */
+  t: TFunction;
+  /** Single clock for the whole invocation. */
+  now(): Date;
+  source: ServiceSource;
+}
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface HttpBinding {
+  method: HttpMethod;
+  path: string;
+}
+
+export interface McpBinding {
+  tool: string;
+}
+
+/**
+ * The full definition of one service. Prefer `defineService` over typing
+ * this interface by hand — it infers input/output types from the Zod schemas.
+ * `permission.object` and `handler` use method syntax (bivariant parameters),
+ * which is what lets the registry erase generics into `AnyServiceDefinition`.
+ * Authoring stays fully typed through `ServiceSpec` in `defineService`.
+ */
+export interface ServiceDefinition<TInput = unknown, TOutput = unknown> {
+  /** Globally unique, dotted, e.g. `pages.create`. */
+  name: string;
+  /** English, also used as the MCP tool description. */
+  description: string;
+  input: z.ZodType<TInput>;
+  output: z.ZodType<TOutput>;
+  permission: PermissionDef<TInput>;
+  http?: HttpBinding;
+  /** `false` requires `mcpReason`; the MCP coverage test enforces the decision. */
+  mcp: McpBinding | false;
+  mcpReason?: string;
+  handler(ctx: ServiceContext, input: TInput): TOutput | Promise<TOutput>;
+}
+
+/** A service with erased generics, the shape the registry stores. */
+export type AnyServiceDefinition = ServiceDefinition<unknown, unknown>;
+
+/** `defineService` argument: Zod schemas instead of inferred types. */
+export interface ServiceSpec<I extends z.ZodType, O extends z.ZodType> {
+  name: string;
+  description: string;
+  input: I;
+  output: O;
+  permission: PermissionDef<z.infer<I>>;
+  http?: HttpBinding;
+  mcp: McpBinding | false;
+  mcpReason?: string;
+  handler: (ctx: ServiceContext, input: z.infer<I>) => z.infer<O> | Promise<z.infer<O>>;
+}
+
+/**
+ * Declares a service with type-safe inference: `input`/`output` Zod schemas
+ * determine the handler's parameter and return types. Runtime-checked here so
+ * a missing `mcpReason` fails at import time, not in a later request.
+ */
+export function defineService<I extends z.ZodType, O extends z.ZodType>(
+  spec: ServiceSpec<I, O>,
+): ServiceDefinition<z.infer<I>, z.infer<O>> {
+  if (!spec.name || !spec.description) {
+    throw new Error('Service definition requires a non-empty name and description');
+  }
+  if (spec.mcp === false && !spec.mcpReason) {
+    throw new Error(`Service "${spec.name}" sets mcp:false and must give an mcpReason`);
+  }
+  return {
+    name: spec.name,
+    description: spec.description,
+    // Zod v4 types are invariant in their internals parameter, so the schema
+    // is not assignable to the inferred output type without a cast; `I`/`O`
+    // are exactly the schemas that were passed in, which keeps this sound.
+    input: spec.input as unknown as z.ZodType<z.infer<I>>,
+    output: spec.output as unknown as z.ZodType<z.infer<O>>,
+    permission: spec.permission,
+    http: spec.http,
+    mcp: spec.mcp,
+    mcpReason: spec.mcpReason,
+    handler: spec.handler,
+  };
+}
