@@ -37,3 +37,13 @@ One entry per card (rule p), newest last.
 - Tests: `migrations.test.ts` (6), `scoped.test.ts` (4), `columns.test.ts` (3); `readyz.test.ts` and `healthz.test.ts` adapted to `migrate: false` (card-mandated). Version bumped to 0.1.3 (rule o); gate green 72/72.
 - Decisions: `permissions.object_id`/`principal_id` are polymorphic refs and stay free of foreign keys (application-level consistency); `users`/`tenants` are instance-level and excluded from `TenantScopedTable`; Kysely types are imported from `kysely/migration` (main-export migrator API is deprecated).
 - Open: none from this card; oxlint `--deny-warnings` still open from card 01.
+
+## 2026-12-13 — Moniki 05: Migration 0002 – content tables (hierarchy, pages, versions, links, attachments, comments, …)
+
+- Added migration `0002_content` to the static provider: `organizations`, `projects`, `books`, `chapters`, `pages`, `page_collab_state`, `page_versions`, `links`, `attachments`, `comments`, `templates`, `addons`, `import_jobs` per spec 02 (oauth_*/search tables stay out); `schema.ts` typed with 13 new table interfaces.
+- Constraints: unique `(tenant_id,key)` on organizations, `(tenant_id,organization_id,key)` on projects, `(page_id,version)` on page_versions, `(code)` on addons; `page_collab_state.page_id` is the PK with only `tenant_id`/`updated_at` alongside; all parent FKs ON DELETE CASCADE (`pages.chapter_id` cascades instead of SET NULL, `parent_page_id` cascades); indexes (tenant_id,<parent>_id,position) per hierarchy table plus the card's links/comments/attachments indexes.
+- Types: `content_json`/`log`/`description`/`quote`/`body` as text, `version` integer default 0, `status` varchar(16), `is_public`/`resolved`/`enabled` boolean default false; varchar lengths follow the 0001 conventions (key 50, name/title 200, type/source 20).
+- Decisions: `books.cover_attachment_id` carries no FK — an edge would close a book→attachment→page→book cycle whose CASCADE could delete other books sharing the cover attachment (application clears the id); `author_id` and polymorphic `target_id`s stay FK-free like 0001's `object_id`/`created_by`; only the card-listed indexes were created.
+- Tests: `content-migrations.test.ts` (4: up/down/re-apply with indexes, full chain with defaults and parent_page_id cascade, book-delete cascade with untouched sibling book, unique constraints); `migrations.test.ts` and `app-migrations.test.ts` adapted to the two-migration state (card-mandated). Version bumped to 0.1.4 (rule o); gate green.
+- Open: none from this card.
+

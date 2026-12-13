@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import { Migrator, type Migration, type MigrationProvider } from 'kysely/migration';
 import { type ColumnDialect, setColumnDialect } from './columns.js';
 import { migration as identityMigration } from './migrations/0001_identity.js';
+import { migration as contentMigration } from './migrations/0002_content.js';
 import type { Database } from './schema.js';
 
 /** Minimal logger surface used while migrating (pino satisfies it). */
@@ -21,6 +22,7 @@ export interface MigrationOptions {
  */
 const MIGRATIONS: ReadonlyArray<{ name: string; migration: Migration }> = [
   { name: '0001_identity', migration: identityMigration },
+  { name: '0002_content', migration: contentMigration },
 ];
 
 /** Rethrows failures as `migration "<name>" failed: …`, preserving the cause. */

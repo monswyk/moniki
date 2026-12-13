@@ -91,11 +91,166 @@ export interface ApiTokensTable extends CommonColumns {
   expires_at: Nullable<number>;
 }
 
+/** Publication state of a page (docs/spec/02-data-model.md). */
+export type PageStatus = 'draft' | 'published';
+
+/** Where a page version originated from. */
+export type PageVersionSource = 'ui' | 'mcp' | 'import';
+
+/** Addon kind; `language` is the only type today. */
+export type AddonType = 'language';
+
+/** Column shared by content tables that support soft delete (trash). */
+interface DeletedAtColumn {
+  deleted_at: Nullable<number>;
+}
+
+export interface OrganizationsTable extends CommonColumns, DeletedAtColumn {
+  key: string;
+  name: string;
+  description: Nullable<string>;
+  /** Sibling order with gaps (step 1024, docs/spec/02-data-model.md). */
+  position: number;
+}
+
+export interface ProjectsTable extends CommonColumns, DeletedAtColumn {
+  organization_id: string;
+  key: string;
+  name: string;
+  description: Nullable<string>;
+  position: number;
+}
+
+export interface BooksTable extends CommonColumns, DeletedAtColumn {
+  project_id: string;
+  name: string;
+  description: Nullable<string>;
+  /**
+   * Attachment shown as cover. No foreign key by design: attachments cascade
+   * from pages under this book, so an FK edge would close a cycle whose
+   * CASCADE would delete unrelated books sharing the attachment. Application
+   * code clears the id when the attachment row is gone.
+   */
+  cover_attachment_id: Nullable<string>;
+  is_public: Generated<boolean>;
+  position: number;
+}
+
+export interface ChaptersTable extends CommonColumns, DeletedAtColumn {
+  book_id: string;
+  title: string;
+  description: Nullable<string>;
+  position: number;
+}
+
+export interface PagesTable extends CommonColumns, DeletedAtColumn {
+  book_id: string;
+  /** Set when the page sits inside a chapter; null at book top level. */
+  chapter_id: Nullable<string>;
+  /** Set for sub-pages; `chapter_id` then equals the parent's. */
+  parent_page_id: Nullable<string>;
+  title: string;
+  slug: string;
+  /** Published content as JSON text; null until the first publish. */
+  content_json: Nullable<string>;
+  version: Generated<number>;
+  status: PageStatus;
+  position: number;
+}
+
+/**
+ * Live collaborative state of a page. Not a common-columns table: `page_id`
+ * is the primary key and only tenant_id/updated_at accompany it (card 05).
+ */
+export interface PageCollabStateTable {
+  page_id: string;
+  tenant_id: string;
+  /** Encoded Yjs document (blob, dialect-specific byte type). */
+  ydoc: Nullable<Uint8Array>;
+  updated_at: number;
+}
+
+export interface PageVersionsTable extends CommonColumns {
+  page_id: string;
+  version: number;
+  title: string;
+  content_json: string;
+  /** No FK: authored versions outlive their author's user row. */
+  author_id: Nullable<string>;
+  source: PageVersionSource;
+}
+
+export interface LinksTable extends CommonColumns {
+  from_page_id: string;
+  /** Target kind, e.g. `page` or `book`; validated in code. */
+  target_type: string;
+  /** Polymorphic target id, like permissions.object_id: no foreign key. */
+  target_id: string;
+  anchor: Nullable<string>;
+}
+
+export interface AttachmentsTable extends CommonColumns {
+  page_id: string;
+  filename: string;
+  mime: string;
+  /** File size in bytes. */
+  size: number;
+  storage_key: string;
+  /** SHA-256 hex digest of the stored bytes. */
+  sha256: string;
+}
+
+export interface CommentsTable extends CommonColumns {
+  page_id: string;
+  /** Set for replies; null for a top-level comment. */
+  parent_comment_id: Nullable<string>;
+  /** Anchor inside content_json; null means a page comment. */
+  anchor_id: Nullable<string>;
+  quote: Nullable<string>;
+  /** No FK: comments outlive their author's user row. */
+  author_id: Nullable<string>;
+  body: string;
+  resolved: Generated<boolean>;
+}
+
+export interface TemplatesTable extends CommonColumns {
+  /** Null for a tenant-wide template. */
+  project_id: Nullable<string>;
+  name: string;
+  content_json: string;
+}
+
+/** Instance-wide like tenants/users: no tenant_id, no common columns. */
+export interface AddonsTable {
+  id: string;
+  type: AddonType;
+  /** Addon code, unique instance-wide (e.g. a language code). */
+  code: string;
+  /** Addon's own version string, not a row counter. */
+  version: string;
+  enabled: Generated<boolean>;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ImportJobsTable extends CommonColumns {
+  source: 'markdown' | 'confluence' | 'wikijs';
+  /** Target kind (book/project); validated in code. */
+  target_type: string;
+  /** Polymorphic target id, like permissions.object_id: no foreign key. */
+  target_id: string;
+  /** Job lifecycle state, e.g. pending/running/completed/failed. */
+  status: string;
+  /** Human-readable progress/error log as text. */
+  log: Nullable<string>;
+}
+
 /**
  * Kysely table map for the whole application.
  *
- * Identity tables arrive with migration 0001 (docs/spec/02-data-model.md);
- * content tables follow in later migrations and extend this interface.
+ * Identity tables arrive with migration 0001, content tables with migration
+ * 0002 (docs/spec/02-data-model.md); `oauth_*` and the search tables follow
+ * in later migrations and extend this interface.
  */
 export interface Database {
   tenants: TenantsTable;
@@ -106,4 +261,17 @@ export interface Database {
   group_members: GroupMembersTable;
   permissions: PermissionsTable;
   api_tokens: ApiTokensTable;
+  organizations: OrganizationsTable;
+  projects: ProjectsTable;
+  books: BooksTable;
+  chapters: ChaptersTable;
+  pages: PagesTable;
+  page_collab_state: PageCollabStateTable;
+  page_versions: PageVersionsTable;
+  links: LinksTable;
+  attachments: AttachmentsTable;
+  comments: CommentsTable;
+  templates: TemplatesTable;
+  addons: AddonsTable;
+  import_jobs: ImportJobsTable;
 }
