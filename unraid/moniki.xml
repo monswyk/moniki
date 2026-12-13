@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>Moniki</Name>
+  <Repository>ghcr.io/monswyk/moniki:latest</Repository>
+  <Registry>https://github.com/monswyk/moniki/pkgs/container/moniki</Registry>
+  <Network>bridge</Network>
+  <MyIP></MyIP>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/monswyk/moniki/issues</Support>
+  <Project>https://github.com/monswyk/moniki</Project>
+  <Overview>Moniki is a self-hosted wiki that behaves like Confluence: page hierarchy, rich editor, live collaboration, search, REST API and MCP server in one container. By default it stores everything (database and attachments) under the mapped /data folder using SQLite; set DATABASE_URL to use an external PostgreSQL or MySQL/MariaDB database instead. BASE_URL (public URL) and SECRET_KEY (at least 32 characters) are required. Optional: set MONIKI_ADMIN_EMAIL and MONIKI_ADMIN_PASSWORD together to create the first admin on an empty database. Live collaboration uses WebSockets under /collab on the same port; a reverse proxy must forward them. Documentation: https://github.com/monswyk/moniki/tree/main/docs/admin</Overview>
+  <Category>Productivity</Category>
+  <WebUI>http://[IP]:[PORT:3000]/</WebUI>
+  <TemplateURL></TemplateURL>
+  <Post>
+    <Arg></Arg>
+  </Post>
+  <Config Name="Web UI Port" Target="3000" Default="3000" Mode="tcp" Description="Port the Moniki web UI and API are served on." Type="Port" Display="always" Required="true" Mask="false">3000</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/moniki" Mode="rw" Description="Attachments and (with the default SQLite setup) the database are stored here." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/moniki</Config>
+  <Config Name="DATABASE_URL" Target="DATABASE_URL" Default="sqlite:/data/moniki.db" Mode="" Description="Database connection string: sqlite:/data/moniki.db (default, data on the mapped share), postgres://... or mysql://..." Type="Variable" Display="always" Required="false" Mask="false">sqlite:/data/moniki.db</Config>
+  <Config Name="BASE_URL" Target="BASE_URL" Default="" Mode="" Description="Public URL of this instance, e.g. https://wiki.example.com. Required." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="SECRET_KEY" Target="SECRET_KEY" Default="" Mode="" Description="Signing secret for sessions and tokens, at least 32 characters. Generate one, e.g. with: openssl rand -hex 32. Required." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="MONIKI_ADMIN_EMAIL" Target="MONIKI_ADMIN_EMAIL" Default="" Mode="" Description="Email of the initial admin. Set only together with MONIKI_ADMIN_PASSWORD and only while the database is empty." Type="Variable" Display="auto" Required="false" Mask="false"></Config>
+  <Config Name="MONIKI_ADMIN_PASSWORD" Target="MONIKI_ADMIN_PASSWORD" Default="" Mode="" Description="Password of the initial admin, at least 12 characters. Set only together with MONIKI_ADMIN_EMAIL." Type="Variable" Display="auto" Required="false" Mask="true"></Config>
+  <Config Name="MONIKI_LANGUAGES" Target="MONIKI_LANGUAGES" Default="" Mode="" Description="Comma-separated two-letter language codes to activate bundled language packs, e.g. de,es,fr." Type="Variable" Display="auto" Required="false" Mask="false"></Config>
+  <Config Name="LOG_LEVEL" Target="LOG_LEVEL" Default="info" Mode="" Description="Log level: fatal, error, warn, info (default), debug or trace." Type="Variable" Display="auto" Required="false" Mask="false">info</Config>
+</Container>

@@ -1,0 +1,24 @@
+# Version control, CI and editor files are not build inputs.
+.git
+.github
+.editorconfig
+.gitattributes
+
+# Never bake local state into the image.
+.env
+.env.*
+data/
+pgdata/
+node_modules/
+dist/
+coverage/
+*.log
+
+# Not part of the image.
+docs/
+tests/
+unraid/
+Dockerfile
+.dockerignore
+compose.yaml
+*.md

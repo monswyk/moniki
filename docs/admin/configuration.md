@@ -28,3 +28,21 @@ variables that are set while `STORAGE=fs` are ignored.
 
 Logs are JSON on stdout. The fields `req.headers.authorization`, `req.headers.cookie`,
 `*.password` and `*.token` are redacted (value replaced by `[REDACTED]`).
+
+## Docker Compose variables
+
+`compose.yaml` reads these variables from the same `.env` file (Compose interpolation). They
+orchestrate the containers only and are not read by the Moniki process:
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `MONIKI_VERSION` | no | `latest` | Image tag of `ghcr.io/monswyk/moniki` to run, e.g. `0.1.7`. |
+| `MONIKI_PORT` | no | `3000` | Host port the container's port 3000 is published on. |
+| `MONIKI_DATA` | no | `./data` | Host directory mounted as `/data` (uploads, SQLite). |
+| `MONIKI_PG_DATA` | no | `./pgdata` | Host directory for the PostgreSQL data directory. |
+| `POSTGRES_USER` | no | `moniki` | User created by the `postgres:15` container. |
+| `POSTGRES_PASSWORD` | yes (compose) | — | Password for that user; Compose refuses to start without it. |
+| `POSTGRES_DB` | no | `moniki` | Database created by the `postgres:15` container. |
+
+With `compose.yaml`, `DATABASE_URL` must point at the `postgres` service, e.g.
+`postgres://moniki:***@postgres:5432/moniki`.

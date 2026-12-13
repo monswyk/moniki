@@ -66,3 +66,12 @@ One entry per card (rule p), newest last.
 - New dependency: i18next (MIT).
 - Tests: `tests/server/i18n.test.ts` (9), `tests/server/i18n-http.test.ts` (5), `tests/scripts/check-i18n.test.ts` (5) with fixtures under `tests/fixtures/i18n/` (fixtures excluded from tsc, prettier and oxlint); version bumped to 0.1.6.
 - Open: `resolveLocale` gets the real user setting once auth exists; language-pack loading and the `de/es/fr` packs (spec 07, "Language packs") are follow-up cards.
+
+## 2026-12-13 — Moniki 08: Dockerfile, compose.yaml, Unraid template, release workflow, admin docs
+
+- Added multi-stage `Dockerfile` (node:24-bookworm-slim; build: `npm ci` + `build:server`; runtime: `npm ci --omit=dev` + `dist/`/`locales/`/`package.json`; `NODE_ENV=production DATA_DIR=/data`, `VOLUME /data`, `EXPOSE 3000`, uid-1000 non-root, Node-`fetch` `HEALTHCHECK` on `/healthz`, OCI labels, build args `MONIKI_COMMIT`/`MONIKI_VERSION`) and `.dockerignore`; the web build is added by card 15.
+- Added `compose.yaml` (`ghcr.io/monswyk/moniki:${MONIKI_VERSION:-latest}`, `postgres:15` with `pg_isready` healthcheck, `depends_on` healthy, `MONIKI_PORT/DATA/PG_DATA` mappings from `.env`), compose variable section in `.env.example` and a "Docker Compose variables" table in `docs/admin/configuration.md`.
+- Added `unraid/moniki.xml` (bridge network, WebUI `[IP]:[PORT:3000]`, port 3000, `/data`→`/mnt/user/appdata/moniki`, 7 env Variables, `SECRET_KEY`/`MONIKI_ADMIN_PASSWORD` masked); deliberately no `<Icon>` element yet — no logo exists.
+- Added `.github/workflows/release.yml` (tag `v*` must equal `package.json` version or the job fails; buildx multi-arch amd64+arm64 via QEMU; pushes `ghcr.io/monswyk/moniki:<version>` and `:latest` with `MONIKI_COMMIT` short SHA; `gh release create --generate-notes`); language-pack assets come with a later card.
+- Added `docs/admin/installation.md`: compose quick start, Unraid template install, reverse-proxy note (WebSockets for `/collab`), backup = database dump + `/data` copy.
+- Decisions: `POSTGRES_USER`/`POSTGRES_DB` default `moniki`, `POSTGRES_PASSWORD` enforced via `${...:?}`; Unraid `DATABASE_URL` defaults to `sqlite:/data/moniki.db`; healthcheck uses exec form + loopback literal (only way to self-probe without curl; hadolint DL3025/DL3066 clean). Verified without a docker daemon: compiled entry `dist/server/server/main.js` served `/healthz` 200 and the exact healthcheck JS exited 0; hadolint 2.16.1 exit 0, action-validator exit 0, XML and YAML parses clean. Version bumped to 0.1.7; gate green 98/98.

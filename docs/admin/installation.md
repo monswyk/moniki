@@ -1,0 +1,63 @@
+# Installation
+
+Moniki ships as a Docker image (`ghcr.io/monswyk/moniki`). Supported ways to run it: Docker
+Compose on any Linux host, or the Unraid template. All configuration is environment
+variables — see [configuration.md](configuration.md).
+
+## Docker Compose quick start
+
+1. Create a directory for the deployment and put `compose.yaml` in it (from the repository or
+   a release).
+2. Create the environment file: `cp .env.example .env`, then set at least `DATABASE_URL`,
+   `BASE_URL`, `SECRET_KEY` and `POSTGRES_PASSWORD`. With `compose.yaml` the database host is
+   the `postgres` service, e.g.
+   `DATABASE_URL=postgres://moniki:***@postgres:5432/moniki`.
+3. Start: `docker compose up -d`
+4. Check: `curl http://localhost:3000/healthz` should answer `{"status":"ok", ...}`; the web UI
+   listens on `MONIKI_PORT` (default 3000).
+
+Compose-only variables (`MONIKI_VERSION`, `MONIKI_PORT`, `MONIKI_DATA`, `MONIKI_PG_DATA`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) are listed in
+[configuration.md](configuration.md#docker-compose-variables).
+
+## Unraid template
+
+The template file is `unraid/moniki.xml` (not listed in Community Applications yet).
+
+1. Copy `unraid/moniki.xml` to `/boot/config/plugins/dockerMan/templates-user/` on the Unraid
+   machine (e.g. over SMB to the `flash` share).
+2. Docker page → **Add New Container** → pick **Moniki** in the *Template* dropdown.
+3. Keep or adjust the `/data` mapping (default `/mnt/user/appdata/moniki`) and the host port.
+4. Fill in `BASE_URL` and `SECRET_KEY` (≥ 32 characters). For a single-container setup leave
+   `DATABASE_URL` at `sqlite:/data/moniki.db`; point it at your own PostgreSQL or
+   MySQL/MariaDB server for a database server setup.
+5. Optionally set `MONIKI_ADMIN_EMAIL` + `MONIKI_ADMIN_PASSWORD` to create the first admin
+   while the database is still empty.
+
+## Reverse proxy
+
+Terminate TLS in front of Moniki and set `BASE_URL` to the public URL. The proxy **must
+forward WebSockets for `/collab`** (live collaboration runs on the same port as the web UI).
+nginx example:
+
+```nginx
+location / {
+    proxy_pass http://moniki:3000;  # host or Docker service name of the container
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 86400s;
+}
+```
+
+## Backup
+
+A consistent backup has two parts; do both in one short maintenance window (stop the app
+container briefly) so database and files match:
+
+1. **Database dump** — `pg_dump` for PostgreSQL, `mysqldump` for MySQL/MariaDB. With the
+   compose setup: `docker compose exec postgres pg_dump -U moniki moniki > moniki.sql`.
+   For SQLite no separate dump is needed — the database file lives under `/data`.
+2. **Copy of `/data`** — attachments and (for SQLite) the database, e.g.
+   `rsync -a ./data/ /backup/moniki/` or the Unraid share behind the `/data` mapping.
