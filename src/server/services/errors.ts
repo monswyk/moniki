@@ -19,7 +19,8 @@ export type ServiceErrorCode =
   | 'last_admin'
   | 'already_member'
   | 'group_name_taken'
-  | 'invalid_principal';
+  | 'invalid_principal'
+  | 'key_taken';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -132,6 +133,15 @@ export class GroupNameTakenError extends ServiceError {
 export class InvalidPrincipalError extends ServiceError {
   constructor(message = 'The principal does not belong to this tenant') {
     super(message, 400, 'invalid_principal');
+  }
+}
+
+/** The requested key is already used in its uniqueness scope — per tenant
+ * for organizations, per organization for projects (HTTP 409, card 12). Key
+ * uniqueness spans soft-deleted rows, mirroring the database constraint. */
+export class KeyTakenError extends ServiceError {
+  constructor(message = 'This key is already taken') {
+    super(message, 409, 'key_taken');
   }
 }
 

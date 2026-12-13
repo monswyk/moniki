@@ -69,6 +69,8 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('admin:groupNameTaken');
     case 'invalid_principal':
       return t('admin:invalidPrincipal');
+    case 'key_taken':
+      return t('admin:keyTaken');
   }
 }
 
