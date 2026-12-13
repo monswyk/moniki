@@ -21,7 +21,7 @@ stderr (variable name and reason, never the value itself) and the process exits 
 | `MONIKI_ADMIN_PASSWORD` | no; only as a pair | — | Password of the initial admin; at least 12 characters. |
 | `PORT` | no | `3000` | HTTP listen port (1–65535). |
 | `LOG_LEVEL` | no | `info` | Log level: `fatal`, `error`, `warn`, `info`, `debug` or `trace`. |
-| `DATA_DIR` | no | `/data` | Data directory for uploads and the SQLite database. |
+| `DATA_DIR` | no | `/data` | Data directory for uploads and the SQLite database. The Docker image runs as uid 1000: the directory (or the host path mapped to `/data`) must be writable by uid 1000, otherwise startup fails with `unable to open database file` — see [installation.md](installation.md). |
 
 `MONIKI_ADMIN_EMAIL` and `MONIKI_ADMIN_PASSWORD` must be set together or not at all. `S3_*`
 variables that are set while `STORAGE=fs` are ignored.
@@ -38,7 +38,7 @@ orchestrate the containers only and are not read by the Moniki process:
 | --- | --- | --- | --- |
 | `MONIKI_VERSION` | no | `latest` | Image tag of `ghcr.io/monswyk/moniki` to run, e.g. `0.1.7`. |
 | `MONIKI_PORT` | no | `3000` | Host port the container's port 3000 is published on. |
-| `MONIKI_DATA` | no | `./data` | Host directory mounted as `/data` (uploads, SQLite). |
+| `MONIKI_DATA` | no | `./data` | Host directory mounted as `/data` (uploads, SQLite); must already exist and be writable by uid 1000 (the container's user) before the first start. |
 | `MONIKI_PG_DATA` | no | `./pgdata` | Host directory for the PostgreSQL data directory. |
 | `POSTGRES_USER` | no | `moniki` | User created by the `postgres:15` container. |
 | `POSTGRES_PASSWORD` | yes (compose) | — | Password for that user; Compose refuses to start without it. |

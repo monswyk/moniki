@@ -6,14 +6,20 @@ variables — see [configuration.md](configuration.md).
 
 ## Docker Compose quick start
 
-1. Create a directory for the deployment and put `compose.yaml` in it (from the repository or
-   a release).
+1. Create a directory for the deployment and put `compose.yaml` and `.env.example` in it — clone
+   the repository or download both files from GitHub. Releases currently ship only the container
+   image, not these files.
 2. Create the environment file: `cp .env.example .env`, then set at least `DATABASE_URL`,
    `BASE_URL`, `SECRET_KEY` and `POSTGRES_PASSWORD`. With `compose.yaml` the database host is
    the `postgres` service, e.g.
    `DATABASE_URL=postgres://moniki:***@postgres:5432/moniki`.
-3. Start: `docker compose up -d`
-4. Check: `curl http://localhost:3000/healthz` should answer `{"status":"ok", ...}`; the web UI
+3. Create the data directory before the first start with the ownership the container needs. The
+   Moniki image runs as uid 1000 and writes to `/data`, which is mapped to `MONIKI_DATA`
+   (default `./data`). Docker creates a missing host directory as `root:root`, which uid 1000
+   cannot write to; the symptom is a crash loop with `unable to open database file`. Create it
+   correctly instead (as root): `install -d -o 1000 -g 1000 data`.
+4. Start: `docker compose up -d`
+5. Check: `curl http://localhost:3000/healthz` should answer `{"status":"ok", ...}`; the web UI
    listens on `MONIKI_PORT` (default 3000).
 
 Compose-only variables (`MONIKI_VERSION`, `MONIKI_PORT`, `MONIKI_DATA`, `MONIKI_PG_DATA`,
@@ -28,6 +34,10 @@ The template file is `unraid/moniki.xml` (not listed in Community Applications y
    machine (e.g. over SMB to the `flash` share).
 2. Docker page → **Add New Container** → pick **Moniki** in the *Template* dropdown.
 3. Keep or adjust the `/data` mapping (default `/mnt/user/appdata/moniki`) and the host port.
+   The container runs as uid 1000, so the mapped folder must be writable by uid 1000 — before
+   the first start grant that via the share's access settings or run
+   `chown -R 1000:1000 /mnt/user/appdata/moniki` in the Unraid terminal. A folder uid 1000
+   cannot write to makes the container crash-loop with `unable to open database file`.
 4. Fill in `BASE_URL` and `SECRET_KEY` (≥ 32 characters). For a single-container setup leave
    `DATABASE_URL` at `sqlite:/data/moniki.db`; point it at your own PostgreSQL or
    MySQL/MariaDB server for a database server setup.
