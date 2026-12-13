@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { sql, type Kysely } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
-import { type AppConfig, loadConfig } from '../../src/server/config.js';
-import { createDb } from '../../src/server/db/index.js';
+import { type Kysely } from 'kysely';
 import { createMigrator, migrateToLatest } from '../../src/server/db/migrate.js';
 import type { Database } from '../../src/server/db/schema.js';
 import { newId, nowMs } from '../../src/server/db/util.js';
-
-function makeConfig(): AppConfig {
-  return loadConfig({
-    DATABASE_URL: 'sqlite::memory:',
-    BASE_URL: 'https://wiki.example.com',
-    SECRET_KEY: 'a'.repeat(32),
-    LOG_LEVEL: 'fatal',
-  });
-}
+import { countRows, indexNames, tableNames, testDb, uniqueViolation } from './helpers.js';
 
 const CONTENT_TABLES = [
   'organizations',
@@ -42,26 +32,6 @@ const CONTENT_INDEXES = [
   'comments_tenant_page_idx',
   'attachments_tenant_page_idx',
 ];
-
-async function tableNames(db: Kysely<Database>): Promise<string[]> {
-  const rows = await sql<{ name: string }>`
-    select name from sqlite_master where type = 'table' order by name
-  `.execute(db);
-  return rows.rows.map((row) => row.name);
-}
-
-async function indexNames(db: Kysely<Database>): Promise<string[]> {
-  const rows = await sql<{ name: string }>`
-    select name from sqlite_master where type = 'index' order by name
-  `.execute(db);
-  return rows.rows.map((row) => row.name);
-}
-
-async function countRows(db: Kysely<Database>, table: string): Promise<number> {
-  // Table names come from CONTENT_TABLES below, never from user input.
-  const rows = await sql<{ n: number }>`select count(*) as n from ${sql.table(table)}`.execute(db);
-  return rows.rows[0]?.n ?? 0;
-}
 
 async function insertTenant(db: Kysely<Database>, key: string): Promise<string> {
   const id = newId();
@@ -202,7 +172,7 @@ async function insertPageAttachments(
     .values({
       page_id: pageId,
       tenant_id: tenantId,
-      // Buffer is a Uint8Array; SQLite stores it as a blob.
+      // Buffer is a Uint8Array; the drivers store it as a blob/bytea.
       ydoc: Buffer.from([0, 1, 2, 3]),
       updated_at: nowMs(),
     })
@@ -290,16 +260,16 @@ async function insertPageAttachments(
 
 describe('migration 0002_content up/down', () => {
   it('creates the content tables with their indexes, drops them on down and re-applies on up', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb({ migrate: false });
     const db = handle.db;
 
     const applied = await migrateToLatest(db, { kind: handle.kind });
     expect(applied).toEqual(['0001_identity', '0002_content']);
-    const tables = await tableNames(db);
+    const tables = await tableNames(db, handle.kind);
     for (const table of CONTENT_TABLES) {
       expect(tables).toContain(table);
     }
-    const indexes = await indexNames(db);
+    const indexes = await indexNames(db, handle.kind);
     for (const index of CONTENT_INDEXES) {
       expect(indexes).toContain(index);
     }
@@ -308,7 +278,7 @@ describe('migration 0002_content up/down', () => {
     const down = await createMigrator(db).migrateTo('0001_identity');
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.migrationName)).toEqual(['0002_content']);
-    const afterDown = await tableNames(db);
+    const afterDown = await tableNames(db, handle.kind);
     for (const table of CONTENT_TABLES) {
       expect(afterDown).not.toContain(table);
     }
@@ -318,7 +288,7 @@ describe('migration 0002_content up/down', () => {
     // Up again: idempotent re-creation.
     const again = await migrateToLatest(db, { kind: handle.kind });
     expect(again).toEqual(['0002_content']);
-    const afterUp = await tableNames(db);
+    const afterUp = await tableNames(db, handle.kind);
     for (const table of CONTENT_TABLES) {
       expect(afterUp).toContain(table);
     }
@@ -327,7 +297,7 @@ describe('migration 0002_content up/down', () => {
     // bookkeeping tables stay.
     const fullDown = await createMigrator(db).migrateTo(NO_MIGRATIONS);
     expect(fullDown.error).toBeUndefined();
-    const afterFullDown = await tableNames(db);
+    const afterFullDown = await tableNames(db, handle.kind);
     expect(afterFullDown.filter((name) => !name.startsWith('kysely_migration'))).toEqual([]);
 
     await handle.destroy();
@@ -336,9 +306,8 @@ describe('migration 0002_content up/down', () => {
 
 describe('content hierarchy rows', () => {
   it('inserts the full chain and applies the schema defaults', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb();
     const db = handle.db;
-    await migrateToLatest(db, { kind: handle.kind });
 
     const tenantId = await insertTenant(db, 'acme');
     const orgId = await insertOrganization(db, tenantId, 'acme');
@@ -388,9 +357,8 @@ describe('content hierarchy rows', () => {
 
 describe('content cascade of migration 0002', () => {
   it('deleting a book cascades to chapters, pages, versions, links, comments and attachments', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb();
     const db = handle.db;
-    await migrateToLatest(db, { kind: handle.kind });
 
     const tenantId = await insertTenant(db, 'acme');
     const orgId = await insertOrganization(db, tenantId, 'acme');
@@ -460,25 +428,21 @@ describe('content cascade of migration 0002', () => {
 
 describe('unique constraints of migration 0002', () => {
   it('rejects duplicate keys, versions and addon codes but not tenant-local repeats', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb();
     const db = handle.db;
-    await migrateToLatest(db, { kind: handle.kind });
+    const unique = uniqueViolation(handle.kind);
 
     const tenantId = await insertTenant(db, 'acme');
     const otherTenantId = await insertTenant(db, 'other');
     const orgId = await insertOrganization(db, tenantId, 'acme');
     const otherOrgId = await insertOrganization(db, otherTenantId, 'acme');
     // Same organization key in another tenant is fine; not so within a tenant.
-    await expect(insertOrganization(db, tenantId, 'acme')).rejects.toThrow(
-      /UNIQUE constraint failed/i,
-    );
+    await expect(insertOrganization(db, tenantId, 'acme')).rejects.toThrow(unique);
 
     const projectId = await insertProject(db, tenantId, orgId, 'wiki');
     // Same project key under a different organization is fine.
     await insertProject(db, tenantId, otherOrgId, 'wiki');
-    await expect(insertProject(db, tenantId, orgId, 'wiki')).rejects.toThrow(
-      /UNIQUE constraint failed/i,
-    );
+    await expect(insertProject(db, tenantId, orgId, 'wiki')).rejects.toThrow(unique);
 
     const bookId = await insertBook(db, tenantId, projectId);
     const chapterId = await insertChapter(db, tenantId, bookId, 'Intro');
@@ -501,7 +465,7 @@ describe('unique constraints of migration 0002', () => {
         .execute();
     await insertVersion(1);
     await insertVersion(2);
-    await expect(insertVersion(1)).rejects.toThrow(/UNIQUE constraint failed/i);
+    await expect(insertVersion(1)).rejects.toThrow(unique);
 
     const insertAddon = (code: string) =>
       db
@@ -516,7 +480,7 @@ describe('unique constraints of migration 0002', () => {
         })
         .execute();
     await insertAddon('de');
-    await expect(insertAddon('de')).rejects.toThrow(/UNIQUE constraint failed/i);
+    await expect(insertAddon('de')).rejects.toThrow(unique);
 
     await handle.destroy();
   });

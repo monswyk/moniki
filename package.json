@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "dev": "tsx watch src/server/main.ts",
     "build:server": "tsc -p tsconfig.server.json",
     "test": "vitest run",
+    "test:db": "vitest run tests/db",
     "lint": "oxlint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

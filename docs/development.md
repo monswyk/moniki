@@ -47,3 +47,12 @@ One entry per card (rule p), newest last.
 - Tests: `content-migrations.test.ts` (4: up/down/re-apply with indexes, full chain with defaults and parent_page_id cascade, book-delete cascade with untouched sibling book, unique constraints); `migrations.test.ts` and `app-migrations.test.ts` adapted to the two-migration state (card-mandated). Version bumped to 0.1.4 (rule o); gate green.
 - Open: none from this card.
 
+
+## 2026-12-13 — Moniki 06: CI workflow — gate and database matrix (PostgreSQL 15/17, MySQL 8.4, MariaDB 11, SQLite)
+
+- Added `tests/db/helpers.ts`: `testDb()` harness — uses `TEST_DATABASE_URL` when set (postgres/mysql/mariadb schemes), otherwise `sqlite::memory:`; runs the migrations; on servers it creates a fresh `moniki_test_<hex>` schema (postgres) or database (mysql) per test file and drops it in `afterAll`; `foreignKeyViolation`/`uniqueViolation` map driver error codes for portable constraint tests.
+- Moved `migrations.test.ts`, `content-migrations.test.ts` and `scoped.test.ts` from `tests/server/` to `tests/db/` on `testDb()`; assertions unchanged, `migrations.test.ts` grew from 6 to 7 (added an explicit FK-violation check for `tenant_members` that no file had covered).
+- Added script `test:db` (`vitest run tests/db`). `npm run gate` is unchanged and hermetic: without `TEST_DATABASE_URL` every DB test runs on SQLite.
+- Added `.github/workflows/ci.yml`: job `gate` (`npm ci && npm run gate`) and job `db` with matrix postgres:15, postgres:17, mysql:8.4, mariadb:11, sqlite — GitHub-hosted ubuntu-latest only; service containers with health checks (the sqlite entry sets image `''`, which starts no container); `TEST_DATABASE_URL` comes only from the matrix; the service password is a throwaway value for the ephemeral CI container (not a secret); actions pinned to `@v4`; Node from `engines` via `node-version-file`; npm cache; concurrency group per ref with cancel-in-progress; `permissions: contents: read`. Validated locally: js-yaml parse clean, `@action-validator/cli` exit 0.
+- README: CI badge line. Version bumped to 0.1.5 (rule o); gate green 79/79, `test:db` green 15/15 on SQLite.
+- Open: only the SQLite path was verified locally (no database server reachable in this container) — the real matrix runs on GitHub for the first time; the Hermes GITHUB_PAT cannot read Actions results, so run status needs a human glance.

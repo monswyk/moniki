@@ -1,5 +1,7 @@
 # Moniki
 
+[![CI](https://github.com/monswyk/moniki/actions/workflows/ci.yml/badge.svg)](https://github.com/monswyk/moniki/actions/workflows/ci.yml)
+
 Moniki is a self-hosted wiki that behaves like Confluence: multi-tenant, real-time
 collaboration, a WYSIWYG editor, stable links, full-text search and a built-in MCP server.
 

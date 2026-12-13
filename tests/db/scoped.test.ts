@@ -1,18 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type AppConfig, loadConfig } from '../../src/server/config.js';
-import { createDb, type DatabaseHandle } from '../../src/server/db/index.js';
-import { migrateToLatest } from '../../src/server/db/migrate.js';
+import { type DatabaseHandle } from '../../src/server/db/index.js';
 import { scoped } from '../../src/server/db/repositories/scoped.js';
 import { newId, nowMs } from '../../src/server/db/util.js';
-
-function makeConfig(): AppConfig {
-  return loadConfig({
-    DATABASE_URL: 'sqlite::memory:',
-    BASE_URL: 'https://wiki.example.com',
-    SECRET_KEY: 'a'.repeat(32),
-    LOG_LEVEL: 'fatal',
-  });
-}
+import { testDb } from './helpers.js';
 
 const TENANT_KEYS = ['tenant-a', 'tenant-b', 'tenant-c'] as const;
 
@@ -25,8 +15,7 @@ const tenantIds: Record<(typeof TENANT_KEYS)[number], string> = {
 let handle: DatabaseHandle;
 
 beforeAll(async () => {
-  handle = createDb(makeConfig());
-  await migrateToLatest(handle.db, { kind: handle.kind });
+  handle = await testDb();
   for (const key of TENANT_KEYS) {
     await handle.db
       .insertInto('tenants')

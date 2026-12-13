@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { sql, type Kysely } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
-import { type AppConfig, loadConfig } from '../../src/server/config.js';
-import { createDb } from '../../src/server/db/index.js';
 import { createMigrator, migrateToLatest } from '../../src/server/db/migrate.js';
 import type { Database } from '../../src/server/db/schema.js';
 import { newId, nowMs } from '../../src/server/db/util.js';
-
-function makeConfig(): AppConfig {
-  return loadConfig({
-    DATABASE_URL: 'sqlite::memory:',
-    BASE_URL: 'https://wiki.example.com',
-    SECRET_KEY: 'a'.repeat(32),
-    LOG_LEVEL: 'fatal',
-  });
-}
+import { countRows, foreignKeyViolation, tableNames, testDb, uniqueViolation } from './helpers.js';
 
 const IDENTITY_TABLES = [
   'tenants',
@@ -26,13 +16,6 @@ const IDENTITY_TABLES = [
   'permissions',
   'api_tokens',
 ];
-
-async function tableNames(db: Kysely<Database>): Promise<string[]> {
-  const rows = await sql<{ name: string }>`
-    select name from sqlite_master where type = 'table' order by name
-  `.execute(db);
-  return rows.rows.map((row) => row.name);
-}
 
 async function insertTenant(db: Kysely<Database>, key: string): Promise<string> {
   const id = newId();
@@ -75,19 +58,20 @@ async function insertMember(db: Kysely<Database>, tenantId: string, userId: stri
 
 describe('migrateToLatest', () => {
   it('creates the identity tables and drops them again on down', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb({ migrate: false });
+    const db = handle.db;
 
-    const applied = await migrateToLatest(handle.db, { kind: handle.kind });
+    const applied = await migrateToLatest(db, { kind: handle.kind });
     expect(applied).toEqual(['0001_identity', '0002_content']);
-    const names = await tableNames(handle.db);
+    const names = await tableNames(db, handle.kind);
     for (const table of IDENTITY_TABLES) {
       expect(names).toContain(table);
     }
 
-    const down = await createMigrator(handle.db).migrateTo(NO_MIGRATIONS);
+    const down = await createMigrator(db).migrateTo(NO_MIGRATIONS);
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.status)).toEqual(['Success', 'Success']);
-    const afterDown = await tableNames(handle.db);
+    const afterDown = await tableNames(db, handle.kind);
     for (const table of IDENTITY_TABLES) {
       expect(afterDown).not.toContain(table);
     }
@@ -96,21 +80,18 @@ describe('migrateToLatest', () => {
   });
 
   it('is a no-op when run a second time', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb({ migrate: false });
     await migrateToLatest(handle.db, { kind: handle.kind });
 
     const second = await migrateToLatest(handle.db, { kind: handle.kind });
     expect(second).toEqual([]);
-    const count = await sql<{ n: number }>`select count(*) as n from kysely_migration`.execute(
-      handle.db,
-    );
-    expect(count.rows[0]?.n).toBe(2);
+    expect(await countRows(handle.db, 'kysely_migration')).toBe(2);
 
     await handle.destroy();
   });
 
   it('logs each applied migration name', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb({ migrate: false });
     const lines: string[] = [];
     const log = { info: (message: string) => lines.push(message) };
 
@@ -124,7 +105,7 @@ describe('migrateToLatest', () => {
   });
 
   it('throws an error naming the migration whose up failed', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb({ migrate: false });
     // Pre-create a table of 0001 so its up fails with "already exists".
     await sql`create table tenants (id text)`.execute(handle.db);
 
@@ -145,18 +126,18 @@ describe('migrateToLatest', () => {
 
 describe('unique constraints of migration 0001', () => {
   it('rejects duplicate keys, emails, memberships and token hashes', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb();
     const db = handle.db;
-    await migrateToLatest(db, { kind: handle.kind });
+    const unique = uniqueViolation(handle.kind);
 
     const tenant = await insertTenant(db, 'main');
     const user = await insertUser(db, 'a@example.com');
 
-    await expect(insertTenant(db, 'main')).rejects.toThrow(/UNIQUE constraint failed/i);
-    await expect(insertUser(db, 'a@example.com')).rejects.toThrow(/UNIQUE constraint failed/i);
+    await expect(insertTenant(db, 'main')).rejects.toThrow(unique);
+    await expect(insertUser(db, 'a@example.com')).rejects.toThrow(unique);
 
     await insertMember(db, tenant, user);
-    await expect(insertMember(db, tenant, user)).rejects.toThrow(/UNIQUE constraint failed/i);
+    await expect(insertMember(db, tenant, user)).rejects.toThrow(unique);
 
     await db
       .insertInto('groups')
@@ -182,7 +163,7 @@ describe('unique constraints of migration 0001', () => {
         })
         .execute();
     await insertGroupMember();
-    await expect(insertGroupMember()).rejects.toThrow(/UNIQUE constraint failed/i);
+    await expect(insertGroupMember()).rejects.toThrow(unique);
 
     const insertToken = (tokenHash: string) =>
       db
@@ -198,7 +179,7 @@ describe('unique constraints of migration 0001', () => {
         })
         .execute();
     await insertToken('a'.repeat(64));
-    await expect(insertToken('a'.repeat(64))).rejects.toThrow(/UNIQUE constraint failed/i);
+    await expect(insertToken('a'.repeat(64))).rejects.toThrow(unique);
 
     await handle.destroy();
   });
@@ -206,9 +187,8 @@ describe('unique constraints of migration 0001', () => {
 
 describe('foreign key cascade of migration 0001', () => {
   it('deletes tenant rows when the tenant itself is deleted', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb();
     const db = handle.db;
-    await migrateToLatest(db, { kind: handle.kind });
 
     const tenant = await insertTenant(db, 'doomed');
     const user = await insertUser(db, 'gone@example.com');
@@ -248,13 +228,12 @@ describe('foreign key cascade of migration 0001', () => {
   });
 
   it('refuses memberships pointing at an unknown user', async () => {
-    const handle = createDb(makeConfig());
+    const handle = await testDb();
     const db = handle.db;
-    await migrateToLatest(db, { kind: handle.kind });
     const tenant = await insertTenant(db, 'strict');
 
     await expect(insertMember(db, tenant, newId())).rejects.toThrow(
-      /FOREIGN KEY constraint failed/i,
+      foreignKeyViolation(handle.kind),
     );
 
     await handle.destroy();
