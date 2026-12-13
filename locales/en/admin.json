@@ -1,1 +1,4 @@
-{}
+{
+  "lastAdmin": "The last remaining tenant admin cannot be removed or demoted",
+  "alreadyMember": "This user is already a member of the tenant"
+}

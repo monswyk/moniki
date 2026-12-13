@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { tokenServices } from '../auth/token-services.js';
 import { authServices } from '../auth/services.js';
 import { commit, version } from '../version.js';
+import { adminUserServices } from './admin/users.js';
+import { accountServices } from './account/account.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
 
 /**
@@ -27,4 +29,6 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   systemInfoService,
   ...authServices,
   ...tokenServices,
+  ...adminUserServices,
+  ...accountServices,
 ];

@@ -214,6 +214,28 @@ export async function deleteExpiredSessions(db: Kysely<Database>, nowMs: number)
   return Number(result.numDeletedRows);
 }
 
+/**
+ * Invalidates all sessions of one user except `exceptSessionId` (the caller's
+ * own session on `account.changePassword`, card 11b); returns how many rows
+ * went away. Raw access by design: when a password changes, the user's
+ * sessions in *other* tenants must go too, so the boundary is the user
+ * identity, not a tenant — the same identity/capability boundary as
+ * `findSession` and `deleteSession`. `exceptSessionId` null (a call without a
+ * live session) invalidates every session of the user.
+ */
+export async function invalidateUserSessions(
+  db: Kysely<Database>,
+  userId: string,
+  exceptSessionId: string | null = null,
+): Promise<number> {
+  let query = db.deleteFrom('sessions').where('user_id', '=', userId);
+  if (exceptSessionId !== null) {
+    query = query.where('id', '<>', exceptSessionId);
+  }
+  const result = await query.executeTakeFirst();
+  return Number(result.numDeletedRows);
+}
+
 /** Minimal logger surface; pino and the Fastify logger satisfy it. */
 export interface CleanupLogger {
   info(message: string): void;

@@ -14,7 +14,10 @@ export type ServiceErrorCode =
   | 'invalid_credentials'
   | 'invalid_token'
   | 'session_required'
-  | 'too_many_requests';
+  | 'too_many_requests'
+  | 'password_mismatch'
+  | 'last_admin'
+  | 'already_member';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -86,6 +89,30 @@ export class SessionRequiredError extends ServiceError {
 export class TooManyRequestsError extends ServiceError {
   constructor(message = 'Login rate limit exceeded') {
     super(message, 429, 'too_many_requests');
+  }
+}
+
+/** The `current` password of `account.changePassword` does not match the
+ * stored hash (HTTP 400). The caller is authenticated — this is a wrong
+ * payload field, not an authentication failure (card 11b). */
+export class PasswordMismatchError extends ServiceError {
+  constructor(message = 'Current password does not match') {
+    super(message, 400, 'password_mismatch');
+  }
+}
+
+/** Removing or demoting the last remaining tenant admin would lock tenant
+ * administration out (HTTP 409, card 11b). */
+export class LastAdminError extends ServiceError {
+  constructor(message = 'The last tenant admin cannot be removed or demoted') {
+    super(message, 409, 'last_admin');
+  }
+}
+
+/** The invited user is already a member of this tenant (HTTP 409, card 11b). */
+export class AlreadyMemberError extends ServiceError {
+  constructor(message = 'Already a member of this tenant') {
+    super(message, 409, 'already_member');
   }
 }
 

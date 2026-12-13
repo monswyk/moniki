@@ -59,6 +59,12 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('auth:sessionRequired');
     case 'too_many_requests':
       return t('errors:tooManyAttempts');
+    case 'password_mismatch':
+      return t('auth:passwordMismatch');
+    case 'last_admin':
+      return t('admin:lastAdmin');
+    case 'already_member':
+      return t('admin:alreadyMember');
   }
 }
 
