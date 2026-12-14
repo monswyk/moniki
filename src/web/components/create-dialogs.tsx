@@ -4,6 +4,13 @@ import { useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import {
+  descriptionSchema,
+  keySchema,
+  nameSchema,
+  slugifyKey,
+  titleSchema,
+} from '../../shared/hierarchy/createFields';
+import {
   useBook,
   useChapter,
   useInvalidateContent,
@@ -14,7 +21,13 @@ import {
 import type { Book, Chapter, Organization, Page, Project } from '../api/types';
 import { pageHref } from '../routes';
 import { useAuthMe } from '../auth';
-import { FormDialog, TextAreaField, TextField } from './Dialog';
+import {
+  FormDialog,
+  TextAreaField,
+  TextField,
+  useFormValidation,
+  type ValidationField,
+} from './Dialog';
 
 /**
  * Create dialogs for every object kind (card 17). Fields mirror the service
@@ -25,19 +38,49 @@ import { FormDialog, TextAreaField, TextField } from './Dialog';
  * hint instead, and the server is the actual gate either way. After a
  * successful create the content queries are invalidated (tree refresh) and
  * the app navigates to the new node.
+ *
+ * Card F1 gave the dialogs their feedback layer: values are validated on
+ * submit with the very schemas the server services apply (shared through
+ * `src/shared/hierarchy/createFields`) — errors appear under the offending
+ * field, the dialog stays open and the first invalid field takes focus. A
+ * server error renders above the buttons, a `key_taken` conflict lands on the
+ * key field, and the submit button is busy and disabled while the request
+ * runs, so a double submit is impossible.
  */
 
-const KEY_PATTERN = /^[a-z0-9-]{2,32}$/;
+/** Field specs are declared in display order; validate() focuses the first
+ * invalid one and shows every field message at once. */
+function keyField(inputId: string): ValidationField {
+  return { name: 'key', inputId, schema: keySchema };
+}
+
+function nameField(inputId: string): ValidationField {
+  return { name: 'name', inputId, schema: nameSchema };
+}
+
+function titleField(inputId: string): ValidationField {
+  return { name: 'title', inputId, schema: titleSchema };
+}
+
+function descriptionField(inputId: string): ValidationField {
+  return { name: 'description', inputId, schema: descriptionSchema, optional: true };
+}
 
 function postCreate<T>(path: string, body: unknown): Promise<T> {
   return api<T>(path, { method: 'POST', body });
 }
 
 /** Translated failure text of a failed mutation: the server already
- * translated its envelope, only non-API failures need a local fallback. */
+ * translated its envelope (card 09); a rejected fetch (network failure)
+ * gets its own text, anything else falls back to the generic message. */
 function useMutationError() {
   const { t } = useTranslation();
-  return (err: unknown): string => (err instanceof ApiError ? err.message : t('errors:internal'));
+  return (err: unknown): string =>
+    err instanceof ApiError
+      ? err.message
+      : err instanceof TypeError
+        ? t('errors:network')
+        : t('errors:internal');
 }
 
 function useTenantKey(): string {
@@ -89,16 +132,43 @@ function GateDialog({
   );
 }
 
+/** Route a failed create: a `key_taken` conflict is a statement about the
+ * key field, everything else is a dialog-level error above the buttons. */
+function useCreateErrorHandler(
+  setError: (message: string | null) => void,
+  setFieldError: (name: string, message: string) => void,
+) {
+  const { t } = useTranslation();
+  const errorMessage = useMutationError();
+  return (err: unknown) => {
+    setError(null);
+    if (err instanceof ApiError && err.code === 'key_taken') {
+      setFieldError('key', t('common:keyExists'));
+    } else {
+      setError(errorMessage(err));
+    }
+  };
+}
+
 export function OrganizationDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const tenantKey = useTenantKey();
   const invalidate = useInvalidateContent();
-  const errorMessage = useMutationError();
   const [key, setKey] = useState('');
+  const [keyTouched, setKeyTouched] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const { errors, validate, clearError, setFieldError } = useFormValidation(
+    [
+      keyField('create-org-key'),
+      nameField('create-org-name'),
+      descriptionField('create-org-description'),
+    ],
+    () => ({ key, name, description }),
+  );
+  const handleError = useCreateErrorHandler(setError, setFieldError);
 
   const create = useMutation({
     mutationFn: () =>
@@ -112,38 +182,63 @@ export function OrganizationDialog({ onClose }: { onClose: () => void }) {
       onClose();
       navigate(`/t/${tenantKey}/o/${org.key}`);
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: handleError,
   });
 
-  const keyValid = KEY_PATTERN.test(key.trim());
+  const submit = () => {
+    setError(null);
+    if (!validate()) {
+      return;
+    }
+    create.mutate();
+  };
+
   return (
     <FormDialog
       title={t('tree:newOrganization')}
       submitLabel={t('common:create')}
-      canSubmit={keyValid && name.trim().length > 0}
+      busyLabel={t('common:creating')}
+      canSubmit={true}
       pending={create.isPending}
       error={error}
       onClose={onClose}
-      onSubmit={() => create.mutate()}
+      onSubmit={submit}
     >
       <TextField
         id="create-org-key"
         label={t('common:fieldKey')}
         value={key}
-        onChange={setKey}
+        onChange={(value) => {
+          setKey(value);
+          setKeyTouched(true);
+          clearError('key');
+        }}
         hint={t('common:fieldKeyHint')}
+        error={errors.key}
       />
       <TextField
         id="create-org-name"
         label={t('common:fieldName')}
         value={name}
-        onChange={setName}
+        onChange={(value) => {
+          setName(value);
+          clearError('name');
+          if (!keyTouched) {
+            setKey(slugifyKey(value));
+            clearError('key');
+          }
+        }}
+        error={errors.name}
       />
       <TextAreaField
         id="create-org-description"
         label={t('common:fieldDescription')}
         value={description}
-        onChange={setDescription}
+        onChange={(value) => {
+          setDescription(value);
+          clearError('description');
+        }}
+        error={errors.description}
       />
     </FormDialog>
   );
@@ -162,12 +257,21 @@ export function ProjectDialog({
   const navigate = useNavigate();
   const tenantKey = useTenantKey();
   const invalidate = useInvalidateContent();
-  const errorMessage = useMutationError();
   const [key, setKey] = useState('');
+  const [keyTouched, setKeyTouched] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const org = useOrganization(orgId);
+  const { errors, validate, clearError, setFieldError } = useFormValidation(
+    [
+      keyField('create-project-key'),
+      nameField('create-project-name'),
+      descriptionField('create-project-description'),
+    ],
+    () => ({ key, name, description }),
+  );
+  const handleError = useCreateErrorHandler(setError, setFieldError);
 
   const create = useMutation({
     mutationFn: () =>
@@ -181,10 +285,17 @@ export function ProjectDialog({
       onClose();
       navigate(`/t/${tenantKey}/o/${orgKey}/p/${project.key}`);
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: handleError,
   });
 
-  const keyValid = KEY_PATTERN.test(key.trim());
+  const submit = () => {
+    setError(null);
+    if (!validate()) {
+      return;
+    }
+    create.mutate();
+  };
+
   return (
     <GateDialog
       title={t('tree:newProject')}
@@ -195,30 +306,48 @@ export function ProjectDialog({
       <FormDialog
         title={t('tree:newProject')}
         submitLabel={t('common:create')}
-        canSubmit={keyValid && name.trim().length > 0}
+        busyLabel={t('common:creating')}
+        canSubmit={true}
         pending={create.isPending}
         error={error}
         onClose={onClose}
-        onSubmit={() => create.mutate()}
+        onSubmit={submit}
       >
         <TextField
           id="create-project-key"
           label={t('common:fieldKey')}
           value={key}
-          onChange={setKey}
+          onChange={(value) => {
+            setKey(value);
+            setKeyTouched(true);
+            clearError('key');
+          }}
           hint={t('common:fieldKeyHint')}
+          error={errors.key}
         />
         <TextField
           id="create-project-name"
           label={t('common:fieldName')}
           value={name}
-          onChange={setName}
+          onChange={(value) => {
+            setName(value);
+            clearError('name');
+            if (!keyTouched) {
+              setKey(slugifyKey(value));
+              clearError('key');
+            }
+          }}
+          error={errors.name}
         />
         <TextAreaField
           id="create-project-description"
           label={t('common:fieldDescription')}
           value={description}
-          onChange={setDescription}
+          onChange={(value) => {
+            setDescription(value);
+            clearError('description');
+          }}
+          error={errors.description}
         />
       </FormDialog>
     </GateDialog>
@@ -230,12 +359,16 @@ export function BookDialog({ projectId, onClose }: { projectId: string; onClose:
   const navigate = useNavigate();
   const tenantKey = useTenantKey();
   const invalidate = useInvalidateContent();
-  const errorMessage = useMutationError();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const project = useProject(projectId);
+  const { errors, validate, clearError } = useFormValidation(
+    [nameField('create-book-name'), descriptionField('create-book-description')],
+    () => ({ name, description }),
+  );
+  const handleError = useCreateErrorHandler(setError, () => undefined);
 
   const create = useMutation({
     mutationFn: () =>
@@ -249,8 +382,16 @@ export function BookDialog({ projectId, onClose }: { projectId: string; onClose:
       onClose();
       navigate(`/t/${tenantKey}/b/${book.id}`);
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: handleError,
   });
+
+  const submit = () => {
+    setError(null);
+    if (!validate()) {
+      return;
+    }
+    create.mutate();
+  };
 
   return (
     <GateDialog
@@ -262,23 +403,32 @@ export function BookDialog({ projectId, onClose }: { projectId: string; onClose:
       <FormDialog
         title={t('tree:newBook')}
         submitLabel={t('common:create')}
-        canSubmit={name.trim().length > 0}
+        busyLabel={t('common:creating')}
+        canSubmit={true}
         pending={create.isPending}
         error={error}
         onClose={onClose}
-        onSubmit={() => create.mutate()}
+        onSubmit={submit}
       >
         <TextField
           id="create-book-name"
           label={t('common:fieldName')}
           value={name}
-          onChange={setName}
+          onChange={(value) => {
+            setName(value);
+            clearError('name');
+          }}
+          error={errors.name}
         />
         <TextAreaField
           id="create-book-description"
           label={t('common:fieldDescription')}
           value={description}
-          onChange={setDescription}
+          onChange={(value) => {
+            setDescription(value);
+            clearError('description');
+          }}
+          error={errors.description}
         />
         <label className="field field--check" htmlFor="create-book-public">
           <input
@@ -299,11 +449,15 @@ export function ChapterDialog({ bookId, onClose }: { bookId: string; onClose: ()
   const navigate = useNavigate();
   const tenantKey = useTenantKey();
   const invalidate = useInvalidateContent();
-  const errorMessage = useMutationError();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const book = useBook(bookId);
+  const { errors, validate, clearError } = useFormValidation(
+    [titleField('create-chapter-title'), descriptionField('create-chapter-description')],
+    () => ({ title, description }),
+  );
+  const handleError = useCreateErrorHandler(setError, () => undefined);
 
   const create = useMutation({
     mutationFn: () =>
@@ -316,8 +470,16 @@ export function ChapterDialog({ bookId, onClose }: { bookId: string; onClose: ()
       onClose();
       navigate(`/t/${tenantKey}/c/${chapter.id}`);
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: handleError,
   });
+
+  const submit = () => {
+    setError(null);
+    if (!validate()) {
+      return;
+    }
+    create.mutate();
+  };
 
   return (
     <GateDialog
@@ -329,23 +491,32 @@ export function ChapterDialog({ bookId, onClose }: { bookId: string; onClose: ()
       <FormDialog
         title={t('tree:newChapter')}
         submitLabel={t('common:create')}
-        canSubmit={title.trim().length > 0}
+        busyLabel={t('common:creating')}
+        canSubmit={true}
         pending={create.isPending}
         error={error}
         onClose={onClose}
-        onSubmit={() => create.mutate()}
+        onSubmit={submit}
       >
         <TextField
           id="create-chapter-title"
           label={t('common:fieldTitle')}
           value={title}
-          onChange={setTitle}
+          onChange={(value) => {
+            setTitle(value);
+            clearError('title');
+          }}
+          error={errors.title}
         />
         <TextAreaField
           id="create-chapter-description"
           label={t('common:fieldDescription')}
           value={description}
-          onChange={setDescription}
+          onChange={(value) => {
+            setDescription(value);
+            clearError('description');
+          }}
+          error={errors.description}
         />
       </FormDialog>
     </GateDialog>
@@ -366,9 +537,13 @@ export function PageDialog({
   const navigate = useNavigate();
   const tenantKey = useTenantKey();
   const invalidate = useInvalidateContent();
-  const errorMessage = useMutationError();
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const { errors, validate, clearError } = useFormValidation(
+    [titleField('create-page-title')],
+    () => ({ title }),
+  );
+  const handleError = useCreateErrorHandler(setError, () => undefined);
 
   // Resolve the book behind the placement to consult its role — chapter and
   // sub-page targets resolve through their book (docs/spec/03).
@@ -389,8 +564,16 @@ export function PageDialog({
       onClose();
       navigate(pageHref(tenantKey, page.id, page.slug));
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: handleError,
   });
+
+  const submit = () => {
+    setError(null);
+    if (!validate()) {
+      return;
+    }
+    create.mutate();
+  };
 
   return (
     <GateDialog
@@ -402,17 +585,22 @@ export function PageDialog({
       <FormDialog
         title={titleText}
         submitLabel={t('common:create')}
-        canSubmit={title.trim().length > 0}
+        busyLabel={t('common:creating')}
+        canSubmit={true}
         pending={create.isPending}
         error={error}
         onClose={onClose}
-        onSubmit={() => create.mutate()}
+        onSubmit={submit}
       >
         <TextField
           id="create-page-title"
           label={t('common:fieldTitle')}
           value={title}
-          onChange={setTitle}
+          onChange={(value) => {
+            setTitle(value);
+            clearError('title');
+          }}
+          error={errors.title}
         />
       </FormDialog>
     </GateDialog>

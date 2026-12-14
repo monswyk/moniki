@@ -7,6 +7,7 @@ import { defineService } from '../define.js';
 import { NotFoundError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/organizations.js';
 import { nextPosition } from '../hierarchy/position.js';
+import { titleSchema, descriptionSchema } from '../../../shared/hierarchy/createFields.js';
 
 /**
  * Chapter services (docs/spec/03, Hierarchy; card 13). Chapters sit inside a
@@ -26,11 +27,9 @@ import { nextPosition } from '../hierarchy/position.js';
  */
 
 const ID_MAX = 64;
-const TITLE_MAX = 200; // chapters.title is varchar(200)
-const DESCRIPTION_MAX = 2000; // `text` column; cap keeps payloads sane
 
-const titleSchema = z.string().trim().min(1).max(TITLE_MAX);
-const descriptionSchema = z.string().trim().min(1).max(DESCRIPTION_MAX);
+// titleSchema/descriptionSchema come from the shared module the web create
+// dialogs validate with (card F1).
 const idSchema = z.string().min(1).max(ID_MAX);
 
 /** A chapter as the API and the MCP tools see it. */

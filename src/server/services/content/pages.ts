@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Kysely } from 'kysely';
 import { emptyDoc, validateDoc } from '../../../shared/editor/schema.js';
+import { titleSchema } from '../../../shared/hierarchy/createFields.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import type { Database } from '../../db/schema.js';
 import { newId } from '../../db/util.js';
@@ -38,10 +39,10 @@ import { nextPosition } from '../hierarchy/position.js';
  */
 
 const ID_MAX = 64;
-const TITLE_MAX = 200; // pages.title is varchar(200)
 const SLUG_MAX = 80; // card 14: slugs are capped at 80 characters
 
-const titleSchema = z.string().trim().min(1).max(TITLE_MAX);
+// titleSchema comes from the shared module the web create dialogs validate
+// with (card F1).
 const idSchema = z.string().min(1).max(ID_MAX);
 
 /** What a brand-new draft page carries as published content when the caller
@@ -128,8 +129,9 @@ function toPage(row: {
   };
 }
 
-/** The live page row, or undefined for foreign/unknown/deleted ids. */
-async function livePageRow(
+/** The live page row, or undefined for foreign/unknown/deleted ids.
+ * Exported for the version services (card 28) which share this lookup. */
+export async function livePageRow(
   db: Kysely<Database>,
   tenantId: string,
   id: string,

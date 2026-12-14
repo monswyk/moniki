@@ -8,6 +8,7 @@ import { defineService, type ServiceContext } from '../define.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/organizations.js';
 import { nextPosition } from '../hierarchy/position.js';
+import { nameSchema, descriptionSchema } from '../../../shared/hierarchy/createFields.js';
 
 /**
  * Book services (docs/spec/03, Hierarchy; card 13). Books are the content
@@ -37,11 +38,9 @@ import { nextPosition } from '../hierarchy/position.js';
  */
 
 const ID_MAX = 64;
-const NAME_MAX = 200; // books.name is varchar(200)
-const DESCRIPTION_MAX = 2000; // `text` column; cap keeps payloads sane
 
-const nameSchema = z.string().trim().min(1).max(NAME_MAX);
-const descriptionSchema = z.string().trim().min(1).max(DESCRIPTION_MAX);
+// nameSchema/descriptionSchema come from the shared module the web create
+// dialogs validate with (card F1).
 const idSchema = z.string().min(1).max(ID_MAX);
 
 /** A book as the API and the MCP tools see it. */

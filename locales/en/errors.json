@@ -1,5 +1,6 @@
 {
   "internal": "Internal server error",
+  "network": "The server could not be reached. Check your connection and try again.",
   "notFound": "Not found",
   "validation": "Invalid request",
   "unauthorized": "Authentication required",

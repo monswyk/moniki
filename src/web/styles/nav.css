@@ -390,6 +390,18 @@
   font-size: var(--font-size-xs);
 }
 
+/* Field-level validation error (card F1) — same danger colour the dialog
+ * error line uses. */
+.field__error {
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+}
+
+.field input[aria-invalid='true'],
+.field textarea[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
 /* Generic icon-only button (tree twirls handled separately). */
 .btn--icon {
   display: inline-flex;

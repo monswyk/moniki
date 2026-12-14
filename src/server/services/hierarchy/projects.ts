@@ -6,6 +6,11 @@ import { newId } from '../../db/util.js';
 import { effectiveRole } from '../../permissions/engine.js';
 import { defineService } from '../define.js';
 import { KeyTakenError, NotFoundError } from '../errors.js';
+import {
+  keySchema,
+  nameSchema,
+  descriptionSchema,
+} from '../../../shared/hierarchy/createFields.js';
 import { nextPosition } from './position.js';
 import { computeVisibility, requireTenantContext } from './organizations.js';
 
@@ -27,15 +32,9 @@ import { computeVisibility, requireTenantContext } from './organizations.js';
  */
 
 const ID_MAX = 64;
-const KEY_PATTERN = /^[a-z0-9-]{2,32}$/;
-const NAME_MAX = 200; // projects.name is varchar(200)
-const DESCRIPTION_MAX = 2000; // `text` column; cap keeps payloads sane
 
-const keySchema = z
-  .string()
-  .regex(KEY_PATTERN, 'Key must be 2-32 lowercase letters, digits or hyphens');
-const nameSchema = z.string().trim().min(1).max(NAME_MAX);
-const descriptionSchema = z.string().trim().min(1).max(DESCRIPTION_MAX);
+// keySchema/nameSchema/descriptionSchema come from the shared module the
+// web create dialogs validate with (card F1).
 const idSchema = z.string().min(1).max(ID_MAX);
 
 /** A project as the API and the MCP tools see it. */

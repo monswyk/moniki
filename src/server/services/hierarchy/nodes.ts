@@ -5,6 +5,7 @@ import { scoped } from '../../db/repositories/scoped.js';
 import type { Database, ObjectRole } from '../../db/schema.js';
 import { effectiveRole, type RoleObjectType } from '../../permissions/engine.js';
 import { canMove } from '../../../shared/hierarchy/moveRules.js';
+import { titleSchema } from '../../../shared/hierarchy/createFields.js';
 import { slugify } from '../content/pages.js';
 import { defineService, type ServiceContext } from '../define.js';
 import {
@@ -50,11 +51,11 @@ import { requireTenantContext } from './organizations.js';
 const nodeTypeSchema = z.enum(['organization', 'project', 'book', 'chapter', 'page']);
 type NodeType = z.infer<typeof nodeTypeSchema>;
 
-const TITLE_MAX = 200; // name/title columns are varchar(200)
 const ID_MAX = 64;
 
 const idSchema = z.string().min(1).max(ID_MAX);
-const titleSchema = z.string().trim().min(1).max(TITLE_MAX);
+// titleSchema (rename input) comes from the shared module the web create
+// dialogs validate with (card F1).
 
 /** Immediate structural parent; organizations sit directly under the tenant
  * and therefore have none. */

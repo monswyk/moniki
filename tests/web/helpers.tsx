@@ -33,6 +33,10 @@ if (!window.localStorage) {
 interface MockResponse {
   status?: number;
   body: unknown;
+  /** Reject with a `TypeError` the way a real network failure does (card F1). */
+  networkError?: boolean;
+  /** Hold the response until this promise settles (busy-state tests). */
+  holdUntil?: Promise<unknown>;
 }
 
 /** Stubs global.fetch keyed by "METHOD /path"; anything unlisted throws. */
@@ -43,6 +47,12 @@ export function mockFetch(responses: Record<string, MockResponse>) {
     const entry = responses[`${method} ${url}`];
     if (entry === undefined) {
       throw new Error(`mockFetch: unexpected ${method} ${url}`);
+    }
+    if (entry.networkError === true) {
+      throw new TypeError('Failed to fetch');
+    }
+    if (entry.holdUntil !== undefined) {
+      await entry.holdUntil;
     }
     return new Response(JSON.stringify(entry.body), {
       status: entry.status ?? 200,
