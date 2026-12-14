@@ -66,7 +66,7 @@ Missing required values: start aborts with a clear English message.
 - Docker image `ghcr.io/monswyk/moniki:<version>` and `latest`, multi-stage, non-root, Node slim, amd64 + arm64, < 250 MB.
 - `compose.yaml`: service `moniki` + `postgres:15`, volume for `/data`, values from `.env`.
 - `unraid/moniki.xml`: Unraid template (port, `/data` path, env variables, icon).
-- CI: GitHub-hosted runners only (public repo; no self-hosted runner). `ci.yml` on push/PR: gate + migration/repository tests against PostgreSQL 15, PostgreSQL 17, MySQL 8, MariaDB 11, SQLite. `release.yml` on tag `v*`: image to ghcr, language packs as release assets.
+- Build: `.github/workflows/images.yml` on tag `v*.*.*`, self-hosted runner hanseat, image `ghcr.io/monswyk/moniki:<version>`; no GitHub-hosted CI. Tests run locally via `npm run gate`.
 - Reverse proxy must forward WebSockets for `/collab`.
 
 ## Versioning

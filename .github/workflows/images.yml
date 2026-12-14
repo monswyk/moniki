@@ -1,0 +1,67 @@
+# Builds the service image and pushes it to the GitHub Container Registry.
+# A tag v<major>.<minor>.<patch> releases that version (e.g. v0.1.0 -> :0.1.0); the server reports it.
+# As at Moncarta, the build runs on the self-hosted runner ("hanseat"): no Actions minutes,
+# and the layer cache stays in this machine's local Docker (buildx driver "docker").
+
+name: images
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64, hanseat]
+    steps:
+      - uses: actions/checkout@v4
+
+      # The machine's own Docker does the build: its layer cache survives between runs.
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/moniki
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha,format=short,enable=${{ github.event_name == 'workflow_dispatch' }}
+
+      - uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            MONIKI_VERSION=${{ steps.meta.outputs.version }}
+            MONIKI_COMMIT=${{ github.sha }}
+
+  # Keeps the newest versions of the image and deletes the older ones (and the unlabeled leftovers).
+  cleanup:
+    needs: build
+    runs-on: [self-hosted, linux, x64, hanseat]
+    steps:
+      - uses: actions/delete-package-versions@v5
+        with:
+          package-name: moniki
+          package-type: container
+          min-versions-to-keep: 5
