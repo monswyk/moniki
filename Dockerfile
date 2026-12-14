@@ -5,6 +5,13 @@ FROM node:24-bookworm-slim AS build
 
 WORKDIR /app
 
+# The full `npm ci` below installs better-sqlite3/argon2 from `dependencies`
+# too and rebuilds them (implicit node-gyp), so this stage needs the same
+# toolchain as the deps stage. It is never shipped: only `runtime` is.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package.json package-lock.json ./
 RUN npm ci
 
@@ -16,10 +23,10 @@ COPY locales ./locales
 RUN npm run build
 
 # ---- deps stage: production node_modules with a native toolchain -------------
-# better-sqlite3 and argon2 are native add-ons: when no prebuilt binary matches
-# this Node ABI, npm compiles them from source and node-gyp needs python3, make
-# and g++. The toolchain is kept in this stage only, so the runtime image stays a
-# plain slim image without build tools.
+# better-sqlite3 and argon2 are native add-ons: npm rebuilds them during every
+# install (implicit node-gyp), which needs python3, make and g++. The toolchain
+# lives only in the two discarded stages (build, deps), so the shipped runtime
+# image stays a plain slim image without build tools.
 # All three stages use the same base image: same Node major and same Debian
 # release, so the compiled ABI and the C library match the runtime.
 FROM node:24-bookworm-slim AS deps
