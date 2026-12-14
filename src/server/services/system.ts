@@ -11,6 +11,7 @@ import { pageServices } from './content/pages.js';
 import { treeServices } from './content/tree.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
 import { organizationServices } from './hierarchy/organizations.js';
+import { nodeServices } from './hierarchy/nodes.js';
 import { projectServices } from './hierarchy/projects.js';
 import { permissionServices } from './permissions/permissions.js';
 
@@ -42,6 +43,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...permissionServices,
   ...organizationServices,
   ...projectServices,
+  ...nodeServices,
   ...bookServices,
   ...chapterServices,
   ...pageServices,

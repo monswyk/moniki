@@ -20,7 +20,8 @@ export type ServiceErrorCode =
   | 'already_member'
   | 'group_name_taken'
   | 'invalid_principal'
-  | 'key_taken';
+  | 'key_taken'
+  | 'invalid_move_target';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -133,6 +134,16 @@ export class GroupNameTakenError extends ServiceError {
 export class InvalidPrincipalError extends ServiceError {
   constructor(message = 'The principal does not belong to this tenant') {
     super(message, 400, 'invalid_principal');
+  }
+}
+
+/** A node move addresses a target that the hierarchy forbids (docs/spec/03:
+ * organization has no move target, project only into an organization, book
+ * only into a project, chapter only into a book, page into a book, chapter
+ * or page) or would create a page cycle (HTTP 400, card 14b). */
+export class InvalidMoveTargetError extends ServiceError {
+  constructor(message = 'The node cannot be moved to this target') {
+    super(message, 400, 'invalid_move_target');
   }
 }
 

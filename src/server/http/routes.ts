@@ -71,6 +71,8 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('admin:invalidPrincipal');
     case 'key_taken':
       return t('admin:keyTaken');
+    case 'invalid_move_target':
+      return t('errors:invalidMoveTarget');
   }
 }
 
