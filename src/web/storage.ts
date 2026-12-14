@@ -5,7 +5,7 @@
  */
 
 export const STORAGE_KEYS = {
-  theme: 'moniki:theme',
+  theme: 'moniki.theme',
   leftCollapsed: 'moniki:layout:left-collapsed',
   leftWidth: 'moniki:layout:left-width',
   rightCollapsed: 'moniki:layout:right-collapsed',

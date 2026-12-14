@@ -17,12 +17,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { initWebI18n } from './i18n';
-import { applyTheme, readStoredTheme } from './theme';
+import { applyTheme, readThemePreference } from './theme';
 
 initWebI18n();
 
-// Paint the stored theme before the first render to avoid a light flash.
-applyTheme(readStoredTheme());
+// Paint the stored theme before the first render to avoid a flash.
+applyTheme(readThemePreference());
 
 const rootElement = document.getElementById('root');
 if (rootElement === null) {

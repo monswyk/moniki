@@ -19,8 +19,8 @@ html {
 }
 
 body {
-  background: var(--color-background);
-  color: var(--color-text);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--font-size-base);
   line-height: var(--line-height-body);
@@ -82,7 +82,7 @@ h6 {
 }
 
 a {
-  color: var(--color-accent);
+  color: var(--link);
   text-decoration-thickness: from-font;
 }
 
@@ -91,18 +91,18 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: var(--color-selection);
-  color: var(--color-text);
+  background: var(--selection);
+  color: var(--text);
 }
 
 /* Slim scrollbar tinted with tokens (Firefox + WebKit) */
 * {
-  scrollbar-color: var(--color-border-strong) transparent;
+  scrollbar-color: var(--muted) transparent;
   scrollbar-width: thin;
 }
 
@@ -112,7 +112,7 @@ a:hover {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-border-strong);
+  background: var(--muted);
   border-radius: var(--radius-full);
 }
 
@@ -129,8 +129,8 @@ samp {
 }
 
 pre {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow-x: auto;
   padding: var(--space-3) var(--space-4);
@@ -168,24 +168,24 @@ pre {
 
 .prose th,
 .prose td {
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border);
   padding: var(--space-2) var(--space-3);
   text-align: start;
 }
 
 .prose thead th {
-  background: var(--color-surface);
+  background: var(--card);
 }
 
 .prose :not(pre) > code {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 0 var(--space-1);
 }
 
 .prose blockquote {
-  border-inline-start: 3px solid var(--color-accent);
-  color: var(--color-text-muted);
+  border-inline-start: 3px solid var(--accent);
+  color: var(--muted);
   padding-inline-start: var(--space-4);
 }

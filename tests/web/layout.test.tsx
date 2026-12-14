@@ -84,22 +84,21 @@ describe('app layout', () => {
     expect(query('main.auth-shell .card h1')?.textContent).toBe('Sign in');
   });
 
-  it('sets and persists data-theme on the html element when the theme changes', async () => {
+  it('sets and persists data-theme on the html element when the theme toggles', async () => {
     mockFetch(stubs);
     renderApp('/t/acme');
     await screen.findByText('Welcome');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ada' }));
-    fireEvent.click(screen.getByLabelText('Dark'));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch between light and dark theme' }));
 
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(storageValue(STORAGE_KEYS.theme)).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('moniki');
+    expect(JSON.parse(storageValue(STORAGE_KEYS.theme) ?? '{}').theme).toBe('moniki');
 
     // A fresh mount restores the stored choice.
     cleanup();
     renderApp('/t/acme');
     await screen.findByText('Welcome');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('moniki');
   });
 
   it('remembers the collapsed sidebar across mounts', async () => {

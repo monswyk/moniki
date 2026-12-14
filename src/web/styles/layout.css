@@ -15,8 +15,8 @@
 /* Top bar */
 .app-topbar {
   align-items: center;
-  background: var(--color-surface-raised);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
   min-height: 3rem;
@@ -42,22 +42,25 @@
 }
 
 .app-topbar__button {
+  align-items: center;
   background: none;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  color: var(--color-text);
+  color: var(--text);
+  display: inline-flex;
+  justify-content: center;
   padding: var(--space-2);
 }
 
 .app-topbar__button:hover {
-  background: var(--color-surface);
+  background: var(--soft);
 }
 
 .app-topbar__user {
   background: none;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-full);
-  color: var(--color-text);
+  color: var(--text);
   max-width: 12rem;
   overflow: hidden;
   padding: var(--space-1) var(--space-3);
@@ -71,8 +74,8 @@
 }
 
 .user-menu__panel {
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   display: grid;
@@ -85,37 +88,18 @@
   z-index: var(--z-menu);
 }
 
-.theme-picker {
-  border: 0;
-  display: grid;
-  gap: var(--space-1);
-  padding: 0;
-}
-
-.theme-picker legend {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  padding: 0;
-}
-
-.theme-picker label {
-  align-items: center;
-  display: flex;
-  gap: var(--space-2);
-}
-
 .user-menu__logout {
   background: none;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  color: var(--color-text);
+  color: var(--text);
   padding: var(--space-2) var(--space-3);
   text-align: start;
 }
 
 .user-menu__logout:hover {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
+  border-color: var(--removed-text);
+  color: var(--removed-text);
 }
 
 /* Body row */
@@ -128,8 +112,8 @@
 
 /* Left sidebar + resizer */
 .app-sidebar {
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-border);
+  background: var(--side);
+  border-right: 1px solid var(--border);
   flex: 0 0 var(--layout-left-width, 17.5rem);
   min-width: 0;
   overflow-y: auto;
@@ -141,14 +125,14 @@
 }
 
 .app-resizer {
-  background: var(--color-border);
+  background: var(--border);
   cursor: col-resize;
   flex: 0 0 var(--space-1);
 }
 
 .app-resizer:hover,
 .app-resizer:focus-visible {
-  background: var(--color-accent);
+  background: var(--accent);
 }
 
 .app-shell.is-left-collapsed .app-resizer {
@@ -165,7 +149,7 @@
 }
 
 .app-breadcrumbs {
-  color: var(--color-text-muted);
+  color: var(--muted);
   font-size: var(--font-size-sm);
   margin-block-end: var(--space-2);
 }
@@ -185,8 +169,8 @@
 
 /* Right sidebar */
 .app-rightbar {
-  background: var(--color-surface);
-  border-inline-start: 1px solid var(--color-border);
+  background: var(--side);
+  border-inline-start: 1px solid var(--border);
   flex: 0 0 18.75rem;
   min-width: 0;
   overflow-y: auto;
@@ -205,8 +189,8 @@
 
 /* Footer */
 .app-footer {
-  border-top: 1px solid var(--color-border);
-  color: var(--color-text-muted);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
   font-size: var(--font-size-sm);
   padding: var(--space-3) var(--space-6);
 }
@@ -253,7 +237,7 @@
 }
 
 .app-scrim {
-  background: var(--color-scrim);
+  background: var(--scrim);
   border: 0;
   inset: 0;
   padding: 0;
@@ -263,9 +247,9 @@
 
 .app-drawer__close {
   background: none;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  color: var(--color-text);
+  color: var(--text);
   margin-block-end: var(--space-3);
   padding: var(--space-1) var(--space-3);
 }
@@ -273,7 +257,7 @@
 /* Auth pages (login): centered card */
 .auth-shell {
   align-items: center;
-  background: var(--color-surface);
+  background: var(--bg);
   display: grid;
   min-height: 100vh;
   padding: var(--space-4);
@@ -281,8 +265,8 @@
 }
 
 .card {
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   display: grid;
@@ -297,25 +281,25 @@
 }
 
 .card label {
-  color: var(--color-text-muted);
+  color: var(--muted);
   display: grid;
   font-size: var(--font-size-sm);
   gap: var(--space-1);
 }
 
 .card input {
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border-strong);
+  background: var(--panel);
+  border: 1px solid var(--muted);
   border-radius: var(--radius-md);
-  color: var(--color-text);
+  color: var(--text);
   padding: var(--space-2) var(--space-3);
 }
 
 .card button[type='submit'] {
-  background: var(--color-accent);
+  background: var(--text);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  color: var(--color-accent-contrast);
+  color: var(--on-primary);
   padding: var(--space-2) var(--space-4);
 }
 
@@ -324,7 +308,7 @@
 }
 
 .card [role='alert'] {
-  color: var(--color-danger);
+  color: var(--removed-text);
 }
 
 /* ------------------------------------------------------------------ */
@@ -353,11 +337,11 @@
   gap: var(--space-3);
   max-width: min(92vw, 28rem);
   padding: var(--space-2) var(--space-4);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  color: var(--color-text);
+  color: var(--text);
 }
 
 .toast__action {
@@ -366,7 +350,7 @@
   padding: 0 var(--space-1);
   font: inherit;
   font-weight: 600;
-  color: var(--color-accent);
+  color: var(--link);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -379,7 +363,7 @@
    the wordmark only; the 0.12em tracking is compensated on the last glyph. */
 .wordmark {
   align-items: center;
-  color: var(--color-text);
+  color: var(--text);
   display: inline-flex;
   flex: none;
   gap: 8px;
@@ -400,7 +384,7 @@
 }
 
 .wordmark__tagline {
-  color: var(--color-text-muted);
+  color: var(--muted);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.16em;

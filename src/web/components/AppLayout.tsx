@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Footer } from './Footer';
+import { IconMoon } from './icons';
 import { Wordmark } from './Wordmark';
 import { useLogout } from '../auth';
 import { useTheme } from '../theme';
@@ -76,7 +77,7 @@ export function AppLayout({
   userName,
 }: AppLayoutProps) {
   const { t } = useTranslation();
-  const [themeMode, setThemeMode] = useTheme();
+  const { toggleTheme } = useTheme();
   const logout = useLogout();
   const isNarrow = useMediaQuery(NARROW_QUERY);
 
@@ -216,6 +217,14 @@ export function AppLayout({
               ⇥
             </button>
           )}
+          <button
+            type="button"
+            className="app-topbar__button"
+            aria-label={t('common:themeToggle')}
+            onClick={toggleTheme}
+          >
+            <IconMoon />
+          </button>
           <div className="user-menu" ref={menuRef}>
             <button
               type="button"
@@ -228,36 +237,6 @@ export function AppLayout({
             </button>
             {menuOpen && (
               <div className="user-menu__panel">
-                <fieldset className="theme-picker">
-                  <legend>{t('common:themeLabel')}</legend>
-                  <label>
-                    <input
-                      type="radio"
-                      name="theme-mode"
-                      checked={themeMode === 'light'}
-                      onChange={() => setThemeMode('light')}
-                    />
-                    {t('common:themeLight')}
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="theme-mode"
-                      checked={themeMode === 'dark'}
-                      onChange={() => setThemeMode('dark')}
-                    />
-                    {t('common:themeDark')}
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="theme-mode"
-                      checked={themeMode === 'system'}
-                      onChange={() => setThemeMode('system')}
-                    />
-                    {t('common:themeSystem')}
-                  </label>
-                </fieldset>
                 <button
                   type="button"
                   className="user-menu__logout"

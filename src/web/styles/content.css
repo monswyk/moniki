@@ -5,7 +5,7 @@
 .page-content {
   max-width: var(--reading-width);
   line-height: var(--line-height-body);
-  color: var(--color-text);
+  color: var(--text);
 }
 
 .page-content .ProseMirror {
@@ -40,7 +40,7 @@
 
 .page-content h4 {
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--muted);
 }
 
 .page-content ul,
@@ -81,30 +81,30 @@
 }
 
 .page-content ul[data-type='taskList'] li[data-checked='true'] > div > p {
-  color: var(--color-text-muted);
+  color: var(--muted);
   text-decoration: line-through;
 }
 
 .page-content blockquote {
-  border-left: 3px solid var(--color-border-strong);
+  border-left: 3px solid var(--muted);
   padding-left: 1em;
-  color: var(--color-text-muted);
+  color: var(--muted);
 }
 
 .page-content hr {
   border: none;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--border);
   margin: 1.5em 0;
 }
 
 .page-content a {
-  color: var(--color-accent);
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .page-content mark {
-  background: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  background: var(--warning-bg);
   padding: 0.05em 0.15em;
   border-radius: var(--radius-sm);
 }
@@ -112,8 +112,8 @@
 .page-content code {
   font-family: var(--font-mono);
   font-size: 0.9em;
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 0.1em 0.3em;
 }
@@ -121,8 +121,8 @@
 .page-content pre {
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 0.75em 1em;
   overflow-x: auto;
@@ -140,30 +140,30 @@
 .page-content .hljs-keyword,
 .page-content .hljs-built_in,
 .page-content .hljs-doctag {
-  color: var(--color-accent);
+  color: var(--link);
 }
 
 .page-content .hljs-string,
 .page-content .hljs-regexp {
-  color: var(--color-success);
+  color: var(--success-text);
 }
 
 .page-content .hljs-number,
 .page-content .hljs-literal,
 .page-content .hljs-symbol {
-  color: var(--color-warning);
+  color: var(--warning-text);
 }
 
 .page-content .hljs-title,
 .page-content .hljs-title.function_,
 .page-content .hljs-title.class_ {
-  color: var(--color-info);
+  color: var(--link);
 }
 
 .page-content .hljs-comment,
 .page-content .hljs-meta,
 .page-content .hljs-quote {
-  color: var(--color-text-muted);
+  color: var(--muted);
   font-style: italic;
 }
 
@@ -171,7 +171,7 @@
 .page-content .hljs-property,
 .page-content .hljs-variable,
 .page-content .hljs-type {
-  color: var(--color-text);
+  color: var(--text);
   font-weight: 550;
 }
 
@@ -196,14 +196,14 @@
 
 .page-content th,
 .page-content td {
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border);
   padding: var(--space-1) var(--space-2);
   text-align: left;
   vertical-align: top;
 }
 
 .page-content th {
-  background: var(--color-surface-raised);
+  background: var(--card);
   font-weight: 650;
 }
 
@@ -225,7 +225,7 @@
 .page-content figure.editor-image figcaption {
   margin-top: var(--space-2);
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--muted);
   text-align: center;
 }
 
@@ -258,7 +258,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-1);
-  color: var(--color-accent);
+  color: var(--link);
   text-decoration: none;
   vertical-align: baseline;
 }
@@ -281,10 +281,10 @@
 
 .page-content .attachment-link__size {
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .page-content .attachment-link--missing {
-  color: var(--color-text-muted);
+  color: var(--muted);
 }
