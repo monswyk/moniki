@@ -33,3 +33,5 @@ q. The Hermes host has an offline backup every Wednesday at 06:00 (short downtim
 
 ## Finish
 r. Report (German): what was done, changed files, test result (count), commit hash, version, decisions, contradictions, open points. Then `kanban_request_review`. Do not create follow-up cards.
+
+s) UI work: docs/spec/design/ is binding (approved 14.12.2026). Read docs/spec/design/README.md and only the screen file(s) the card names. The result must match the screen 100 % visually. Do not add UI elements that are not in the screens. Julius Sans One only for the wordmark.

@@ -38,3 +38,4 @@ Office document editing, whiteboards, Notion-like databases, AI features inside 
 | 07-i18n-addons.md | i18n, language add-ons |
 | 08-export-import.md | Markdown export/import, Confluence/Wiki.js import |
 | 09-ui-design.md | layout, typography, design tokens |
+| design/README.md | binding UI design (approved 14.12.2026): brand, themes, fonts, layout, screens, assets |
