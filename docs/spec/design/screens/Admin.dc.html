@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Benutzer und Gruppen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Julius+Sans+One&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: Inter, system-ui, sans-serif; color: #0f1b2d; background: #e9edf4; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid #dce2ec; background: #ffffff">
+    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#7AC943"></rect><path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path><path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path></svg>
+    <span style="font-family: 'Julius Sans One', Inter, sans-serif; font-size: 14px; letter-spacing: 0.12em">MONIKI</span>
+    <span style="color: #4a5a72; font-size: 14px">/ Einstellungen</span>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <nav aria-label="Einstellungen" style="flex: 0 1 240px; min-width: 0; padding: 20px 12px; box-sizing: border-box; background: #f4f6fa; border-right: 1px solid #dce2ec; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Mein Konto</a>
+      <a href="Themes.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Darstellung</a>
+      <a href="Fonts.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Schriften</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Sprache</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">API-Tokens</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Mandant</p>
+      <a href="#" aria-current="page" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: #e3eaf8; color: #0f1b2d; font-weight: 600">Benutzer und Gruppen</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Standard-Theme und -Schrift</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Instanz</p>
+      <a href="Tenants.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Mandanten</a>
+    </nav>
+
+    <main style="flex: 999 1 720px; min-width: 0; padding: 36px 48px 56px; box-sizing: border-box; background: #ffffff; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">Benutzer und Gruppen</h1>
+          <p style="margin: 0; font-size: 15px; color: #4a5a72">Mitglieder des Mandanten Monswyk AG und ihre Rollen.</p>
+        </div>
+        <button type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: #0f1b2d; color: #ffffff; font-size: 14px; font-weight: 600">Benutzer einladen</button>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+        <div role="tablist" aria-label="Bereich" style="display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: #eef2f8">
+          <button type="button" role="tab" aria-selected="true" style="height: 30px; padding: 0 14px; border: 0; border-radius: 7px; background: #ffffff; font-size: 13px; font-weight: 600; color: #0f1b2d">Benutzer · 6</button>
+          <button type="button" role="tab" aria-selected="false" style="height: 30px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; font-size: 13px; color: #4a5a72">Gruppen · 3</button>
+        </div>
+        <label style="display: flex; align-items: center; gap: 8px; height: 34px; width: 260px; padding: 0 12px; border-radius: 8px; background: #eef2f8; color: #4a5a72">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <input type="search" placeholder="Name oder E-Mail" aria-label="Benutzer suchen" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14px; outline: none">
+        </label>
+      </div>
+
+      <div style="border: 1px solid #dce2ec; border-radius: 12px; overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+          <thead>
+            <tr style="background: #f4f6fa; text-align: left">
+              <th style="padding: 11px 16px; font-weight: 600; font-size: 12px; color: #4a5a72; border-bottom: 1px solid #dce2ec">Name</th>
+              <th style="padding: 11px 16px; font-weight: 600; font-size: 12px; color: #4a5a72; border-bottom: 1px solid #dce2ec">Rolle</th>
+              <th style="padding: 11px 16px; font-weight: 600; font-size: 12px; color: #4a5a72; border-bottom: 1px solid #dce2ec">Gruppen</th>
+              <th style="padding: 11px 16px; font-weight: 600; font-size: 12px; color: #4a5a72; border-bottom: 1px solid #dce2ec">Status</th>
+              <th style="padding: 11px 16px; font-weight: 600; font-size: 12px; color: #4a5a72; border-bottom: 1px solid #dce2ec">Zuletzt aktiv</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{users}}" as="u" hint-placeholder-count="6">
+              <tr>
+                <td style="padding: 12px 16px; border-bottom: 1px solid #eef2f8">
+                  <div style="display: flex; align-items: center; gap: 10px">
+                    <span style="width: 30px; height: 30px; border-radius: 50%; background: #e3eaf8; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{u.ini}}</span>
+                    <span style="display: flex; flex-direction: column">
+                      <span style="font-weight: 500">{{u.name}}</span>
+                      <span style="font-size: 12px; color: #4a5a72">{{u.mail}}</span>
+                    </span>
+                  </div>
+                </td>
+                <td style="padding: 12px 16px; border-bottom: 1px solid #eef2f8">{{u.role}}</td>
+                <td style="padding: 12px 16px; border-bottom: 1px solid #eef2f8; color: #4a5a72">{{u.groups}}</td>
+                <td style="padding: 12px 16px; border-bottom: 1px solid #eef2f8"><span style="{{u.badge}}">{{u.status}}</span></td>
+                <td style="padding: 12px 16px; border-bottom: 1px solid #eef2f8; color: #4a5a72">{{u.last}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const b = 'display: inline-flex; height: 22px; align-items: center; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; ';
+const ok = b + 'background: #e6f4ea; color: #1f6b3a;';
+const wait = b + 'background: #fdf3e2; color: #8a5a12;';
+const off = b + 'background: #eef2f8; color: #4a5a72;';
+const users = [
+{ ini: 'TS', name: 'Torsten Schubert', mail: 'support@monswyk.com', role: 'Mandanten-Admin', groups: 'Entwicklung', status: 'Aktiv', badge: ok, last: 'gerade eben' },
+{ ini: 'AB', name: 'Anna Berger', mail: 'anna.berger@example.com', role: 'Bearbeiten', groups: 'Entwicklung, Betrieb', status: 'Aktiv', badge: ok, last: 'gestern' },
+{ ini: 'LM', name: 'Lukas Meier', mail: 'lukas.meier@example.com', role: 'Bearbeiten', groups: 'Betrieb', status: 'Aktiv', badge: ok, last: '10.12.2026' },
+{ ini: 'SK', name: 'Sara Keller', mail: 'sara.keller@example.com', role: 'Lesen', groups: 'Gäste', status: 'Eingeladen', badge: wait, last: '–' },
+{ ini: 'MCP', name: 'Claude (API-Token)', mail: 'Token «claude-desktop»', role: 'Bearbeiten', groups: 'Entwicklung', status: 'Aktiv', badge: ok, last: 'heute' },
+{ ini: 'JF', name: 'Jonas Frei', mail: 'jonas.frei@example.com', role: 'Lesen', groups: '–', status: 'Deaktiviert', badge: off, last: '02.11.2026' }
+];
+return { users };
+}
+}
+</script>
+</body>
+</html>

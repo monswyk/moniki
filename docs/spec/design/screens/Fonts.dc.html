@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Einstellungen, Schriften</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Julius+Sans+One&family=Inter:wght@400;500;600;700&family=League+Spartan:wght@700&family=Libre+Baskerville&family=Playfair+Display:wght@700&family=Source+Sans+3:wght@400;600&family=Source+Serif+4&family=Lora:wght@400;700&family=Merriweather:wght@400;700&family=Oswald:wght@600&family=Montserrat:wght@400&family=Bebas+Neue&family=Cinzel:wght@700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+@font-face{font-family:'Cooper Hewitt';font-weight:400;src:url(/_blob/ae9e0b2149cdb26033bde562898d039f) format('woff2')}
+@font-face{font-family:'Cooper Hewitt';font-weight:700;src:url(/_blob/30bae2169957a66214803ec68f4242bc) format('woff2')}
+</style>
+</helmet>
+<div style="min-height: 1120px; font-family: Inter, system-ui, sans-serif; color: #0f1b2d; background: #e9edf4; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid #dce2ec; background: #ffffff">
+    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#7AC943"></rect><path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path><path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path></svg>
+    <span style="font-family: 'Julius Sans One', Inter, sans-serif; font-size: 14px; letter-spacing: 0.12em">MONIKI</span>
+    <span style="color: #4a5a72; font-size: 14px">/ Einstellungen</span>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <nav aria-label="Einstellungen" style="flex: 0 1 240px; min-width: 0; padding: 20px 12px; box-sizing: border-box; background: #f4f6fa; border-right: 1px solid #dce2ec; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Mein Konto</a>
+      <a href="Themes.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Darstellung</a>
+      <a href="#" aria-current="page" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: #e3eaf8; color: #0f1b2d; font-weight: 600">Schriften</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Sprache</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">API-Tokens</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Mandant</p>
+      <a href="Admin.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Benutzer und Gruppen</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Standard-Theme und -Schrift</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Instanz</p>
+      <a href="Tenants.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #4a5a72">Mandanten</a>
+    </nav>
+
+    <main style="flex: 999 1 720px; min-width: 0; padding: 36px 48px 56px; box-sizing: border-box; background: #ffffff; display: flex; flex-direction: column; gap: 28px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">Schriften</h1>
+        <p style="margin: 0; font-size: 15px; color: #4a5a72">Überschrift und Text als Kombination. Code bleibt in JetBrains Mono. Alle Schriften liefert Moniki selbst aus.</p>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+        <div style="flex: 999 1 520px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px">
+          <sc-for list="{{combos}}" as="c" hint-placeholder-count="10">
+            <button type="button" aria-pressed="{{c.pressed}}" onClick="{{c.pick}}" style="{{c.frame}}">
+              <span style="font-family: {{c.head}}; font-size: 30px; font-weight: {{c.hw}}; line-height: 1.1; text-transform: {{c.case}}">Aa</span>
+              <span style="font-family: {{c.body}}; font-size: 13px; line-height: 1.45; color: #4a5a72">Wissen, das man findet.</span>
+              <span style="font-size: 13px; font-weight: 600; color: #0f1b2d">{{c.name}}</span>
+              <span style="font-size: 11.5px; color: #4a5a72">{{c.label}}</span>
+            </button>
+          </sc-for>
+        </div>
+
+        <aside aria-label="Vorschau" style="flex: 1 1 320px; min-width: 0; border: 1px solid #dce2ec; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 12px; background: #fbfcfe">
+          <p style="margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Vorschau · {{cur.name}}</p>
+          <h2 style="margin: 0; font-family: {{cur.head}}; font-weight: {{cur.hw}}; text-transform: {{cur.case}}; font-size: 30px; line-height: 1.15; color: #0f1b2d">Deployment auf Unraid</h2>
+          <p style="margin: 0; font-family: {{cur.body}}; font-size: 16px; line-height: 1.65; color: #0f1b2d">Moniki läuft als einzelner Container. Die Datenbank liegt auf einem bestehenden PostgreSQL-Server; Moniki legt sie beim ersten Start selbst an.</p>
+          <h3 style="margin: 8px 0 0; font-family: {{cur.head}}; font-weight: {{cur.hw}}; text-transform: {{cur.case}}; font-size: 21px; line-height: 1.2; color: #0f1b2d">Erster Start</h3>
+          <p style="margin: 0; font-family: {{cur.body}}; font-size: 16px; line-height: 1.65; color: #0f1b2d">Im Log erscheinen die Migrationen und der angelegte Erst-Admin.</p>
+        </aside>
+      </div>
+
+      <section style="display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Eigene Kombination</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 16px">
+          <div style="flex: 1 1 340px; min-width: 0; border: 1px solid #dce2ec; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+            <span style="font-size: 15px; font-weight: 600">Dateien hochladen</span>
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <div style="display: flex; align-items: center; gap: 12px"><span style="width: 90px; font-size: 13px; color: #4a5a72">Überschrift</span><button type="button" style="height: 32px; padding: 0 12px; border: 1px solid #dce2ec; border-radius: 8px; background: #ffffff; font-size: 13px; color: #0f1b2d">Datei wählen</button><span style="font-size: 12px; color: #4a5a72">.woff2, .woff, .ttf</span></div>
+              <div style="display: flex; align-items: center; gap: 12px"><span style="width: 90px; font-size: 13px; color: #4a5a72">Text</span><button type="button" style="height: 32px; padding: 0 12px; border: 1px solid #dce2ec; border-radius: 8px; background: #ffffff; font-size: 13px; color: #0f1b2d">Datei wählen</button><span style="font-size: 12px; color: #4a5a72">Normal, Fett, Kursiv</span></div>
+              <div style="display: flex; align-items: center; gap: 12px"><span style="width: 90px; font-size: 13px; color: #4a5a72">Code</span><button type="button" style="height: 32px; padding: 0 12px; border: 1px solid #dce2ec; border-radius: 8px; background: #ffffff; font-size: 13px; color: #0f1b2d">Datei wählen</button><span style="font-size: 12px; color: #4a5a72">optional</span></div>
+            </div>
+            <label style="display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: #4a5a72">
+              <input type="checkbox" style="width: 16px; height: 16px; margin: 2px 0 0; accent-color: #0f1b2d">
+              Ich habe das Recht, diese Schriften im Web einzubetten.
+            </label>
+          </div>
+          <div style="flex: 1 1 340px; min-width: 0; border: 1px solid #dce2ec; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+            <span style="font-size: 15px; font-weight: 600">Von Google Fonts</span>
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <label for="gf-head" style="font-size: 13px; color: #4a5a72">Überschrift</label>
+              <input id="gf-head" type="text" value="Fraunces" style="height: 36px; padding: 0 12px; border: 1px solid #c9d2e0; border-radius: 8px; font: inherit; font-size: 14px; color: #0f1b2d">
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <label for="gf-body" style="font-size: 13px; color: #4a5a72">Text</label>
+              <input id="gf-body" type="text" value="Work Sans" style="height: 36px; padding: 0 12px; border: 1px solid #c9d2e0; border-radius: 8px; font: inherit; font-size: 14px; color: #0f1b2d">
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px">
+              <button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #0f1b2d; color: #ffffff; font-size: 13px; font-weight: 600; white-space: nowrap; flex: none">Laden und speichern</button>
+              <span style="font-size: 12px; line-height: 1.45; color: #4a5a72">Der Server lädt die Dateien einmal und liefert sie selbst aus.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { sel: 'moniki' }; }
+renderVals() {
+const C = [
+{ id: 'moniki', name: 'Moniki', label: 'Inter / Inter', head: "'Inter', sans-serif", hw: 700, body: "'Inter', sans-serif" },
+{ id: 'klassisch', name: 'Klassisch', label: 'League Spartan / Libre Baskerville', head: "'League Spartan', sans-serif", hw: 700, body: "'Libre Baskerville', serif" },
+{ id: 'editorial', name: 'Editorial', label: 'Playfair Display / Source Sans 3', head: "'Playfair Display', serif", hw: 700, body: "'Source Sans 3', sans-serif" },
+{ id: 'source', name: 'Source', label: 'Source Sans 3 / Source Serif 4', head: "'Source Sans 3', sans-serif", hw: 600, body: "'Source Serif 4', serif" },
+{ id: 'buch', name: 'Buch', label: 'Lora / Lora', head: "'Lora', serif", hw: 700, body: "'Lora', serif" },
+{ id: 'zeitung', name: 'Zeitung', label: 'Merriweather / Merriweather', head: "'Merriweather', serif", hw: 700, body: "'Merriweather', serif" },
+{ id: 'kraeftig', name: 'Kräftig', label: 'Oswald / Montserrat', head: "'Oswald', sans-serif", hw: 600, body: "'Montserrat', sans-serif" },
+{ id: 'plakativ', name: 'Plakativ', label: 'Bebas Neue / Montserrat', head: "'Bebas Neue', sans-serif", hw: 400, body: "'Montserrat', sans-serif", upper: true },
+{ id: 'feierlich', name: 'Feierlich', label: 'Cinzel / Lora', head: "'Cinzel', serif", hw: 700, body: "'Lora', serif", upper: true },
+{ id: 'technisch', name: 'Technisch', label: 'Cooper Hewitt / Cooper Hewitt', head: "'Cooper Hewitt', sans-serif", hw: 700, body: "'Cooper Hewitt', sans-serif" }
+];
+const sel = this.state.sel;
+const combos = C.map((c) => ({
+...c,
+case: c.upper ? 'uppercase' : 'none',
+pressed: c.id === sel ? 'true' : 'false',
+pick: () => this.setState({ sel: c.id }),
+frame: 'display: flex; flex-direction: column; gap: 6px; padding: 14px 14px 12px; border-radius: 12px; text-align: left; background: ' + (c.id === sel ? '#ffffff' : '#f4f6fa') + '; border: 2px solid ' + (c.id === sel ? '#4f7cff' : 'transparent') + '; color: #0f1b2d'
+}));
+const cur = combos.find((c) => c.id === sel);
+return { combos, cur };
+}
+}
+</script>
+</body>
+</html>

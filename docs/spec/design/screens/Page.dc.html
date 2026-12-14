@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Seite lesen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2F5BEA;text-decoration:none}a:hover{color:#1E40AF;text-decoration:underline}
+</style>
+</helmet>
+<div style="min-height: 960px; font-family: Inter, system-ui, sans-serif; color: #0f1b2d; background: #ffffff; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 20px; border-bottom: 1px solid #dce2ec">
+    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="24" fill="#7AC943"></rect>
+      <path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path>
+      <path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path>
+    </svg>
+    <nav aria-label="Pfad" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; color: #4a5a72">
+      <a href="Overview.dc.html" style="color: #4a5a72">Software-Entwicklung</a><span>/</span><a href="#" style="color: #4a5a72">Moniki</a><span>/</span><span style="color: #0f1b2d">Betrieb</span>
+    </nav>
+    <label style="flex: 1; max-width: 360px; margin-left: auto; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px; border-radius: 8px; background: #eef2f8; color: #4a5a72; font-size: 14px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input type="search" placeholder="Suchen" aria-label="Suchen" style="flex: 1; border: 0; background: transparent; font: inherit; font-size: 14px; outline: none">
+      <kbd style="font-family: inherit; font-size: 12px; padding: 2px 6px; border-radius: 5px; background: #ffffff; border: 1px solid #dce2ec; color: #4a5a72">⌘K</kbd>
+    </label>
+    <span style="width: 32px; height: 32px; border-radius: 50%; background: #e3eaf8; color: #0f1b2d; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">TS</span>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <aside aria-label="Navigation" style="flex: 0 1 272px; min-width: 0; background: #f4f6fa; border-right: 1px solid #dce2ec; padding: 16px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px 14px">
+        <span style="width: 28px; height: 28px; border-radius: 8px; background: #e3eaf8; display: flex; align-items: center; justify-content: center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2F5BEA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"></path><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20"></path></svg>
+        </span>
+        <span style="font-weight: 600; font-size: 15px">Moniki</span>
+      </div>
+      <sc-for list="{{tree}}" as="n" hint-placeholder-count="10">
+        <a href="#" style="{{n.style}}">
+          <sc-if value="{{n.chapter}}" hint-placeholder-val="{{false}}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4a5a72" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="{{n.chev}}"></path></svg>
+          </sc-if>
+          <span>{{n.label}}</span>
+        </a>
+      </sc-for>
+    </aside>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 40px 56px 64px; box-sizing: border-box">
+      <article style="max-width: 72ch; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; font-size: 16px; line-height: 1.65; color: #0f1b2d">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+          <span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: #E6F6F1; color: #0F766E; font-size: 12px; font-weight: 600">Freigegeben</span>
+          <div style="display: flex; gap: 8px">
+            <button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #dce2ec; border-radius: 8px; background: #ffffff; font: inherit; font-size: 13px; font-weight: 500; color: #0f1b2d">Versionen</button>
+            <button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #0f1b2d; font: inherit; font-size: 13px; font-weight: 600; color: #ffffff">Bearbeiten</button>
+          </div>
+        </div>
+        <h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; color: #0f1b2d">Deployment auf Unraid</h1>
+        <p style="margin: -8px 0 4px; font-size: 14px; color: #4a5a72">Version 7 · zuletzt geändert heute von Torsten Schubert</p>
+        <p style="margin: 0">Moniki läuft als einzelner Container. Die Datenbank liegt auf einem bestehenden PostgreSQL-Server; Moniki legt sie beim ersten Start selbst an und führt danach die Migrationen aus.</p>
+        <div style="display: flex; gap: 14px; padding: 14px 16px; border-radius: 10px; background: #e3eaf8; color: #0f1b2d">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2F5BEA" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+          <span style="font-size: 15px; line-height: 1.6">Die Rolle braucht <strong>LOGIN CREATEDB</strong>. Superuser-Rechte sind nicht nötig.</span>
+        </div>
+        <h2 id="variablen" style="margin: 12px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: #0f1b2d">Variablen</h2>
+        <div style="border: 1px solid #dce2ec; border-radius: 10px; overflow-x: auto">
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+            <thead>
+              <tr style="background: #f4f6fa; text-align: left">
+                <th style="padding: 10px 14px; font-weight: 600; color: #4a5a72; border-bottom: 1px solid #dce2ec">Variable</th>
+                <th style="padding: 10px 14px; font-weight: 600; color: #4a5a72; border-bottom: 1px solid #dce2ec">Zweck</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td style="padding: 10px 14px; border-bottom: 1px solid #eef2f8; font-family: 'JetBrains Mono', monospace; font-size: 13px">DATABASE_URL</td><td style="padding: 10px 14px; border-bottom: 1px solid #eef2f8">Verbindung zur Datenbank</td></tr>
+              <tr><td style="padding: 10px 14px; border-bottom: 1px solid #eef2f8; font-family: 'JetBrains Mono', monospace; font-size: 13px">BASE_URL</td><td style="padding: 10px 14px; border-bottom: 1px solid #eef2f8">Öffentliche Adresse der Instanz</td></tr>
+              <tr><td style="padding: 10px 14px; font-family: 'JetBrains Mono', monospace; font-size: 13px">SECRET_KEY</td><td style="padding: 10px 14px">Signiert Sitzungen und Tokens</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h2 id="start" style="margin: 12px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: #0f1b2d">Erster Start</h2>
+        <pre style="margin: 0; padding: 16px 18px; border-radius: 10px; background: #0B1020; color: #dce2ec; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.7; overflow-x: auto">docker compose up -d
+docker logs --tail 20 moniki</pre>
+        <p style="margin: 0">Im Log erscheinen die angewendeten Migrationen und der angelegte Erst-Admin. Weiter mit <a href="#">Backup und Wiederherstellung</a>.</p>
+      </article>
+    </main>
+
+    <aside aria-label="Seiteninfo" style="flex: 0 1 260px; min-width: 0; border-left: 1px solid #dce2ec; padding: 40px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 32px; font-size: 14px">
+      <section style="display: flex; flex-direction: column; gap: 10px">
+        <h3 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Auf dieser Seite</h3>
+        <a href="#variablen" style="color: #2F5BEA; font-weight: 500">Variablen</a>
+        <a href="#start" style="color: #4a5a72">Erster Start</a>
+      </section>
+      <section style="display: flex; flex-direction: column; gap: 10px">
+        <h3 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Verlinkt von</h3>
+        <a href="#" style="color: #4a5a72">Installation</a>
+        <a href="#" style="color: #4a5a72">Hermes – Neues Projekt</a>
+      </section>
+      <section style="display: flex; flex-direction: column; gap: 12px">
+        <h3 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Kommentare · 1</h3>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: #f4f6fa; border: 1px solid #e3eaf8">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="width: 22px; height: 22px; border-radius: 50%; background: #e3eaf8; color: #0f1b2d; font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center">TS</span>
+            <span style="font-weight: 600; font-size: 13px">Torsten</span><span style="font-size: 12px; color: #4a5a72">vor 2 Std.</span>
+          </div>
+          <p style="margin: 0; font-size: 13px; line-height: 1.55; color: #4a5a72">Speicherlimit 512 MB ergänzen.</p>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() {
+const base = 'display: flex; align-items: center; gap: 6px; height: 32px; border-radius: 7px; color: #4a5a72; ';
+const rows = [
+{ label: 'Überblick', lvl: 0 },
+{ label: 'Konzept', lvl: 0, chapter: true, open: false },
+{ label: 'Betrieb', lvl: 0, chapter: true, open: true },
+{ label: 'Installation', lvl: 1 },
+{ label: 'Deployment auf Unraid', lvl: 1, active: true },
+{ label: 'Backup und Wiederherstellung', lvl: 1 },
+{ label: 'Updates', lvl: 1 },
+{ label: 'Entwicklung', lvl: 0, chapter: true, open: false },
+{ label: 'Entscheidungen', lvl: 0, chapter: true, open: false }
+];
+const tree = rows.map((r) => ({
+label: r.label,
+chapter: !!r.chapter,
+chev: r.open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6',
+style: base + 'padding: 0 10px 0 ' + (r.chapter ? 8 : (r.lvl ? 30 : 10)) + 'px; ' + (r.chapter ? 'font-weight: 600; color: #0f1b2d; margin-top: 6px; ' : '') + (r.active ? 'background: #e3eaf8; color: #0f1b2d; font-weight: 600; ' : '')
+}));
+return { tree };
+}
+}
+</script>
+</body>
+</html>

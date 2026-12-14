@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Versionen vergleichen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Julius+Sans+One&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2F5BEA;text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 960px; font-family: Inter, system-ui, sans-serif; color: #0f1b2d; background: #ffffff; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid #dce2ec">
+    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#7AC943"></rect><path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path><path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path></svg>
+    <nav aria-label="Pfad" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; color: #4a5a72">
+      <a href="#" style="color: #4a5a72">Moniki</a><span>/</span><a href="#" style="color: #4a5a72">Betrieb</a><span>/</span><a href="Page.dc.html" style="color: #4a5a72">Deployment auf Unraid</a><span>/</span><span style="color: #0f1b2d">Versionen</span>
+    </nav>
+    <a href="Page.dc.html" style="margin-left: auto; height: 34px; padding: 0 12px; border: 1px solid #dce2ec; border-radius: 8px; display: flex; align-items: center; font-size: 13px; font-weight: 500; color: #0f1b2d">Schliessen</a>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <main style="flex: 999 1 640px; min-width: 0; padding: 32px 48px 56px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em">Version 5 mit Version 7 vergleichen</h1>
+          <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #4a5a72">
+            <span><strong style="color: #1f6b3a; font-weight: 600">+ 3</strong> hinzugefügt</span>
+            <span><strong style="color: #a3262a; font-weight: 600">− 1</strong> entfernt</span>
+            <span><strong style="color: #0f1b2d; font-weight: 600">2</strong> geändert</span>
+            <span>11 Blöcke unverändert</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center">
+          <label for="from" style="font-size: 13px; color: #4a5a72">Von</label>
+          <select id="from" style="height: 34px; padding: 0 10px; border: 1px solid #dce2ec; border-radius: 8px; background: #ffffff; font: inherit; font-size: 13px; color: #0f1b2d"><option>Version 5</option></select>
+          <label for="to" style="font-size: 13px; color: #4a5a72">bis</label>
+          <select id="to" style="height: 34px; padding: 0 10px; border: 1px solid #dce2ec; border-radius: 8px; background: #ffffff; font: inherit; font-size: 13px; color: #0f1b2d"><option>Version 7 (aktuell)</option></select>
+        </div>
+      </div>
+
+      <article style="max-width: 76ch; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.65; color: #0f1b2d">
+        <div style="padding: 10px 14px; border-radius: 8px; background: #f4f6fa; color: #4a5a72; font-size: 13px">4 unveränderte Blöcke ausgeblendet · <a href="#">anzeigen</a></div>
+        <div style="display: flex; gap: 12px; padding: 12px 14px; border-radius: 8px; border-left: 3px solid #dce2ec; background: #ffffff">
+          <span style="flex: none; width: 64px; font-size: 12px; font-weight: 600; color: #4a5a72; padding-top: 3px">Geändert</span>
+          <p style="margin: 0">Moniki läuft als einzelner Container. Die Datenbank liegt auf <del style="background: #fdecec; color: #a3262a">einem eigenen PostgreSQL-Container im Stack</del> <ins style="background: #e6f4ea; color: #1f6b3a; text-decoration: none">einem bestehenden PostgreSQL-Server</ins>; Moniki legt sie beim ersten Start selbst an.</p>
+        </div>
+        <div style="display: flex; gap: 12px; padding: 12px 14px; border-radius: 8px; background: #e6f4ea">
+          <span style="flex: none; width: 64px; font-size: 12px; font-weight: 600; color: #1f6b3a; padding-top: 3px">Neu</span>
+          <p style="margin: 0">Info-Panel: Die Rolle braucht <strong>LOGIN CREATEDB</strong>. Superuser-Rechte sind nicht nötig.</p>
+        </div>
+        <div style="display: flex; gap: 12px; padding: 12px 14px; border-radius: 8px; background: #fdecec">
+          <span style="flex: none; width: 64px; font-size: 12px; font-weight: 600; color: #a3262a; padding-top: 3px">Entfernt</span>
+          <p style="margin: 0; color: #6b2a2c; text-decoration: line-through">Für den Test-Betrieb genügt SQLite im Datenordner.</p>
+        </div>
+        <div style="padding: 10px 14px; border-radius: 8px; background: #f4f6fa; color: #4a5a72; font-size: 13px">5 unveränderte Blöcke ausgeblendet · <a href="#">anzeigen</a></div>
+        <div style="display: flex; gap: 12px; padding: 12px 14px; border-radius: 8px; border-left: 3px solid #dce2ec">
+          <span style="flex: none; width: 64px; font-size: 12px; font-weight: 600; color: #4a5a72; padding-top: 3px">Geändert</span>
+          <p style="margin: 0">Überschrift: <del style="background: #fdecec; color: #a3262a">Start</del> <ins style="background: #e6f4ea; color: #1f6b3a; text-decoration: none">Erster Start</ins> · Ebene 2</p>
+        </div>
+        <div style="display: flex; gap: 12px; padding: 12px 14px; border-radius: 8px; background: #e6f4ea">
+          <span style="flex: none; width: 64px; font-size: 12px; font-weight: 600; color: #1f6b3a; padding-top: 3px">Neu</span>
+          <p style="margin: 0">Tabelle «Variablen» mit 3 Zeilen</p>
+        </div>
+      </article>
+    </main>
+
+    <aside aria-label="Versionen" style="flex: 0 1 320px; min-width: 0; border-left: 1px solid #dce2ec; background: #f4f6fa; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a72">Versionen</h2>
+      <sc-for list="{{versions}}" as="v" hint-placeholder-count="6">
+        <div style="{{v.frame}}">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <span style="font-size: 14px; font-weight: 600">{{v.title}}</span>
+            <span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #ffffff; border: 1px solid #dce2ec; color: #4a5a72">{{v.source}}</span>
+          </div>
+          <span style="font-size: 13px; color: #4a5a72">{{v.meta}}</span>
+          <sc-if value="{{v.selected}}" hint-placeholder-val="{{false}}">
+            <button type="button" style="align-self: flex-start; margin-top: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: #0f1b2d; color: #ffffff; font-size: 12px; font-weight: 600">Diese Version wiederherstellen</button>
+          </sc-if>
+        </div>
+      </sc-for>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() {
+const raw = [
+{ title: 'Version 7 · aktuell', source: 'Web', meta: 'Torsten Schubert · heute, 16:05', mark: 'to' },
+{ title: 'Version 6', source: 'MCP', meta: 'Claude über MCP · heute, 11:20' },
+{ title: 'Version 5', source: 'Web', meta: 'Anna Berger · gestern, 17:42', mark: 'from', selected: true },
+{ title: 'Version 4', source: 'Import', meta: 'Confluence-Import · 10.12.2026' },
+{ title: 'Version 3', source: 'Web', meta: 'Torsten Schubert · 08.12.2026' },
+{ title: 'Version 2', source: 'Web', meta: 'Torsten Schubert · 08.12.2026' }
+];
+const versions = raw.map((v) => ({
+...v,
+selected: !!v.selected,
+frame: 'display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; ' + (v.mark ? 'background: #ffffff; border: 2px solid ' + (v.mark === 'from' ? '#4f7cff' : '#0f1b2d') + ';' : 'border: 2px solid transparent;')
+}));
+return { versions };
+}
+}
+</script>
+</body>
+</html>

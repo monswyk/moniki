@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Einstellungen, Darstellung</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Julius+Sans+One&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: Inter, system-ui, sans-serif; background: {{p.bg}}; color: {{p.text}}; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid {{p.border}}; background: {{p.panel}}">
+    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="24" fill="#7AC943"></rect>
+      <path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path>
+      <path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path>
+    </svg>
+    <span style="font-family: 'Julius Sans One', Inter, sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0.12em">MONIKI</span>
+    <span style="color: {{p.muted}}; font-size: 14px">/ Einstellungen</span>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <nav aria-label="Einstellungen" style="flex: 0 1 240px; min-width: 0; padding: 20px 12px; box-sizing: border-box; background: {{p.side}}; border-right: 1px solid {{p.border}}; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: {{p.muted}}">Mein Konto</a>
+      <a href="#" aria-current="page" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: {{p.soft}}; color: {{p.text}}; font-weight: 600">Darstellung</a>
+      <a href="Fonts.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: {{p.muted}}">Schriften</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: {{p.muted}}">Sprache</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: {{p.muted}}">API-Tokens</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{p.muted}}">Mandant</p>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: {{p.muted}}">Benutzer und Gruppen</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: {{p.muted}}">Standard-Theme und -Schrift</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{p.muted}}">Instanz</p>
+      <a href="Tenants.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: {{p.muted}}">Mandanten</a>
+    </nav>
+
+    <main style="flex: 999 1 640px; min-width: 0; padding: 40px 48px 56px; box-sizing: border-box; background: {{p.panel}}; display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">Darstellung</h1>
+        <p style="margin: 0; font-size: 15px; color: {{p.muted}}">Das Theme gilt nur für dich. Den Standard für alle legt die Administration des Mandanten fest.</p>
+      </div>
+
+      <section style="display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{p.muted}}">Dunkel</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px">
+          <sc-for list="{{dark}}" as="t" hint-placeholder-count="4">
+            <button type="button" aria-pressed="{{t.pressed}}" onClick="{{t.pick}}" style="{{t.frame}}">
+              <span style="display: flex; height: 84px; border-radius: 8px; overflow: hidden; background: {{t.bg}}; border: 1px solid {{t.border}}">
+                <span style="width: 34%; background: {{t.side}}; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px; box-sizing: border-box">
+                  <span style="height: 5px; width: 70%; border-radius: 3px; background: {{t.muted}}; opacity: 0.6"></span>
+                  <span style="height: 5px; width: 85%; border-radius: 3px; background: {{t.soft}}"></span>
+                  <span style="height: 5px; width: 55%; border-radius: 3px; background: {{t.muted}}; opacity: 0.6"></span>
+                </span>
+                <span style="flex: 1; background: {{t.panel}}; display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; box-sizing: border-box">
+                  <span style="height: 7px; width: 60%; border-radius: 3px; background: {{t.text}}"></span>
+                  <span style="height: 5px; width: 90%; border-radius: 3px; background: {{t.muted}}; opacity: 0.7"></span>
+                  <span style="height: 5px; width: 75%; border-radius: 3px; background: {{t.muted}}; opacity: 0.7"></span>
+                  <span style="height: 5px; width: 28%; border-radius: 3px; background: {{t.accent}}; margin-top: 2px"></span>
+                </span>
+              </span>
+              <span style="font-size: 14px; font-weight: 500; color: {{t.label}}">{{t.name}}</span>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{p.muted}}">Hell</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px">
+          <sc-for list="{{light}}" as="t" hint-placeholder-count="4">
+            <button type="button" aria-pressed="{{t.pressed}}" onClick="{{t.pick}}" style="{{t.frame}}">
+              <span style="display: flex; height: 84px; border-radius: 8px; overflow: hidden; background: {{t.bg}}; border: 1px solid {{t.border}}">
+                <span style="width: 34%; background: {{t.side}}; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px; box-sizing: border-box">
+                  <span style="height: 5px; width: 70%; border-radius: 3px; background: {{t.muted}}; opacity: 0.6"></span>
+                  <span style="height: 5px; width: 85%; border-radius: 3px; background: {{t.soft}}"></span>
+                  <span style="height: 5px; width: 55%; border-radius: 3px; background: {{t.muted}}; opacity: 0.6"></span>
+                </span>
+                <span style="flex: 1; background: {{t.panel}}; display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; box-sizing: border-box">
+                  <span style="height: 7px; width: 60%; border-radius: 3px; background: {{t.text}}"></span>
+                  <span style="height: 5px; width: 90%; border-radius: 3px; background: {{t.muted}}; opacity: 0.7"></span>
+                  <span style="height: 5px; width: 75%; border-radius: 3px; background: {{t.muted}}; opacity: 0.7"></span>
+                  <span style="height: 5px; width: 28%; border-radius: 3px; background: {{t.accent}}; margin-top: 2px"></span>
+                </span>
+              </span>
+              <span style="font-size: 14px; font-weight: 500; color: {{t.label}}">{{t.name}}</span>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 12px; background: {{p.card}}; border: 1px solid {{p.border}}">
+        <label style="display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500">
+          <input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #7AC943">
+          Dem System folgen
+        </label>
+        <p style="margin: 0 0 0 30px; font-size: 14px; color: {{p.muted}}">Hell und dunkel wechseln mit dem Betriebssystem, je mit dem zuletzt gewählten hellen und dunklen Theme.</p>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { theme: 'monikihell' }; }
+renderVals() {
+const T = {
+moniki: { name: 'Moniki dunkel', bg: '#0b1526', side: '#0f1b2d', panel: '#13223a', card: '#1a2c48', border: '#253a5c', text: '#f4f6fa', muted: '#9fb0c8', accent: '#4f7cff', soft: '#1f3352' },
+fjord: { name: 'Fjord', bg: '#0a141c', side: '#0f1c27', panel: '#13222f', card: '#1b2d3c', border: '#22384a', text: '#e3edf5', muted: '#9fb4c6', accent: '#4fb3d9', soft: '#1d3446' },
+mitternacht: { name: 'Mitternacht', bg: '#090a18', side: '#101227', panel: '#14172d', card: '#1e2240', border: '#272c4c', text: '#e6e8f5', muted: '#a5aacb', accent: '#8b93ff', soft: '#232850' },
+kupfer: { name: 'Kupfer', bg: '#120e0c', side: '#1b1512', panel: '#211a16', card: '#2d241e', border: '#372c25', text: '#f0e8e2', muted: '#b9aa9d', accent: '#e08a4f', soft: '#33271f' },
+monikihell: { name: 'Moniki hell', bg: '#e9edf4', side: '#f4f6fa', panel: '#ffffff', card: '#eef2f8', border: '#dce2ec', text: '#0f1b2d', muted: '#4a5a72', accent: '#4f7cff', soft: '#e3eaf8' },
+salbei: { name: 'Salbei', bg: '#e8ece5', side: '#f2f5f0', panel: '#fbfcfa', card: '#eef2eb', border: '#dbe2d6', text: '#1b2119', muted: '#56614f', accent: '#3f7a4a', soft: '#e3eae0' },
+sand: { name: 'Sand', bg: '#efe8dd', side: '#f6f1e9', panel: '#fdfbf7', card: '#f4eee4', border: '#e5dacb', text: '#24201a', muted: '#6a5f50', accent: '#b0582a', soft: '#efe5d8' },
+lavendel: { name: 'Lavendel', bg: '#ebe8f4', side: '#f4f2fa', panel: '#fcfbff', card: '#f1eef9', border: '#e0dbee', text: '#1f1b2b', muted: '#5d5770', accent: '#6a4fc7', soft: '#e9e4f7' }
+};
+const cur = this.state.theme;
+const p = T[cur];
+const item = (id) => ({
+...T[id],
+pressed: id === cur ? 'true' : 'false',
+label: p.text,
+pick: () => this.setState({ theme: id }),
+frame: 'display: flex; flex-direction: column; gap: 10px; padding: 8px 8px 12px; border-radius: 12px; text-align: left; background: ' + p.card + '; border: ' + (id === cur ? '2px solid ' + p.accent : '2px solid transparent')
+});
+return { p, dark: ['moniki', 'fjord', 'mitternacht', 'kupfer'].map(item), light: ['monikihell', 'salbei', 'sand', 'lavendel'].map(item) };
+}
+}
+</script>
+</body>
+</html>

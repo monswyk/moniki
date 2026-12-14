@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Projekt Software-Entwicklung</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Julius+Sans+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0f1b2d;text-decoration:none}a:hover{color:#2F5BEA}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: Inter, system-ui, sans-serif; color: #0f1b2d; background: #f4f6fa; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 20px; background: #ffffff; border-bottom: 1px solid #dce2ec">
+    <a href="#" style="display: flex; align-items: center; gap: 10px">
+      <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="24" fill="#7AC943"></rect>
+        <path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path>
+        <path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path>
+      </svg>
+      <span style="font-family: 'Julius Sans One', Inter, sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0.12em">MONIKI</span>
+    </a>
+    <button type="button" style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid #dce2ec; border-radius: 8px; background: #ffffff; font: inherit; font-size: 14px; color: #0f1b2d; cursor: pointer">
+      <span style="width: 18px; height: 18px; border-radius: 5px; background: #0f1b2d; color: #ffffff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">M</span>
+      Monswyk AG
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4a5a72" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+    </button>
+    <label style="flex: 1; max-width: 520px; margin-left: auto; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: 8px; background: #eef2f8; color: #4a5a72; font-size: 14px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input type="search" placeholder="Suchen in Monswyk AG" aria-label="Suchen" style="flex: 1; border: 0; background: transparent; font: inherit; font-size: 14px; color: #0f1b2d; outline: none">
+      <kbd style="font-family: inherit; font-size: 12px; padding: 2px 6px; border-radius: 5px; background: #ffffff; border: 1px solid #dce2ec; color: #4a5a72">⌘K</kbd>
+    </label>
+    <div style="margin-left: auto; display: flex; align-items: center; gap: 8px">
+      <button type="button" aria-label="Design umschalten" style="width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center; color: #4a5a72; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+      </button>
+      <span style="width: 32px; height: 32px; border-radius: 50%; background: #e3eaf8; color: #0f1b2d; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">TS</span>
+    </div>
+  </header>
+
+  <main style="flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 32px 32px 56px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <nav aria-label="Pfad" style="display: flex; gap: 8px; font-size: 14px; color: #4a5a72">
+      <a href="#" style="color: #4a5a72">Monswyk AG</a><span>/</span><span style="color: #0f1b2d">Software-Entwicklung</span>
+    </nav>
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.025em">Software-Entwicklung</h1>
+        <p style="margin: 0; font-size: 15px; color: #4a5a72">Konzepte, Runbooks und Entscheidungen der Monswyk-Projekte.</p>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center">
+        <div role="group" aria-label="Ansicht" style="display: flex; padding: 3px; border-radius: 9px; background: #e3eaf8">
+          <button type="button" aria-pressed="true" style="height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: #ffffff; box-shadow: 0 1px 2px rgba(17,24,39,0.08); font: inherit; font-size: 13px; font-weight: 500; color: #0f1b2d">Kacheln</button>
+          <button type="button" aria-pressed="false" style="height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 13px; color: #4a5a72">Liste</button>
+        </div>
+        <button type="button" style="display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: #0f1b2d; color: #ffffff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+          Neues Buch
+        </button>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px">
+      <sc-for list="{{books}}" as="b" hint-placeholder-count="6">
+        <a href="Page.dc.html" style="display: flex; flex-direction: column; border: 1px solid #dce2ec; border-radius: 14px; background: #ffffff; overflow: hidden">
+          <div style="height: 104px; background: {{b.tint}}; display: flex; align-items: flex-end; padding: 16px">
+            <span style="width: 40px; height: 40px; border-radius: 10px; background: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 2px rgba(17,24,39,0.12)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{b.ink}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"></path><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20"></path></svg>
+            </span>
+          </div>
+          <div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: #0f1b2d">{{b.title}}</span>
+            <span style="font-size: 14px; line-height: 1.5; color: #4a5a72">{{b.desc}}</span>
+            <span style="margin-top: 8px; font-size: 13px; color: #4a5a72">{{b.meta}}</span>
+          </div>
+        </a>
+      </sc-for>
+    </div>
+  </main>
+  <footer style="padding: 16px 32px; font-size: 12px; color: #4a5a72; text-align: center">Moniki 0.1.32 · a1b2c3d</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+books: [
+{ title: 'Moniki', desc: 'Konzept, Umsetzungsplan und Betrieb des Wikis.', meta: '4 Kapitel · 23 Seiten · heute', tint: '#e3eaf8', ink: '#2F5BEA' },
+{ title: 'Monbex', desc: 'Vorschalt-Tool für Bexio über das MCP-Gateway.', meta: '3 Kapitel · 17 Seiten · gestern', tint: '#E6F6F1', ink: '#0F766E' },
+{ title: 'Moncarta', desc: 'Dokumenten-Eingang mit OCR und KI-Ablage.', meta: '5 Kapitel · 31 Seiten · 10.12.', tint: '#FFF1E6', ink: '#C2410C' },
+{ title: 'Hermes-Betrieb', desc: 'Kanban, Profile, Runner und Deploy-Keys.', meta: '2 Kapitel · 9 Seiten · heute', tint: '#F1ECFF', ink: '#6D28D9' },
+{ title: 'Infrastruktur', desc: 'Server, Netze und Dienste der Monswyk AG.', meta: '6 Kapitel · 44 Seiten · 08.12.', tint: '#EEF2F6', ink: '#334155' },
+{ title: 'Entscheidungen', desc: 'Architektur-Entscheidungen aller Projekte.', meta: '1 Kapitel · 12 Seiten · 05.12.', tint: '#FDF0F4', ink: '#BE185D' }
+]
+};
+}
+}
+</script>
+</body>
+</html>
