@@ -9,6 +9,27 @@ import { initWebI18n } from '../../src/web/i18n';
 /** Web tests run per file; the i18next instance must serve the real bundle. */
 initWebI18n();
 
+// Node >= 26 defines a global `localStorage` accessor that shadows jsdom's
+// Storage and returns `undefined` unless --localstorage-file is passed. The
+// app tolerates that (try/catch), but persistence tests need a working store,
+// so an in-memory one is installed here once per module.
+if (!window.localStorage) {
+  const memory = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      clear: () => memory.clear(),
+      getItem: (key: string) => memory.get(key) ?? null,
+      key: (index: number) => [...memory.keys()][index] ?? null,
+      get length() {
+        return memory.size;
+      },
+      removeItem: (key: string) => void memory.delete(key),
+      setItem: (key: string, value: string) => void memory.set(key, String(value)),
+    },
+  });
+}
+
 interface MockResponse {
   status?: number;
   body: unknown;
@@ -32,6 +53,31 @@ export function mockFetch(responses: Record<string, MockResponse>) {
   return fetchMock;
 }
 
+// jsdom has no window.matchMedia; the app shell consults it for the narrow
+// (drawer) layout. mockMatchMedia(narrow: true) opts a test into drawers.
+let narrowMatches = false;
+
+export function mockMatchMedia(narrow: boolean): void {
+  narrowMatches = narrow;
+}
+
+type MqlListener = (event: { matches: boolean }) => void;
+
+function installMatchMedia(): void {
+  const listeners = new Set<MqlListener>();
+  const mediaQueryList = {
+    addEventListener: (_type: string, listener: MqlListener) => void listeners.add(listener),
+    addListener: (listener: MqlListener) => listeners.add(listener),
+    dispatchEvent: () => false,
+    matches: narrowMatches,
+    media: '',
+    onchange: null,
+    removeEventListener: (_type: string, listener: MqlListener) => void listeners.delete(listener),
+    removeListener: (listener: MqlListener) => listeners.delete(listener),
+  };
+  vi.stubGlobal('matchMedia', (query: string) => ({ ...mediaQueryList, media: query }));
+}
+
 export function testQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -39,6 +85,7 @@ export function testQueryClient(): QueryClient {
 }
 
 export function renderWithProviders(ui: ReactElement) {
+  installMatchMedia();
   return render(<QueryClientProvider client={testQueryClient()}>{ui}</QueryClientProvider>);
 }
 
@@ -67,5 +114,12 @@ export function installCleanup(): void {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    narrowMatches = false;
+    delete document.documentElement.dataset.theme;
+    try {
+      window.localStorage.clear();
+    } catch {
+      // Storage can be unavailable; then there is nothing to clear.
+    }
   });
 }

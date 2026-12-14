@@ -1,9 +1,20 @@
 {
   "appName": "Moniki",
+  "breadcrumbs": "Breadcrumbs",
+  "closePanel": "Close",
   "loading": "Loading",
   "logout": "Sign out",
+  "navLabel": "Navigation",
+  "navToggle": "Toggle navigation",
   "notFoundTitle": "Page not found",
   "notFoundBody": "The page you requested does not exist.",
+  "resizeSidebar": "Resize navigation",
+  "rightPanelToggle": "Toggle side panel",
+  "sidePanelLabel": "Side panel",
+  "themeLabel": "Theme",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeSystem": "System",
   "welcome": "Welcome",
   "versionLine": "Version {{version}} · commit {{commit}}"
 }

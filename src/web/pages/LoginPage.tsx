@@ -40,40 +40,42 @@ export function LoginPage() {
   }
 
   return (
-    <main>
-      <h1>{t('auth:signIn')}</h1>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setErrorMessage(null);
-          login.mutate();
-        }}
-      >
-        <div>
-          <label htmlFor="login-email">{t('auth:emailLabel')}</label>
-          <input
-            id="login-email"
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="login-password">{t('auth:passwordLabel')}</label>
-          <input
-            id="login-password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </div>
-        {errorMessage !== null && <p role="alert">{errorMessage}</p>}
-        <button type="submit" disabled={login.isPending}>
-          {t('auth:signIn')}
-        </button>
-      </form>
+    <main className="auth-shell">
+      <div className="card">
+        <h1>{t('auth:signIn')}</h1>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setErrorMessage(null);
+            login.mutate();
+          }}
+        >
+          <div>
+            <label htmlFor="login-email">{t('auth:emailLabel')}</label>
+            <input
+              id="login-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="login-password">{t('auth:passwordLabel')}</label>
+            <input
+              id="login-password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </div>
+          {errorMessage !== null && <p role="alert">{errorMessage}</p>}
+          <button type="submit" disabled={login.isPending}>
+            {t('auth:signIn')}
+          </button>
+        </form>
+      </div>
     </main>
   );
 }

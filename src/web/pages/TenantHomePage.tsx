@@ -1,24 +1,23 @@
 import { useTranslation } from 'react-i18next';
-import { Footer } from '../components/Footer';
-import { useLogout } from '../auth';
+import { AppLayout } from '../components/AppLayout';
+import { useAuthMe } from '../auth';
 
 /**
- * Tenant home placeholder. The real dashboard arrives with the UI card 16;
- * until then this page proves the guard, the i18n pipeline and the footer.
+ * Tenant home placeholder inside the application shell. Tree, breadcrumb and
+ * right panel slots are filled by the feature cards that own them; until then
+ * this page proves the guard, the layout and the i18n pipeline.
  */
 export function TenantHomePage() {
   const { t } = useTranslation();
-  const logout = useLogout();
+  const me = useAuthMe();
 
   return (
-    <div>
-      <main>
-        <p>{t('common:welcome')}</p>
-      </main>
-      <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}>
-        {t('common:logout')}
-      </button>
-      <Footer />
-    </div>
+    <AppLayout
+      tenantName={me.data?.tenant?.name ?? ''}
+      userName={me.data?.user.name ?? ''}
+      pageHeader={<h1>{t('common:appName')}</h1>}
+    >
+      <p>{t('common:welcome')}</p>
+    </AppLayout>
   );
 }

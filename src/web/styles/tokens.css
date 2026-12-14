@@ -1,0 +1,169 @@
+/**
+ * Design tokens (docs/spec/09). The ONLY file allowed to carry color values;
+ * every component consumes these custom properties. Light values live on
+ * `:root`; the dark block appears twice on purpose:
+ *   1. inside `@media (prefers-color-scheme: dark)` for
+ *      `:root:not([data-theme='light']):not([data-theme='dark'])` — covers
+ *      no attribute and `data-theme="system"` (system dark with no explicit
+ *      light/dark choice);
+ *   2. on `[data-theme="dark"]` — explicit dark regardless of the system.
+ * `[data-theme="light"]` re-declares the light values so an explicit choice
+ * always wins over the media query. Keep the two dark blocks in sync.
+ *
+ * WCAG AA (verified with a contrast script, see docs/development.md):
+ * text/bg 17.6:1, text/surface 16.3:1, muted/bg 5.8:1, muted/surface 5.4:1,
+ * accent-contrast/accent 6.1:1, accent/bg 6.1:1 (light);
+ * text/bg 15.2:1, text/surface 13.7:1, muted/bg 7.4:1, accent-contrast/accent
+ * 8.5:1, accent/bg 8.3:1 (dark); status colors >= 4.5:1 on background and
+ * surface in both themes; border-strong keeps input boundaries >= 3:1.
+ */
+
+:root {
+  /* Colors (light) */
+  --color-background: #ffffff;
+  --color-surface: #f4f6f8;
+  --color-surface-raised: #ffffff;
+  --color-border: #d3d8de;
+  --color-border-strong: #767f8a;
+  --color-text: #16191d;
+  --color-text-muted: #5c6672;
+  --color-accent: #1f5fbf;
+  --color-accent-contrast: #ffffff;
+  --color-danger: #b3261e;
+  --color-warning: #7a5300;
+  --color-success: #1a7f37;
+  --color-info: #0f6a9e;
+  --color-focus-ring: rgba(31, 95, 191, 0.45);
+  --color-scrim: rgba(22, 25, 29, 0.45);
+  --color-selection: rgba(31, 95, 191, 0.22);
+
+  /* Spacing — 4 px grid */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-7: 1.75rem;
+  --space-8: 2rem;
+  --space-9: 2.25rem;
+  --space-10: 2.5rem;
+  --space-11: 2.75rem;
+  --space-12: 3rem;
+
+  /* Radius */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 62.4375rem;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(22, 25, 29, 0.08);
+  --shadow-md: 0 4px 12px rgba(22, 25, 29, 0.12);
+  --shadow-lg: 0 12px 32px rgba(22, 25, 29, 0.18);
+
+  /* Z-index layers */
+  --z-topbar: 20;
+  --z-scrim: 30;
+  --z-drawer: 40;
+  --z-menu: 50;
+
+  /* Typography — Inter / JetBrains Mono, self-hosted (fontsource families) */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  /* Type scale (docs/spec/09, rem) */
+  --font-size-xs: 0.8125rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: 1.5rem;
+  --font-size-2xl: 1.875rem;
+  --font-size-3xl: 2.25rem;
+  --line-height-body: 1.65;
+  --line-height-heading: 1.25;
+  --reading-width: 72ch;
+
+  color-scheme: light;
+}
+
+/* System dark without an explicit light/dark choice (an explicit
+   `data-theme="system"` counts as "no choice") */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    --color-background: #12151a;
+    --color-surface: #1b1f26;
+    --color-surface-raised: #242a33;
+    --color-border: #39414c;
+    --color-border-strong: #6b7684;
+    --color-text: #e8eaed;
+    --color-text-muted: #9ba6b3;
+    --color-accent: #79b1ff;
+    --color-accent-contrast: #0b1220;
+    --color-danger: #ff9088;
+    --color-warning: #e0b34d;
+    --color-success: #5cd673;
+    --color-info: #7cc0ff;
+    --color-focus-ring: rgba(121, 177, 255, 0.5);
+    --color-scrim: rgba(4, 6, 9, 0.6);
+    --color-selection: rgba(121, 177, 255, 0.28);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.55);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.65);
+
+    color-scheme: dark;
+  }
+}
+
+/* Explicit dark (kept identical to the media block above) */
+[data-theme='dark'] {
+  --color-background: #12151a;
+  --color-surface: #1b1f26;
+  --color-surface-raised: #242a33;
+  --color-border: #39414c;
+  --color-border-strong: #6b7684;
+  --color-text: #e8eaed;
+  --color-text-muted: #9ba6b3;
+  --color-accent: #79b1ff;
+  --color-accent-contrast: #0b1220;
+  --color-danger: #ff9088;
+  --color-warning: #e0b34d;
+  --color-success: #5cd673;
+  --color-info: #7cc0ff;
+  --color-focus-ring: rgba(121, 177, 255, 0.5);
+  --color-scrim: rgba(4, 6, 9, 0.6);
+  --color-selection: rgba(121, 177, 255, 0.28);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.65);
+
+  color-scheme: dark;
+}
+
+/* Explicit light wins over a dark system preference */
+[data-theme='light'] {
+  --color-background: #ffffff;
+  --color-surface: #f4f6f8;
+  --color-surface-raised: #ffffff;
+  --color-border: #d3d8de;
+  --color-border-strong: #767f8a;
+  --color-text: #16191d;
+  --color-text-muted: #5c6672;
+  --color-accent: #1f5fbf;
+  --color-accent-contrast: #ffffff;
+  --color-danger: #b3261e;
+  --color-warning: #7a5300;
+  --color-success: #1a7f37;
+  --color-info: #0f6a9e;
+  --color-focus-ring: rgba(31, 95, 191, 0.45);
+  --color-scrim: rgba(22, 25, 29, 0.45);
+  --color-selection: rgba(31, 95, 191, 0.22);
+
+  --shadow-sm: 0 1px 2px rgba(22, 25, 29, 0.08);
+  --shadow-md: 0 4px 12px rgba(22, 25, 29, 0.12);
+  --shadow-lg: 0 12px 32px rgba(22, 25, 29, 0.18);
+
+  color-scheme: light;
+}

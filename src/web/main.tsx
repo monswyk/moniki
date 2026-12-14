@@ -3,13 +3,22 @@
 import '@fontsource-variable/inter';
 import '@fontsource/jetbrains-mono';
 
+// Style layers (docs/spec/09): tokens first, then base, then the layout shell.
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/layout.css';
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { initWebI18n } from './i18n';
+import { applyTheme, readStoredTheme } from './theme';
 
 initWebI18n();
+
+// Paint the stored theme before the first render to avoid a light flash.
+applyTheme(readStoredTheme());
 
 const rootElement = document.getElementById('root');
 if (rootElement === null) {

@@ -1,0 +1,328 @@
+/**
+ * AppLayout shell (card 16): top bar, collapsible/resizable left sidebar,
+ * centered reading column, collapsible right sidebar, footer, plus the
+ * centered auth card. Token values only — no literal colors here.
+ * Below 900 px the JS state adds `is-narrow`: the left sidebar becomes a
+ * drawer, the right sidebar hides behind a toggle.
+ */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* Top bar */
+.app-topbar {
+  align-items: center;
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  justify-content: space-between;
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-4);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+}
+
+.app-topbar__group {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app-topbar__brand {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-topbar__button {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  padding: var(--space-2);
+}
+
+.app-topbar__button:hover {
+  background: var(--color-surface);
+}
+
+.app-topbar__user {
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text);
+  max-width: 12rem;
+  overflow: hidden;
+  padding: var(--space-1) var(--space-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* User menu */
+.user-menu {
+  position: relative;
+}
+
+.user-menu__panel {
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  width: max-content;
+  z-index: var(--z-menu);
+}
+
+.theme-picker {
+  border: 0;
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+}
+
+.theme-picker legend {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  padding: 0;
+}
+
+.theme-picker label {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.user-menu__logout {
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+}
+
+.user-menu__logout:hover {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+/* Body row */
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* Left sidebar + resizer */
+.app-sidebar {
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  flex: 0 0 var(--layout-left-width, 17.5rem);
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+
+.app-shell.is-left-collapsed .app-sidebar {
+  display: none;
+}
+
+.app-resizer {
+  background: var(--color-border);
+  cursor: col-resize;
+  flex: 0 0 var(--space-1);
+}
+
+.app-resizer:hover,
+.app-resizer:focus-visible {
+  background: var(--color-accent);
+}
+
+.app-shell.is-left-collapsed .app-resizer {
+  display: none;
+}
+
+/* Center column */
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-5) var(--space-6) var(--space-8);
+}
+
+.app-breadcrumbs {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  margin-block-end: var(--space-2);
+}
+
+.app-page-header {
+  margin-block-end: var(--space-5);
+}
+
+.app-content {
+  margin-inline: auto;
+  width: 100%;
+}
+
+.app-content:not(.is-full-width) {
+  max-width: var(--reading-width);
+}
+
+/* Right sidebar */
+.app-rightbar {
+  background: var(--color-surface);
+  border-inline-start: 1px solid var(--color-border);
+  flex: 0 0 18.75rem;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+
+.app-shell.is-right-collapsed .app-rightbar {
+  display: none;
+}
+
+.app-rightbar__head {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Footer */
+.app-footer {
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  padding: var(--space-3) var(--space-6);
+}
+
+/* Narrow (below 900 px, mirrored by the JS matchMedia state) */
+.app-sidebar.is-drawer {
+  bottom: 0;
+  left: 0;
+  max-width: min(20rem, 85vw);
+  position: fixed;
+  top: 0;
+  transform: translateX(-100%);
+  transition: transform 150ms ease;
+  width: 85vw;
+  z-index: var(--z-drawer);
+}
+
+.app-sidebar.is-drawer.is-open {
+  transform: translateX(0);
+}
+
+.app-shell.is-left-collapsed .app-sidebar.is-drawer {
+  display: block;
+}
+
+.app-rightbar.is-drawer {
+  bottom: 0;
+  right: 0;
+  max-width: min(20rem, 85vw);
+  position: fixed;
+  top: 0;
+  transform: translateX(100%);
+  transition: transform 150ms ease;
+  width: 85vw;
+  z-index: var(--z-drawer);
+}
+
+.app-rightbar.is-drawer.is-open {
+  transform: translateX(0);
+}
+
+.app-shell.is-right-collapsed .app-rightbar.is-drawer {
+  display: block;
+}
+
+.app-scrim {
+  background: var(--color-scrim);
+  border: 0;
+  inset: 0;
+  padding: 0;
+  position: fixed;
+  z-index: var(--z-scrim);
+}
+
+.app-drawer__close {
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  margin-block-end: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+}
+
+/* Auth pages (login): centered card */
+.auth-shell {
+  align-items: center;
+  background: var(--color-surface);
+  display: grid;
+  min-height: 100vh;
+  padding: var(--space-4);
+  place-items: center;
+}
+
+.card {
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  width: min(26rem, 100%);
+}
+
+.card > form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.card label {
+  color: var(--color-text-muted);
+  display: grid;
+  font-size: var(--font-size-sm);
+  gap: var(--space-1);
+}
+
+.card input {
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  padding: var(--space-2) var(--space-3);
+}
+
+.card button[type='submit'] {
+  background: var(--color-accent);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--color-accent-contrast);
+  padding: var(--space-2) var(--space-4);
+}
+
+.card button[type='submit']:disabled {
+  opacity: 0.6;
+}
+
+.card [role='alert'] {
+  color: var(--color-danger);
+}
