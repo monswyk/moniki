@@ -264,7 +264,12 @@ describe('migration 0002_content up/down', () => {
     const db = handle.db;
 
     const applied = await migrateToLatest(db, { kind: handle.kind });
-    expect(applied).toEqual(['0001_identity', '0002_content', '0003_session_token']);
+    expect(applied).toEqual([
+      '0001_identity',
+      '0002_content',
+      '0003_session_token',
+      '0004_preferences',
+    ]);
     const tables = await tableNames(db);
     for (const table of CONTENT_TABLES) {
       expect(tables).toContain(table);
@@ -274,10 +279,11 @@ describe('migration 0002_content up/down', () => {
       expect(indexes).toContain(index);
     }
 
-    // Down 0003 and 0002: identity tables survive.
+    // Down 0004, 0003 and 0002: identity tables survive.
     const down = await createMigrator(db).migrateTo('0001_identity');
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.migrationName)).toEqual([
+      '0004_preferences',
       '0003_session_token',
       '0002_content',
     ]);
@@ -290,7 +296,7 @@ describe('migration 0002_content up/down', () => {
 
     // Up again: idempotent re-creation.
     const again = await migrateToLatest(db, { kind: handle.kind });
-    expect(again).toEqual(['0002_content', '0003_session_token']);
+    expect(again).toEqual(['0002_content', '0003_session_token', '0004_preferences']);
     const afterUp = await tableNames(db);
     for (const table of CONTENT_TABLES) {
       expect(afterUp).toContain(table);

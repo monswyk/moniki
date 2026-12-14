@@ -4,6 +4,7 @@ import { type ColumnDialect, setColumnDialect } from './columns.js';
 import { migration as identityMigration } from './migrations/0001_identity.js';
 import { migration as contentMigration } from './migrations/0002_content.js';
 import { migration as sessionTokenMigration } from './migrations/0003_session_token.js';
+import { migration as preferencesMigration } from './migrations/0004_preferences.js';
 import type { Database } from './schema.js';
 
 /** Minimal logger surface used while migrating (pino satisfies it). */
@@ -25,6 +26,7 @@ const MIGRATIONS: ReadonlyArray<{ name: string; migration: Migration }> = [
   { name: '0001_identity', migration: identityMigration },
   { name: '0002_content', migration: contentMigration },
   { name: '0003_session_token', migration: sessionTokenMigration },
+  { name: '0004_preferences', migration: preferencesMigration },
 ];
 
 /** Rethrows failures as `migration "<name>" failed: …`, preserving the cause. */

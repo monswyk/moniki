@@ -1,0 +1,142 @@
+/**
+ * Shared preference schemas (card U3, docs/spec/design/README.md §Themes and
+ * §Font combinations). The server services and the web app validate with
+ * exactly these schemas (`src/shared` is compiled into both builds), and
+ * `resolveEffectivePreferences` is the single fallback chain: user value →
+ * tenant default → built-in default.
+ */
+import { z } from 'zod';
+
+/** The eight approved theme ids, dark first (README §Themes). */
+export const THEME_IDS = [
+  'moniki',
+  'fjord',
+  'mitternacht',
+  'kupfer',
+  'monikihell',
+  'salbei',
+  'sand',
+  'lavendel',
+] as const;
+
+export type ThemeId = (typeof THEME_IDS)[number];
+
+export const themeIdSchema = z.enum(THEME_IDS);
+
+/** The ten approved font combination ids (README §Font combinations). */
+export const FONT_COMBO_IDS = [
+  'moniki',
+  'klassisch',
+  'editorial',
+  'source',
+  'buch',
+  'zeitung',
+  'kraeftig',
+  'plakativ',
+  'feierlich',
+  'technisch',
+] as const;
+
+export type FontComboId = (typeof FONT_COMBO_IDS)[number];
+
+/** `custom:<id>` refers to a custom combination; U11 validates it for real.
+ * Here only the shape is checked so a malformed id never reaches storage. */
+const CUSTOM_FONT_PATTERN = /^custom:[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+export const fontComboSchema = z
+  .string()
+  .refine(
+    (value) =>
+      (FONT_COMBO_IDS as readonly string[]).includes(value) || CUSTOM_FONT_PATTERN.test(value),
+    { message: 'Unknown font combination id (use one of the approved ids or custom:<id>)' },
+  );
+
+/** Everything a user may personalise; every key optional means "no own
+ * choice yet" and falls through to the tenant default. */
+export const preferencesSchema = z.object({
+  theme: themeIdSchema.optional(),
+  followSystem: z.boolean().optional(),
+  lightTheme: themeIdSchema.optional(),
+  darkTheme: themeIdSchema.optional(),
+  fontCombo: fontComboSchema.optional(),
+});
+
+export type Preferences = z.infer<typeof preferencesSchema>;
+
+/** Tenant-level defaults set by tenant admins; same fall-through semantics. */
+export const tenantSettingsSchema = z.object({
+  defaultTheme: themeIdSchema.optional(),
+  defaultFollowSystem: z.boolean().optional(),
+  defaultLightTheme: themeIdSchema.optional(),
+  defaultDarkTheme: themeIdSchema.optional(),
+  defaultFontCombo: fontComboSchema.optional(),
+});
+
+export type TenantSettings = z.infer<typeof tenantSettingsSchema>;
+
+/** Fully resolved values: no key can be missing downstream. */
+export const effectivePreferencesSchema = z.object({
+  theme: themeIdSchema,
+  followSystem: z.boolean(),
+  lightTheme: themeIdSchema,
+  darkTheme: themeIdSchema,
+  fontCombo: fontComboSchema,
+});
+
+export type EffectivePreferences = z.infer<typeof effectivePreferencesSchema>;
+
+/** Built-in defaults (README §Themes: default light `monikihell`, default
+ * dark `moniki`, follow system on; §Font combinations: default `moniki`). */
+export const BUILT_IN_PREFERENCES: EffectivePreferences = {
+  theme: 'monikihell',
+  followSystem: true,
+  lightTheme: 'monikihell',
+  darkTheme: 'moniki',
+  fontCombo: 'moniki',
+};
+
+/** The fallback chain: user value, else tenant default, else built-in. */
+export function resolveEffectivePreferences(
+  user: Preferences,
+  tenant: TenantSettings,
+): EffectivePreferences {
+  return {
+    theme: user.theme ?? tenant.defaultTheme ?? BUILT_IN_PREFERENCES.theme,
+    followSystem:
+      user.followSystem ?? tenant.defaultFollowSystem ?? BUILT_IN_PREFERENCES.followSystem,
+    lightTheme: user.lightTheme ?? tenant.defaultLightTheme ?? BUILT_IN_PREFERENCES.lightTheme,
+    darkTheme: user.darkTheme ?? tenant.defaultDarkTheme ?? BUILT_IN_PREFERENCES.darkTheme,
+    fontCombo: user.fontCombo ?? tenant.defaultFontCombo ?? BUILT_IN_PREFERENCES.fontCombo,
+  };
+}
+
+/** Parses a stored JSON text column back into `schema`, tolerating corrupt
+ * content (never a throw path for reads): anything invalid becomes `{}`. */
+export function parseStoredJson<T extends z.ZodType>(schema: T, stored: string | null): z.infer<T> {
+  if (stored === null) {
+    return schema.parse({});
+  }
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    const result = schema.safeParse(parsed);
+    return result.success ? result.data : schema.parse({});
+  } catch {
+    return schema.parse({});
+  }
+}
+
+/** Merges a validated partial patch over the stored object, dropping keys
+ * the client sent as `undefined` (absent means "keep", merge has no delete
+ * in U3 — documented open point). */
+export function mergeDefined<S extends Record<string, unknown>, P extends Record<string, unknown>>(
+  stored: S,
+  patch: P,
+): S & P {
+  const next: Record<string, unknown> = { ...stored };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined) {
+      next[key] = value;
+    }
+  }
+  return next as S & P;
+}

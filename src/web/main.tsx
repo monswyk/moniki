@@ -17,7 +17,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { initWebI18n } from './i18n';
-import { applyTheme, readThemePreference } from './theme';
+import { applyTheme, readThemePreference, ThemeProvider } from './theme';
 
 initWebI18n();
 
@@ -32,7 +32,9 @@ if (rootElement === null) {
 createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={new QueryClient()}>
-      <App />
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

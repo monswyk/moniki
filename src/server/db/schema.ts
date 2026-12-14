@@ -251,6 +251,31 @@ export interface ImportJobsTable extends CommonColumns {
 }
 
 /**
+ * Personal preferences (card U3). Not a common-columns table: `user_id` is
+ * the primary key and preferences follow the user across tenants.
+ * `tenant_id` is provenance only (the tenant the row was last written from),
+ * nullable and set to null when that tenant is deleted.
+ */
+export interface UserPreferencesTable {
+  user_id: string;
+  tenant_id: Nullable<string>;
+  /** `Preferences` JSON as text (parsed in code, docs/spec/02). */
+  prefs: string;
+  updated_at: number;
+}
+
+/**
+ * Tenant-level defaults (card U3). `tenant_id` is both primary key and the
+ * tenant boundary, so this table is tenant-scoped for `scoped()` purposes.
+ */
+export interface TenantSettingsTable {
+  tenant_id: string;
+  /** `TenantSettings` JSON as text (parsed in code, docs/spec/02). */
+  settings: string;
+  updated_at: number;
+}
+
+/**
  * Kysely table map for the whole application.
  *
  * Identity tables arrive with migration 0001, content tables with migration
@@ -279,4 +304,6 @@ export interface Database {
   templates: TemplatesTable;
   addons: AddonsTable;
   import_jobs: ImportJobsTable;
+  user_preferences: UserPreferencesTable;
+  tenant_settings: TenantSettingsTable;
 }
