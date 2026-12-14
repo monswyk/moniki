@@ -292,6 +292,13 @@ repository, is never committed, copied in or printed.
 - Pitfalls proven during development: `@fastify/websocket` only bridges routes its `onRoute` hook saw, so the route must be declared after the plugin is registered; a scoped-repository insert builder needs a terminating `.execute()` — awaiting it does not run the statement; an external `websocketProvider` requires `provider.attach()` in tests (`manageSocket` stays false).
 - Tests `tests/server/collab/server.test.ts` (6, real WebSockets over a listening app): two editors converge, reader writes are dropped (server acks sync status false), foreign-tenant token rejected, unknown/deleted page and foreign document names rejected, initial load from `content_json`, debounced store plus reload in a second app instance (`TestDatabase` now exposes `databaseUrl`).
 
+## 2026-12-14 — Moniki D5: README.md – project overview, quick start, configuration, deployment
+
+- Docs-only card, no version bump. Full rewrite of `README.md` as the public front page (title fixed by the card): description paragraph, implemented-vs-planned feature list, Docker quick start (image `ghcr.io/monswyk/moniki:<version>`, compose against an existing PostgreSQL, `/data` owned by UID 1000, first-start DB creation with `LOGIN CREATEDB`, admin bootstrap pair), Unraid template, required-variable table (`DATABASE_URL`, `BASE_URL`, `SECRET_KEY`), health endpoints, languages, development and release sections, MIT license.
+- Facts taken only from the repo (spec, `.env.example`, `compose.yaml`, `unraid/moniki.xml`, `package.json`, services tree, `images.yml`); honest status markers: MCP endpoint, editor live-collab UI, links/search, comments/versions, export/import, language packs and S3 listed as planned.
+- Open point noted in the report (not changed here): `compose.yaml` and the Unraid template default to image tag `latest`, but `images.yml` publishes semver tags only.
+- Checks: all 9 relative README links resolve (`existsSync` script), forbidden-token grep empty, `npm run gate` green with the secrets file loaded.
+
 ## 2026-12-14 — Moniki 08e: Docker build – native modules installed in a dedicated deps stage
 
 - `Dockerfile` now has three stages, all on the same base `node:24-bookworm-slim`: `build` and the new `deps` stage install `python3 make g++` (`--no-install-recommends`, apt lists removed) before npm runs, `deps` does `npm ci --omit=dev`, and `runtime` copies `/app/node_modules` from `deps` instead of running npm itself.

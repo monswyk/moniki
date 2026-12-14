@@ -1,15 +1,133 @@
-# Moniki
+# Moniki – Lightweight Wiki System
 
-Moniki is a self-hosted wiki that behaves like Confluence: multi-tenant, real-time
-collaboration, a WYSIWYG editor, stable links, full-text search and a built-in MCP server.
+Moniki is a self-hosted wiki that behaves like Confluence: a WYSIWYG editor for
+every page, a strict hierarchy (`tenant → organization → project → book → chapter → page`),
+multi-user and multi-tenant operation on a single instance, and a built-in MCP server
+that exposes every function to AI agents. Moniki speaks product-independent standard
+SQL (it is operated and tested with PostgreSQL) and runs as one small Node process —
+the target footprint is under 250 MB RSS.
 
-**Status: early development.** The skeleton (server, tooling, gate) exists; features are
-being built card by card.
+**Status: under active development.** Everything below marked _implemented_ is usable
+today; items marked _planned_ are specified in [`docs/spec/`](docs/spec/00-overview.md)
+and being built card by card.
 
-## Documentation
+## Features
 
-- [Spec overview](docs/spec/00-overview.md) — requirements and spec file index
-- [Architecture](docs/spec/01-architecture.md) — stack, repository layout, endpoints
+Implemented:
+
+- Full hierarchy with services for organizations, projects, books, chapters and pages
+  (create, read, list, update, rename, move, reorder, soft-delete, tree endpoint).
+- Authentication: Argon2id passwords, database-backed sessions, login/logout with
+  tenant choice, API tokens with `Bearer` authentication, initial-admin bootstrap.
+- Permissions: effective-role engine with inheritance, user groups, explicit grants,
+  public books.
+- REST API generated from the service layer — every service is one HTTP route and
+  one registered MCP tool definition.
+- Web app (React SPA served by the same process): login and tenant choice,
+  three-column layout, light/dark theme, responsive.
+- Navigation tree: create dialogs, drag & drop, context menu, inline rename, move
+  dialog, keyboard moves, undo toast.
+- WYSIWYG editor (TipTap/ProseMirror): core blocks, slash menu, markdown shortcuts,
+  bubble toolbar, code blocks with highlighting, task lists, highlights, tables
+  (floating menu, column resize, merged cells), images and files (paste/drop upload,
+  resize, alignment, caption), attachment blocks; publish flow.
+- Attachments: upload, list, download, delete; filesystem storage under `DATA_DIR`
+  with an upload cap (`MAX_UPLOAD_MB`, default 50).
+- Real-time collaboration server: Hocuspocus (CRDT) on `/collab`, same HTTP port,
+  authenticated via session cookie or token, editor/admin read-write, reader
+  read-only, page state persisted to the database with debounced writes.
+- i18n core: every user-visible string is a locale key (`locales/en`).
+- Automatic database creation on first start and forward-only migrations.
+- Delivery: Docker image, [`compose.yaml`](compose.yaml), Unraid template, admin docs.
+
+Planned (specified, not implemented yet):
+
+- MCP server endpoint for AI agents (`docs/spec/06-mcp.md`) — the tool definitions
+  per service already exist; the transport is still missing.
+- Live collaboration in the editor UI (the server side is implemented).
+- Links between all hierarchy levels and to headings, stable through rename/move,
+  backlinks; full-text search and quick search (`docs/spec/05-links-search.md`).
+- Page comments and inline comments; version history (`docs/spec/04-editor-collaboration.md`).
+- Markdown export (ZIP with attachments) and Markdown/Obsidian, Confluence and
+  Wiki.js import (`docs/spec/08-export-import.md`).
+- Bundled language packs for German, Spanish and French (`docs/spec/07-i18n-addons.md`).
+- S3 attachment storage (`STORAGE=s3` is recognised but aborts startup).
+
+## Quick start (Docker)
+
+The image is `ghcr.io/monswyk/moniki:<version>`, where `<version>` is a release
+version such as `0.1.30` (tags `v*.*.*` publish `<version>`). Moniki needs an
+existing PostgreSQL (≥ 15). A minimal compose file against your own database:
+
+```yaml
+services:
+  moniki:
+    image: ghcr.io/monswyk/moniki:0.1.30
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://moniki:***@dbhost:5432/moniki
+      BASE_URL: https://wiki.example.com
+      SECRET_KEY: <at least 32 characters, e.g. openssl rand -hex 32>
+      MONIKI_ADMIN_EMAIL: admin@example.com
+      MONIKI_ADMIN_PASSWORD: <at least 12 characters>
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./data:/data
+```
+
+Notes:
+
+- The container runs as UID 1000. The host directory mounted as `/data` must be
+  writable by UID 1000 before the first start, e.g. `chown -R 1000:1000 ./data`.
+- On first start Moniki creates the database if it does not exist (the connecting
+  role needs `LOGIN CREATEDB`) and then runs migrations.
+- `MONIKI_ADMIN_EMAIL` and `MONIKI_ADMIN_PASSWORD` are set only together and only
+  while the database is empty; they create the first admin. Remove them afterwards.
+- Open `http://localhost:3000` (or your `BASE_URL`) and log in.
+
+The repository's [`compose.yaml`](compose.yaml) is the full reference: it starts
+Moniki together with a `postgres:15` service and is configured through
+[`.env.example`](.env.example). The step-by-step guide for admins is
+[`docs/admin/installation.md`](docs/admin/installation.md).
+
+## Unraid
+
+[`unraid/moniki.xml`](unraid/moniki.xml) is a ready-made app template. It maps the
+web port and `/data`, and asks for `BASE_URL`, `SECRET_KEY` and optionally the
+initial admin. With its default `DATABASE_URL=sqlite:/data/moniki.db` everything
+lives on the mapped share; set `DATABASE_URL` to `postgres://…` to use an external
+database (recommended — PostgreSQL is the operated and tested dialect). Live
+collaboration uses WebSockets under `/collab` on the same port; a reverse proxy
+must forward them.
+
+## Configuration
+
+All configuration is environment variables. Required:
+
+| Variable       | Description                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | Database connection string, e.g. `postgres://user:***@host:5432/moniki` (`postgresql://` accepted too). |
+| `BASE_URL`     | Public URL of this instance, e.g. `https://wiki.example.com`.                                           |
+| `SECRET_KEY`   | Signing secret for sessions and tokens, at least 32 characters (`openssl rand -hex 32`).                |
+
+Every other variable — `PORT`, `LOG_LEVEL`, `DATA_DIR`, `STORAGE`, `MAX_UPLOAD_MB`,
+`MCP_ENABLED`, `MONIKI_LANGUAGES`, the admin bootstrap pair and the compose-only
+variables — is documented one-per-block in [`.env.example`](.env.example) and
+explained in [`docs/admin/configuration.md`](docs/admin/configuration.md).
+
+## Health endpoints
+
+- `GET /healthz` — liveness; answers `{ "status": "ok", "version": …, "commit": … }`.
+- `GET /readyz` — readiness; executes a `select 1` against the database and returns
+  `503` if it fails.
+
+## Languages
+
+The UI core is English (`locales/en`, enforced by an i18n check in the gate).
+Language packs for German, Spanish and French are specified as installable add-ons
+and are activated at start with `MONIKI_LANGUAGES=de,es,fr`; the pack bundles
+themselves are _planned_ (see `docs/spec/07-i18n-addons.md`).
 
 ## Development
 
@@ -17,9 +135,19 @@ Requires Node.js >= 24.
 
 ```bash
 npm ci
-npm run dev      # start the server on PORT (default 3000)
-npm run gate     # format check, lint, typecheck, tests
+npm run dev       # server on PORT (default 3000), reload on change
+npm run dev:web   # Vite dev server for the React SPA
+npm run gate      # format check, lint, i18n check, typecheck, tests
 ```
+
+`npm run gate` loads no environment itself, and the database tests need a real
+PostgreSQL: export `DATABASE_URL` pointing to a throwaway database before running it.
+The binding specification lives in [`docs/spec/`](docs/spec/00-overview.md);
+the development log in [`docs/development.md`](docs/development.md).
+
+Releases: pushing a tag `v*.*.*` triggers [`.github/workflows/images.yml`](.github/workflows/images.yml),
+which builds the Dockerfile and pushes `ghcr.io/monswyk/moniki:<version>`. Tags are
+created only from release-ready `main`.
 
 ## License
 
