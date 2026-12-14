@@ -128,6 +128,17 @@ const mediaOptions = (): MediaUploadOptions => ({
 });
 
 describe('image and attachment schema (card 22b)', () => {
+  it('interpolates the filename into the uploading and failed messages', () => {
+    // The toast text is built with the same key, so assert both render the
+    // file name through i18next's {{...}} interpolation, not raw tokens.
+    expect(String(i18next.t('editor:uploading', { filename: 'pic.png' }))).toBe(
+      'Uploading pic.png…',
+    );
+    expect(String(i18next.t('editor:uploadFailed', { filename: 'pic.png' }))).toBe(
+      'Upload failed: pic.png',
+    );
+  });
+
   it('validates image and attachment nodes in both directions', () => {
     const doc: JSONContent = {
       type: 'doc',
@@ -170,8 +181,11 @@ describe('file paste and drop (card 22b)', () => {
     const editor = makeEditor(undefined, mediaOptions());
 
     pasteFiles(editor, [imageFile()]);
-    // Placeholder is visible while the upload is in flight…
-    expect(editor.view.dom.querySelector('[data-testid="upload-placeholder"]')).not.toBeNull();
+    // Placeholder is visible while the upload is in flight, and its label
+    // interpolates the file name — i18next only expands {{filename}}.
+    const placeholder = editor.view.dom.querySelector('[data-testid="upload-placeholder"]');
+    expect(placeholder).not.toBeNull();
+    expect(placeholder?.textContent).toContain('screenshot.png');
 
     await waitFor(() => {
       const doc = editor.getJSON();
@@ -196,7 +210,9 @@ describe('file paste and drop (card 22b)', () => {
     const editor = makeEditor(undefined, { pageId: 'page-1', onError });
 
     pasteFiles(editor, [imageFile('big.png')]);
-    expect(editor.view.dom.querySelector('[data-testid="upload-placeholder"]')).not.toBeNull();
+    const placeholder = editor.view.dom.querySelector('[data-testid="upload-placeholder"]');
+    expect(placeholder).not.toBeNull();
+    expect(placeholder?.textContent).toContain('big.png');
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('big.png'));
     expect(editor.view.dom.querySelector('[data-testid="upload-placeholder"]')).toBeNull();
