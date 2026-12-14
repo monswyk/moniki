@@ -15,6 +15,25 @@ COPY locales ./locales
 
 RUN npm run build
 
+# ---- deps stage: production node_modules with a native toolchain -------------
+# better-sqlite3 and argon2 are native add-ons: when no prebuilt binary matches
+# this Node ABI, npm compiles them from source and node-gyp needs python3, make
+# and g++. The toolchain is kept in this stage only, so the runtime image stays a
+# plain slim image without build tools.
+# All three stages use the same base image: same Node major and same Debian
+# release, so the compiled ABI and the C library match the runtime.
+FROM node:24-bookworm-slim AS deps
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# Runtime dependencies only; the lockfile makes the install reproducible.
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
 # ---- runtime stage -----------------------------------------------------------
 FROM node:24-bookworm-slim AS runtime
 
@@ -35,9 +54,10 @@ LABEL org.opencontainers.image.title="Moniki" \
 
 WORKDIR /app
 
-# Runtime dependencies only; the lockfile makes the install reproducible.
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# Production dependencies are installed in the deps stage and copied over whole:
+# this image has no python/make/g++, so `npm ci` here would fail while rebuilding
+# the native add-ons. The lockfile is not needed at runtime.
+COPY --from=deps /app/node_modules ./node_modules
 
 # version.ts and i18n.ts walk up to the package.json, so /app/package.json
 # must sit above dist/; locales/ is read from the same package root.
