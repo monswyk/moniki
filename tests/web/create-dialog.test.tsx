@@ -60,8 +60,37 @@ const stubs = {
     },
   },
   [`GET /api/books/${book1}/chapters`]: { body: { chapters: [] } },
-  [`GET /api/tree?rootType=book&rootId=${book1}&depth=2`]: { body: { nodes: [] } },
-  [`GET /api/tree?rootType=page&rootId=${pgNew}&depth=2`]: { body: { nodes: [] } },
+  // Server shape: a non-tenant root wraps the root node itself and carries
+  // its (here empty, expanded) children inline — card 17 review round 1.
+  [`GET /api/tree?rootType=book&rootId=${book1}&depth=2`]: {
+    body: {
+      nodes: [
+        {
+          type: 'book',
+          id: book1,
+          title: 'Handbuch',
+          position: 1024,
+          hasChildren: false,
+          children: [],
+        },
+      ],
+    },
+  },
+  [`GET /api/tree?rootType=page&rootId=${pgNew}&depth=2`]: {
+    body: {
+      nodes: [
+        {
+          type: 'page',
+          id: pgNew,
+          title: 'New Page',
+          position: 1024,
+          hasChildren: false,
+          status: 'draft',
+          children: [],
+        },
+      ],
+    },
+  },
   [`POST /api/pages`]: {
     body: {
       id: pgNew,

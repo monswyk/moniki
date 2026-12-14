@@ -42,16 +42,30 @@ function bookStub(role: string) {
   };
 }
 
+// Server shape pinned by tests/server/services/content/tree.test.ts: every
+// non-tenant root answers with the root node ITSELF as the single entry of
+// `nodes`, nesting the children in `nodes[0].children`. Web fixtures must
+// mirror it exactly — the earlier flat `{nodes:[kinds…]}` form made the
+// tests green against a payload the real server never sends.
 const bookTree = {
   nodes: [
-    { type: 'chapter', id: ch1, title: 'Chapter One', position: 1024, hasChildren: true },
     {
-      type: 'page',
-      id: pg1,
-      title: 'Release Notes',
-      position: 2048,
-      hasChildren: false,
-      status: 'published',
+      type: 'book',
+      id: book1,
+      title: 'Handbuch',
+      position: 1024,
+      hasChildren: true,
+      children: [
+        { type: 'chapter', id: ch1, title: 'Chapter One', position: 1024, hasChildren: true },
+        {
+          type: 'page',
+          id: pg1,
+          title: 'Release Notes',
+          position: 2048,
+          hasChildren: false,
+          status: 'published',
+        },
+      ],
     },
   ],
 };
@@ -59,12 +73,21 @@ const bookTree = {
 const chapterTree = {
   nodes: [
     {
-      type: 'page',
-      id: '01927abf-0000-7000-8000-000000000009',
-      title: 'Child Page',
+      type: 'chapter',
+      id: ch1,
+      title: 'Chapter One',
       position: 1024,
-      hasChildren: false,
-      status: 'draft',
+      hasChildren: true,
+      children: [
+        {
+          type: 'page',
+          id: '01927abf-0000-7000-8000-000000000009',
+          title: 'Child Page',
+          position: 1024,
+          hasChildren: false,
+          status: 'draft',
+        },
+      ],
     },
   ],
 };
@@ -176,6 +199,20 @@ describe('navigation tree', () => {
     fireEvent.keyDown(within(tree).getByText('Chapter One'), { key: 'ArrowLeft' });
     await waitFor(() => expect(within(tree).queryByText('Child Page')).toBeNull());
   });
+
+  it('never renders the root node inside its own tree (server root shape)', async () => {
+    mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+    // Regression (review round 1): consuming the wrapped root response as a
+    // flat children list rendered the book as its own child and recursed
+    // until `RangeError: Maximum call stack size exceeded`.
+    expect(document.querySelectorAll(`[data-node-id="${book1}"]`).length).toBe(0);
+    const rows = within(tree).getAllByRole('treeitem');
+    expect(rows.length).toBe(2);
+    expect(rows.some((row) => row.textContent?.includes('Handbuch'))).toBe(false);
+  });
 });
 
 describe('overview pages', () => {
@@ -196,6 +233,8 @@ describe('overview pages', () => {
           ],
         },
       },
+      // Tenant root: the organizations ARE the top-level `nodes`; at depth
+      // 2 the server already nests their projects in `children`.
       'GET /api/tree?rootType=tenant&depth=2': {
         body: {
           nodes: [
@@ -205,6 +244,9 @@ describe('overview pages', () => {
               title: 'Acme Org',
               position: 1024,
               hasChildren: true,
+              children: [
+                { type: 'project', id: prj1, title: 'Proj', position: 1024, hasChildren: false },
+              ],
             },
           ],
         },

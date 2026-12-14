@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import {
+  rootChildren,
   useBooks,
   useOrganization,
   useOrganizations,
@@ -54,7 +55,7 @@ export function ProjectPage() {
   const items: OverviewItem[] =
     tree.data !== undefined
       ? treeItems(
-          tree.data.nodes,
+          rootChildren(tree.data, 'project') ?? [],
           tenantKey,
           (node) =>
             nodeHref(tenantKey, node, { orgKey: resolvedOrgKey, projectKey: resolvedProjectKey }),

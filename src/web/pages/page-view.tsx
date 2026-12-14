@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { usePage, useTreeRoot } from '../api/queries';
+import { rootChildren, usePage, useTreeRoot } from '../api/queries';
 import { isPageContentEmpty } from '../api/types';
 import { pageHref, parsePageParam } from '../routes';
 import { OverviewList, type OverviewItem } from '../components/OverviewList';
@@ -53,7 +53,7 @@ export function PageView() {
 
   const subpages: OverviewItem[] =
     tree.data !== undefined
-      ? tree.data.nodes.map((node) => ({
+      ? (rootChildren(tree.data, 'page') ?? []).map((node) => ({
           kind: 'page',
           id: node.id,
           title: node.title,

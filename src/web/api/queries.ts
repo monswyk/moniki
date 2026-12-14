@@ -9,6 +9,7 @@ import type {
   PageWithContent,
   Project,
   ProjectWithRole,
+  TreeNode,
   TreeResponse,
 } from './types';
 
@@ -22,7 +23,30 @@ import type {
 /** Children expansion depth used by the tree and the overview pages. */
 const TREE_DEPTH = 2;
 
-type TreeRootType = 'tenant' | 'organization' | 'project' | 'book' | 'chapter' | 'page';
+export type TreeRootType = 'tenant' | 'organization' | 'project' | 'book' | 'chapter' | 'page';
+
+/**
+ * Unwraps a `tree.get` response into the children of the requested root —
+ * the single place that knows the server's root-wrapping shape. For every
+ * `rootType` other than tenant the server answers with the root object
+ * itself as the only entry of `nodes`, nesting its children one level
+ * deeper in `nodes[0].children` (`src/server/services/content/tree.ts`
+ * `buildRoots`; pinned by `tests/server/services/content/tree.test.ts` —
+ * `children: []` means expanded-and-empty, an absent `children` means the
+ * payload was cut off below that level). Only the tenant root lists the
+ * top-level organizations directly in `nodes`. A return of `undefined`
+ * signals "not in this payload": callers then load the children through
+ * the node's own query (lazy expansion).
+ */
+export function rootChildren(
+  resp: TreeResponse | undefined,
+  rootType: TreeRootType,
+): TreeNode[] | undefined {
+  if (resp === undefined) {
+    return undefined;
+  }
+  return rootType === 'tenant' ? resp.nodes : resp.nodes[0]?.children;
+}
 
 export function treeUrl(rootType: TreeRootType, rootId?: string): string {
   const params =

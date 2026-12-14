@@ -3,8 +3,22 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import { api } from '../api/client';
-import { treeKey, treeUrl, useOrganizations, useProjects } from '../api/queries';
-import type { BookWithRole, OrganizationWithRole, ProjectWithRole, TreeNode } from '../api/types';
+import {
+  rootChildren,
+  treeKey,
+  treeUrl,
+  useOrganizations,
+  useProjects,
+  useTreeRoot,
+  type TreeRootType,
+} from '../api/queries';
+import type {
+  BookWithRole,
+  OrganizationWithRole,
+  ProjectWithRole,
+  TreeNode,
+  TreeResponse,
+} from '../api/types';
 import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import { IconChevron, IconPlus, TypeIcon, typeLabel } from './icons';
@@ -23,6 +37,9 @@ import {
  * is rooted at the object the route points at and loads via `tree.get`
  * (depth 2 from the server, one lazy `tree.get` per expanded node). The
  * root's own level is represented by the section label above the tree.
+ * A non-tenant `tree.get` response wraps the root itself in `nodes` and
+ * nests its children in `nodes[0].children`; `rootChildren` unwraps both
+ * shapes everywhere this component consumes the API.
  *
  * Expand/collapse states are remembered per node id in localStorage
  * (try/catch via storage.ts); an explicit user choice always wins over the
@@ -133,7 +150,7 @@ export function NavTree() {
     projectSeg !== undefined ? resolveSegment(projectSeg, projects.data) : undefined;
 
   // Which object the tree is rooted at.
-  let rootType: 'tenant' | 'organization' | 'project' | 'book' | 'chapter' | 'page' = 'tenant';
+  let rootType: TreeRootType = 'tenant';
   let rootId: string | undefined;
   let rootPending = false;
   if (match !== null) {
@@ -155,11 +172,12 @@ export function NavTree() {
     }
   }
 
-  const root = useQuery({
-    queryKey: treeKey(rootType, rootId ?? null),
-    queryFn: () => api<{ nodes: TreeNode[] }>(treeUrl(rootType, rootId)),
-    enabled: rootId !== undefined || rootType === 'tenant',
-  });
+  const root = useTreeRoot(rootType, rootId, rootId !== undefined || rootType === 'tenant');
+
+  // Rows directly under the section root: for a tenant root that is the
+  // organization list itself, for every other root the children nested
+  // inside the wrapped root node (`rootChildren` knows both shapes).
+  const rootKids = useMemo(() => rootChildren(root.data, rootType) ?? [], [root.data, rootType]);
 
   const currentId =
     match === null
@@ -201,8 +219,13 @@ export function NavTree() {
         if (!node.hasChildren) {
           return undefined;
         }
-        const data = queryClient.getQueryData<{ nodes: TreeNode[] }>(treeKey(node.type, node.id));
-        return data?.nodes;
+        if (node.children !== undefined) {
+          return node.children;
+        }
+        return rootChildren(
+          queryClient.getQueryData<TreeResponse>(treeKey(node.type, node.id)),
+          node.type,
+        );
       },
     [queryClient],
   );
@@ -213,10 +236,10 @@ export function NavTree() {
       acc.add(rootId);
     }
     if (currentId !== undefined && root.data !== undefined) {
-      collectAncestors(root.data.nodes, currentId, loadedChildren, acc);
+      collectAncestors(rootKids, currentId, loadedChildren, acc);
     }
     return acc;
-  }, [root.data, rootId, currentId, loadedChildren]);
+  }, [rootKids, root.data, rootId, currentId, loadedChildren]);
 
   const isExpanded = (node: TreeNode): boolean =>
     expandedState[node.id] ?? autoExpanded.has(node.id);
@@ -341,7 +364,7 @@ export function NavTree() {
     toggle,
     currentId,
     focusId: activeId,
-    firstRowId: root.data?.nodes[0]?.id,
+    firstRowId: rootKids[0]?.id,
     orgKeyFor: (id) => organizations.data?.find((row) => row.id === id)?.key ?? id,
     bookRole: (bookId) =>
       bookId === undefined
@@ -376,13 +399,13 @@ export function NavTree() {
             {t('tree:retry')}
           </button>
         </p>
-      ) : root.data !== undefined && root.data.nodes.length === 0 ? (
+      ) : root.data !== undefined && rootKids.length === 0 ? (
         <p className="tree-status" data-testid="tree-status">
           {t('tree:empty')}
         </p>
       ) : (
         <ul className="tree" role="tree" aria-label={t('tree:title')}>
-          {root.data?.nodes.map((node) => (
+          {rootKids.map((node) => (
             <TreeRow key={node.id} node={node} depth={1} trail={initialTrail} actions={actions} />
           ))}
         </ul>
@@ -465,7 +488,10 @@ function TreeDialog({ request, onClose }: { request: DialogRequest; onClose: () 
   }
 }
 
-/** Lazy children loader for one expanded node. */
+/** Lazy children loader for one expanded node. Children that the parent's
+ * payload already delivered inline render without a second fetch; otherwise
+ * exactly one `tree.get` rooted at this node answers, root-wrapped (see
+ * `rootChildren`). */
 function TreeChildren({
   node,
   depth,
@@ -478,29 +504,31 @@ function TreeChildren({
   actions: TreeActions;
 }) {
   const { t } = useTranslation();
+  const inline = node.children;
   const query = useQuery({
     queryKey: treeKey(node.type, node.id),
-    queryFn: () => api<{ nodes: TreeNode[] }>(treeUrl(node.type, node.id)),
-    enabled: node.hasChildren,
+    queryFn: () => api<TreeResponse>(treeUrl(node.type, node.id)),
+    enabled: node.hasChildren && inline === undefined,
   });
-  if (query.isPending) {
+  const children = inline ?? rootChildren(query.data, node.type);
+  if (children === undefined) {
+    if (query.isError) {
+      return (
+        <li className="tree-status" role="none">
+          {t('tree:error')}{' '}
+          <button type="button" className="btn btn--icon" onClick={() => void query.refetch()}>
+            {t('tree:retry')}
+          </button>
+        </li>
+      );
+    }
     return (
       <li className="tree-status" role="none">
         {t('tree:loading')}
       </li>
     );
   }
-  if (query.isError) {
-    return (
-      <li className="tree-status" role="none">
-        {t('tree:error')}{' '}
-        <button type="button" className="btn btn--icon" onClick={() => void query.refetch()}>
-          {t('tree:retry')}
-        </button>
-      </li>
-    );
-  }
-  if (query.data.nodes.length === 0) {
+  if (children.length === 0) {
     return (
       <li className="tree-status" role="none">
         {t('tree:empty')}
@@ -509,7 +537,7 @@ function TreeChildren({
   }
   return (
     <ul className="tree-group" role="group">
-      {query.data.nodes.map((child) => (
+      {children.map((child) => (
         <TreeRow
           key={child.id}
           node={child}

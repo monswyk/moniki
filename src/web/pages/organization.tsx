@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useOrganization, useOrganizations, useProjects, useTreeRoot } from '../api/queries';
+import {
+  rootChildren,
+  useOrganization,
+  useOrganizations,
+  useProjects,
+  useTreeRoot,
+} from '../api/queries';
 import type { Organization } from '../api/types';
 import { nodeHref, resolveSegment } from '../routes';
 import { OverviewList, type OverviewItem } from '../components/OverviewList';
@@ -96,7 +102,7 @@ export function OrganizationPage() {
   const items =
     tree.data !== undefined
       ? treeItems(
-          tree.data.nodes,
+          rootChildren(tree.data, 'organization') ?? [],
           tenantKey,
           (node) => nodeHref(tenantKey, node, { orgKey: resolvedKey }),
           descriptionMap(projects.data),

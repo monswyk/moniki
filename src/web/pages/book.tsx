@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import {
+  rootChildren,
   useBook,
   useChapter,
   useChapters,
@@ -79,7 +80,7 @@ export function BookPage() {
   const items: OverviewItem[] =
     tree.data !== undefined
       ? treeItems(
-          tree.data.nodes,
+          rootChildren(tree.data, 'book') ?? [],
           tenantKey,
           (node) =>
             node.type === 'page' ? pageHref(tenantKey, node.id) : nodeHref(tenantKey, node),
@@ -139,7 +140,12 @@ export function ChapterPage() {
 
   const items: OverviewItem[] =
     tree.data !== undefined
-      ? treeItems(tree.data.nodes, tenantKey, (node) => pageHref(tenantKey, node.id), new Map())
+      ? treeItems(
+          rootChildren(tree.data, 'chapter') ?? [],
+          tenantKey,
+          (node) => pageHref(tenantKey, node.id),
+          new Map(),
+        )
       : [];
 
   return (
