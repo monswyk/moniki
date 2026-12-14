@@ -330,11 +330,4 @@ repository, is never committed, copied in or printed.
 - Docs-only wiring of the binding design: appended rule s to `docs/rules/hermes-rules.md` (design in `docs/spec/design/` binding, read README plus only the screens a card names, 100 % visual match, no extra UI elements, Julius Sans One only for the wordmark).
 - `docs/spec/09-ui-design.md`: font, type scale, reading width, layout, light/dark + accent and footer statements replaced by a pointer to `docs/spec/design/README.md`; kept the design-token rule, the tiles/list choice, responsive 375 px, accessibility (WCAG AA) and performance lines.
 - `docs/spec/00-overview.md`: the spec-files table now lists `design/README.md`.
-- Decisions: rule text appended verbatim from the card ("s)" prefix); dropped the per-page "full width" toggle and the per-tenant accent colour — visual statements/elements the approved screens do not show, and the design wins on disagreement. The working tree still holds the uncommitted 23b entry in this file; only the D6 entry is part of the D6 commit. Open points: none.
-
-## 2026-12-14 — Moniki D6: Design docs wiring (rule s, spec 09, index)
-
-- Docs-only wiring of the binding design: appended rule s to `docs/rules/hermes-rules.md` (design in `docs/spec/design/` binding, read README plus only the screens a card names, 100 % visual match, no extra UI elements, Julius Sans One only for the wordmark).
-- `docs/spec/09-ui-design.md`: font, type scale, reading width, layout, light/dark + accent and footer statements replaced by a pointer to `docs/spec/design/README.md`; kept the design-token rule, the tiles/list choice, responsive 375 px, accessibility (WCAG AA) and performance lines.
-- `docs/spec/00-overview.md`: the spec-files table now lists `design/README.md`.
-- Decisions: rule text appended verbatim from the card ("s)" prefix); dropped the per-page "full width" toggle and the per-tenant accent colour — visual statements/elements the approved screens do not show, and the design wins on disagreement. The working tree still holds the uncommitted 23b entry in this file; only the D6 entry is part of the D6 commit. Open points: none.
+- Decisions: rule text appended verbatim from the card ("s)" prefix); dropped the per-page "full width" toggle and the per-tenant accent colour — visual statements/elements the approved screens do not show, and the design wins on disagreement. Open points: none.
