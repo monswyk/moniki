@@ -35,6 +35,7 @@ function renderLayout(): void {
   renderWithProviders(
     <MemoryRouter initialEntries={['/t/acme']}>
       <AppLayout
+        tenantKey="acme"
         tenantName="Acme"
         userName="Ada"
         sidebar={<p>Tree slot</p>}
@@ -72,8 +73,24 @@ describe('app layout', () => {
     expect(query('.app-topbar__brand')?.textContent).toBe('Acme');
     expect(query('main.app-main')).toBeTruthy();
     await waitFor(() =>
-      expect(query('.app-footer')?.textContent).toContain('Version 0.0.0-test · commit deadbee'),
+      expect(query('.app-footer')?.textContent).toContain('Moniki 0.0.0-test · deadbee'),
     );
+  });
+
+  it('header carries wordmark, tenant switcher, search field and theme toggle', async () => {
+    mockFetch(stubs);
+    renderApp('/t/acme');
+    await screen.findByText('Welcome');
+
+    expect(query('.app-topbar .wordmark')).toBeTruthy();
+    expect(query('.app-topbar__home')?.getAttribute('href')).toBe('/t/acme');
+    expect(query('.tenant-switch')?.textContent).toContain('Acme');
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toBeTruthy();
+    expect(query('.topbar-search kbd')?.textContent).toBe('⌘K');
+    expect(
+      screen.getByRole('button', { name: 'Switch between light and dark theme' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ada' })?.textContent).toBe('AD');
   });
 
   it('renders the login page as a centered card', async () => {
@@ -121,7 +138,7 @@ describe('app layout', () => {
     if (resizer === null) {
       throw new Error('resizer missing in wide mode');
     }
-    expect(resizer.getAttribute('aria-valuenow')).toBe('280');
+    expect(resizer.getAttribute('aria-valuenow')).toBe('272');
 
     fireEvent.pointerDown(resizer, { clientX: 300 });
     const move = new Event('pointermove', { bubbles: true });
@@ -167,18 +184,15 @@ describe('app layout', () => {
     expect(query('.app-sidebar')?.classList.contains('is-open')).toBe(false);
   });
 
-  it('hides the right sidebar behind a toggle below the breakpoint', () => {
+  it('keeps the right sidebar in the flow below the wrap breakpoint', () => {
     mockFetch(stubs);
     mockMatchMedia(true);
     renderLayout();
 
     const rightbar = query('.app-rightbar');
-    expect(rightbar?.classList.contains('is-drawer')).toBe(true);
-    expect(rightbar?.classList.contains('is-open')).toBe(false);
-    expect(rightbar?.hasAttribute('inert')).toBe(true);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle side panel' }));
-    expect(query('.app-rightbar')?.classList.contains('is-open')).toBe(true);
+    expect(rightbar).toBeTruthy();
+    expect(rightbar?.classList.contains('is-drawer')).toBe(false);
+    expect(rightbar?.hasAttribute('inert')).toBe(false);
   });
 
   it('collapses the right sidebar and remembers it in wide mode', () => {

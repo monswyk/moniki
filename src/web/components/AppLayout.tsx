@@ -8,18 +8,25 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { Link } from 'react-router';
 import { Footer } from './Footer';
-import { IconMoon } from './icons';
+import { IconChevronDown, IconMoon, IconSearch } from './icons';
 import { Wordmark } from './Wordmark';
 import { useLogout } from '../auth';
 import { useTheme } from '../theme';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 
-/** Breakpoint where the layout switches to drawers (card 16: below 900 px). */
-export const NARROW_QUERY = '(max-width: 899px)';
+/**
+ * Breakpoints from docs/spec/design/README.md §Layout (card U4): below
+ * 1024 px the right sidebar wraps below the content (CSS media query in
+ * layout.css), below 768 px the navigation tree becomes a drawer (this JS
+ * matchMedia state).
+ */
+export const NARROW_QUERY = '(max-width: 767px)';
 export const MIN_SIDEBAR_WIDTH = 220;
 export const MAX_SIDEBAR_WIDTH = 480;
-const DEFAULT_SIDEBAR_WIDTH = 280;
+/** Design width of the navigation column (README §Layout: 272 px). */
+const DEFAULT_SIDEBAR_WIDTH = 272;
 const KEYBOARD_RESIZE_STEP = 16;
 
 export function clampSidebarWidth(value: number): number {
@@ -48,6 +55,24 @@ function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+/**
+ * Initials for the avatar chip (screens show "TS" for Torsten Schubert):
+ * first letters of the first two words, or of a single word.
+ */
+export function initialsOf(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word.length > 0);
+  if (words.length === 0) {
+    return '';
+  }
+  const first = words[0] ?? '';
+  const second = words.length > 1 ? (words[1] ?? '') : first;
+  const letters = first.charAt(0) + (words.length > 1 ? second.charAt(0) : first.charAt(1));
+  return letters.toUpperCase();
+}
+
 export interface AppLayoutProps {
   children: ReactNode;
   breadcrumbs?: ReactNode;
@@ -55,16 +80,19 @@ export interface AppLayoutProps {
   pageHeader?: ReactNode;
   rightSidebar?: ReactNode;
   sidebar?: ReactNode;
+  tenantKey: string;
   tenantName: string;
   userName: string;
 }
 
 /**
- * Three-column application shell (docs/spec/09): top bar with tenant name and
- * user menu (theme switch + logout — the search entry is added by the search
- * card), left sidebar slot with collapse and pointer/keyboard resizing
- * (220–480 px, persisted), centered reading column, collapsible right sidebar
- * slot and the version footer. Below 900 px the sidebars become drawers.
+ * Three-column application shell in the approved visual (docs/spec/design
+ * README §Layout, Overview.dc.html + Page.dc.html headers): 56 px top bar
+ * with wordmark link, tenant switcher, search field (⌘K focuses it), theme
+ * toggle and avatar initials; left navigation column (272 px default,
+ * resizable 220–480 px, persisted), centered reading column, 260 px right
+ * info column that wraps below the content under 1024 px, drawer tree under
+ * 768 px, and the version footer.
  */
 export function AppLayout({
   children,
@@ -73,6 +101,7 @@ export function AppLayout({
   pageHeader,
   rightSidebar,
   sidebar,
+  tenantKey,
   tenantName,
   userName,
 }: AppLayoutProps) {
@@ -85,11 +114,11 @@ export function AppLayout({
   const [rightCollapsed, setRightCollapsed] = useState(() => readFlag(STORAGE_KEYS.rightCollapsed));
   const [sidebarWidth, setSidebarWidth] = useState(readStoredWidth);
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
-  const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     writeItem(STORAGE_KEYS.leftCollapsed, leftCollapsed ? '1' : '0');
@@ -120,13 +149,24 @@ export function AppLayout({
     };
   }, [dragging]);
 
-  // Escape closes menus and drawers.
+  // Escape closes the menu and the drawer.
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false);
         setLeftDrawerOpen(false);
-        setRightDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // The kbd hint in the search field promises ⌘K/Ctrl+K focus (screens).
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchRef.current?.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -157,34 +197,28 @@ export function AppLayout({
 
   const toggleLeft = () => {
     if (isNarrow) {
-      setRightDrawerOpen(false);
       setLeftDrawerOpen((open) => !open);
     } else {
       setLeftCollapsed((collapsed) => !collapsed);
     }
   };
-  const toggleRight = () => {
-    if (isNarrow) {
-      setLeftDrawerOpen(false);
-      setRightDrawerOpen((open) => !open);
-    } else {
-      setRightCollapsed((collapsed) => !collapsed);
-    }
-  };
+  // The right column never becomes a drawer (it wraps below instead), so
+  // its header button always toggles the collapsed state.
+  const toggleRight = () => setRightCollapsed((collapsed) => !collapsed);
 
   const shellClass = [
     'app-shell',
     isNarrow ? 'is-narrow' : '',
     !isNarrow && leftCollapsed ? 'is-left-collapsed' : '',
-    !isNarrow && rightCollapsed ? 'is-right-collapsed' : '',
+    rightCollapsed ? 'is-right-collapsed' : '',
   ]
     .filter(Boolean)
     .join(' ');
   const leftOpen = !isNarrow || leftDrawerOpen;
-  const rightOpen = !isNarrow || rightDrawerOpen;
   const sidebarClass = `app-sidebar${isNarrow ? ' is-drawer' : ''}${leftOpen ? ' is-open' : ''}`;
-  const rightbarClass = `app-rightbar${isNarrow ? ' is-drawer' : ''}${rightOpen ? ' is-open' : ''}`;
-  const drawerOpen = isNarrow && (leftDrawerOpen || rightDrawerOpen);
+  const drawerOpen = isNarrow && leftDrawerOpen;
+  const avatarInitials = initialsOf(userName);
+  const tenantInitial = tenantName.trim().charAt(0).toUpperCase();
 
   return (
     <div
@@ -192,26 +226,42 @@ export function AppLayout({
       style={{ '--layout-left-width': `${sidebarWidth}px` } as CSSProperties}
     >
       <header className="app-topbar">
-        <div className="app-topbar__group">
+        <button
+          type="button"
+          className="app-topbar__icon"
+          aria-label={t('common:navToggle')}
+          aria-expanded={isNarrow ? leftDrawerOpen : !leftCollapsed}
+          onClick={toggleLeft}
+        >
+          ☰
+        </button>
+        <Link to={`/t/${tenantKey}`} className="app-topbar__home">
           <Wordmark size="header" />
-          <button
-            type="button"
-            className="app-topbar__button"
-            aria-label={t('common:navToggle')}
-            aria-expanded={isNarrow ? leftDrawerOpen : !leftCollapsed}
-            onClick={toggleLeft}
-          >
-            ☰
-          </button>
+        </Link>
+        <Link to="/select-tenant" className="tenant-switch">
+          <span className="tenant-switch__initials" aria-hidden="true">
+            {tenantInitial}
+          </span>
           <span className="app-topbar__brand">{tenantName}</span>
-        </div>
+          <IconChevronDown />
+        </Link>
+        <label className="topbar-search">
+          <IconSearch />
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label={t('common:search')}
+            placeholder={t('common:searchPlaceholder', { tenant: tenantName })}
+          />
+          <kbd>⌘K</kbd>
+        </label>
         <div className="app-topbar__group">
           {rightSidebar !== undefined && (
             <button
               type="button"
-              className="app-topbar__button"
+              className="app-topbar__icon"
               aria-label={t('common:rightPanelToggle')}
-              aria-expanded={isNarrow ? rightDrawerOpen : !rightCollapsed}
+              aria-expanded={!rightCollapsed}
               onClick={toggleRight}
             >
               ⇥
@@ -219,7 +269,7 @@ export function AppLayout({
           )}
           <button
             type="button"
-            className="app-topbar__button"
+            className="app-topbar__icon"
             aria-label={t('common:themeToggle')}
             onClick={toggleTheme}
           >
@@ -228,12 +278,13 @@ export function AppLayout({
           <div className="user-menu" ref={menuRef}>
             <button
               type="button"
-              className="app-topbar__user"
+              className="app-topbar__avatar"
+              aria-label={userName}
               aria-haspopup="true"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
             >
-              {userName}
+              {avatarInitials}
             </button>
             {menuOpen && (
               <div className="user-menu__panel">
@@ -296,21 +347,7 @@ export function AppLayout({
           <div className={`app-content${fullWidth ? ' is-full-width' : ''}`}>{children}</div>
         </main>
         {rightSidebar !== undefined && (
-          <aside
-            className={rightbarClass}
-            aria-label={t('common:sidePanelLabel')}
-            inert={isNarrow && !rightDrawerOpen}
-          >
-            <div className="app-rightbar__head">
-              <button
-                type="button"
-                className="app-drawer__close"
-                aria-label={t('common:closePanel')}
-                onClick={toggleRight}
-              >
-                ✕
-              </button>
-            </div>
+          <aside className="app-rightbar" aria-label={t('common:sidePanelLabel')}>
             {rightSidebar}
           </aside>
         )}
@@ -319,10 +356,7 @@ export function AppLayout({
             type="button"
             className="app-scrim"
             aria-label={t('common:closePanel')}
-            onClick={() => {
-              setLeftDrawerOpen(false);
-              setRightDrawerOpen(false);
-            }}
+            onClick={() => setLeftDrawerOpen(false)}
           />
         )}
       </div>

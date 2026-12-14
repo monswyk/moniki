@@ -23,6 +23,7 @@ import {
   treeKey,
   treeUrl,
   useOrganizations,
+  usePage,
   useProjects,
   useTreeRoot,
   type MoveVariables,
@@ -32,6 +33,7 @@ import type {
   Book,
   BookWithRole,
   Chapter,
+  NodeType,
   ObjectRole,
   OrganizationWithRole,
   Page,
@@ -199,6 +201,10 @@ export function NavTree() {
   const currentProjectId =
     projectSeg !== undefined ? resolveSegment(projectSeg, projects.data) : undefined;
 
+  // Reactive access to the current page row (shared query with the page
+  // view) — the page root below derives from its parent references.
+  const pageRow = usePage(match !== null && match.section === 'page' ? match.id : undefined);
+
   // Which object the tree is rooted at.
   let rootType: TreeRootType = 'tenant';
   let rootId: string | undefined;
@@ -214,8 +220,25 @@ export function NavTree() {
       rootPending =
         currentProjectId === undefined && (organizations.isPending || projects.isPending);
     } else if (match.section === 'page') {
-      rootType = 'page';
-      rootId = match.id;
+      // Card U4 (Page.dc.html): the sidebar shows the CONTAINING tree with
+      // the current page as active row, so the root is the page's
+      // structural parent (parent page, else chapter, else book) instead of
+      // the page itself — subpages stay listed by the page view. Fetching
+      // stays disabled until the page row resolves.
+      const row = pageRow.data;
+      rootPending = row === undefined;
+      if (row !== undefined) {
+        if (row.parentPageId !== null) {
+          rootType = 'page';
+          rootId = row.parentPageId;
+        } else if (row.chapterId !== null) {
+          rootType = 'chapter';
+          rootId = row.chapterId;
+        } else {
+          rootType = 'book';
+          rootId = row.bookId;
+        }
+      }
     } else {
       rootType = match.section;
       rootId = match.id;
@@ -786,9 +809,6 @@ export function NavTree() {
           <DragOverlay dropAnimation={null}>
             {dragRow === null ? null : (
               <div className="tree-row drag-overlay">
-                <span className="tree-icon">
-                  <TypeIcon type={dragRow.node.type} />
-                </span>
                 <span className="tree-title">{dragRow.node.title}</span>
               </div>
             )}
@@ -800,6 +820,22 @@ export function NavTree() {
 }
 
 type SectionMatch = NonNullable<ReturnType<typeof pathMatch>>;
+
+/**
+ * Icon tile of the section header row above the tree (Page.dc.html: 28 px
+ * rounded chip with the book glyph). The tenant root has no node type and
+ * therefore no icon.
+ */
+function SectionIcon({ type }: { type: 'tenant' | NodeType }) {
+  if (type === 'tenant') {
+    return null;
+  }
+  return (
+    <span className="nav-tree__section-icon" aria-hidden="true">
+      <TypeIcon type={type} />
+    </span>
+  );
+}
 
 /** Best-effort section title; the names come from the queries the pages
  * already run (shared react-query cache). The label doubles as the only
@@ -839,12 +875,21 @@ function SectionLabel({
         queryClient.getQueryData<{ title: string }>(['chapter', match.id])?.title ??
         t('tree:loading');
       break;
-    case 'page':
-      label =
-        queryClient.getQueryData<{ title: string }>(['page', match.id])?.title ?? t('tree:loading');
+    case 'page': {
+      // Design (Page.dc.html): the label above the tree names the book,
+      // not the page — the page itself is the active row inside the tree.
+      const row = queryClient.getQueryData<PageWithContent>(['page', match.id]);
+      label = row?.breadcrumb.book?.title ?? row?.title ?? t('tree:loading');
+      break;
+    }
   }
   if (ctx === null) {
-    return <p className="nav-tree__section">{label}</p>;
+    return (
+      <p className="nav-tree__section">
+        <SectionIcon type={match.section} />
+        {label}
+      </p>
+    );
   }
   // The root node has no tree row, so the label is where its inline rename
   // editor lives — without it the menu's Rename entry would do nothing here.
@@ -865,7 +910,10 @@ function SectionLabel({
           onCancel={nodeActions.cancelRename}
         />
       ) : (
-        <p className="nav-tree__section">{label}</p>
+        <p className="nav-tree__section">
+          <SectionIcon type={ctx.node.type} />
+          {label}
+        </p>
       )}
       {menuAvailable(ctx) && (
         <button
@@ -1080,8 +1128,14 @@ function TreeRow({
         data-tree-row="1"
         data-node-id={node.id}
         data-depth={depth}
+        data-type={node.type}
         data-has-children={node.hasChildren ? '1' : '0'}
-        style={{ paddingLeft: `${(depth - 1) * 14}px` }}
+        style={{
+          // Indents from Page.dc.html: chapters 8 px, top-level pages 10 px,
+          // nested pages 30 px (deeper levels keep the same 22 px rhythm).
+          paddingLeft:
+            node.type === 'chapter' ? '8px' : depth === 1 ? '10px' : `${8 + (depth - 1) * 22}px`,
+        }}
         onContextMenu={(event) => {
           event.preventDefault();
           const anchor = event.currentTarget.querySelector<HTMLElement>('[role="treeitem"]');
@@ -1116,6 +1170,7 @@ function TreeRow({
             aria-level={depth}
             aria-expanded={canOpenChildren ? expanded : undefined}
             aria-selected={isCurrent}
+            aria-current={isCurrent ? 'page' : undefined}
             tabIndex={
               actions.focusId === node.id ||
               (actions.focusId === undefined && actions.firstRowId === node.id)
@@ -1123,9 +1178,6 @@ function TreeRow({
                 : -1
             }
           >
-            <span className="tree-icon">
-              <TypeIcon type={node.type} />
-            </span>
             <span className="tree-title">{node.title}</span>
             {node.status === 'draft' && <span className="tree-draft">{t('tree:draft')}</span>}
           </Link>

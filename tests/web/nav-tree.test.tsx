@@ -476,4 +476,65 @@ describe('drag & drop (card 18)', () => {
     const methods = fetchMock.mock.calls.map((call) => call[1]?.method ?? 'GET');
     expect(methods).not.toContain('POST');
   });
+
+  it('marks the row of the current page with aria-current', async () => {
+    mockFetch({
+      ...bookStubs('editor'),
+      'GET /api/pages/01927abf-0000-7000-8000-000000000005': {
+        body: {
+          id: pg1,
+          bookId: book1,
+          chapterId: null,
+          parentPageId: null,
+          title: 'Release Notes',
+          slug: 'release-notes',
+          status: 'published',
+          version: 3,
+          position: 2048,
+          contentJson: null,
+          role: 'editor',
+          breadcrumb: {
+            organization: { id: org1, name: 'Acme', slug: 'acme' },
+            project: { id: prj1, name: 'Platform', slug: 'platform' },
+            book: { id: book1, title: 'Runbook' },
+            chapter: null,
+            parents: [],
+          },
+        },
+      },
+      'GET /api/tree?rootType=page&rootId=01927abf-0000-7000-8000-000000000005&depth=2': {
+        body: {
+          rootType: 'page',
+          rootId: pg1,
+          nodes: [
+            {
+              id: pg1,
+              type: 'page',
+              title: 'Release Notes',
+              slug: 'release-notes',
+              status: 'published',
+              version: 3,
+              hasChildren: false,
+              children: [],
+            },
+          ],
+        },
+      },
+    });
+
+    // The sidebar tree of a page route shows the containing book; the row
+    // of the page itself is the active one (card U4). The tree only mounts
+    // once the page row resolved its parent references, so wait via queries.
+    renderApp(`/t/acme/page/${pg1}-release-notes`);
+
+    const active = (await screen.findByRole('treeitem', {
+      name: 'Release Notes',
+    })) as HTMLElement;
+    expect(active.getAttribute('aria-current')).toBe('page');
+    expect(active.closest('.tree-row')?.classList.contains('is-current')).toBe(true);
+    const sibling = screen.getByRole('treeitem', {
+      name: 'Chapter One',
+    }) as HTMLElement;
+    expect(sibling.getAttribute('aria-current')).toBeNull();
+  });
 });

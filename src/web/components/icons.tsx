@@ -87,6 +87,25 @@ export function IconChevron() {
   );
 }
 
+/** Down chevron for the header tenant switcher (Overview.dc.html top bar). */
+export function IconChevronDown() {
+  return (
+    <Svg>
+      <path d="m6 9 6 6 6-6" />
+    </Svg>
+  );
+}
+
+/** Magnifier for the header search field (Page.dc.html / Overview.dc.html). */
+export function IconSearch() {
+  return (
+    <Svg>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </Svg>
+  );
+}
+
 export function IconPlus() {
   return (
     <Svg>

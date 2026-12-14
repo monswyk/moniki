@@ -69,6 +69,34 @@ function stubs(extra: Record<string, { body: unknown }> = {}): Record<string, { 
         ],
       },
     },
+    // Sidebar tree on a page route roots at the containing book (card U4:
+    // the current page renders as the active row inside the tree).
+    'GET /api/tree?rootType=book&rootId=bk-1&depth=2': {
+      body: {
+        rootType: 'book',
+        rootId: 'bk-1',
+        nodes: [
+          {
+            id: 'bk-1',
+            type: 'book',
+            title: 'Manual',
+            position: 1024,
+            hasChildren: true,
+            children: [
+              {
+                id: PAGE_ID,
+                type: 'page',
+                title: 'Release Notes',
+                slug: 'release-notes',
+                status: 'published',
+                version: 3,
+                hasChildren: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
     [`POST /api/pages/${PAGE_ID}/publish`]: { body: { version: 4 } },
     ...extra,
   };

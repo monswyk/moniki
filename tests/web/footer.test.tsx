@@ -14,6 +14,6 @@ describe('footer', () => {
 
     renderWithProviders(<Footer />);
 
-    expect(await screen.findByText('Version 9.9.9 · commit abc1234')).toBeTruthy();
+    expect(await screen.findByText('Moniki 9.9.9 · abc1234')).toBeTruthy();
   });
 });

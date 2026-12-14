@@ -11,19 +11,36 @@
 .nav-tree {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-height: 0;
   flex: 1;
 }
 
+/* Section header above the tree (Page.dc.html: 28 px icon chip + 15/600). */
 .nav-tree__section {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-sm);
+  align-items: center;
+  color: var(--text);
+  display: flex;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--muted);
+  gap: 10px;
+  margin: 0;
   overflow: hidden;
+  padding: 8px 10px 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.nav-tree__section-icon {
+  align-items: center;
+  background: var(--soft);
+  border-radius: 8px;
+  color: var(--link);
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
 }
 
 .tree,
@@ -44,13 +61,25 @@
   display: block;
 }
 
+/* Row geometry from Page.dc.html: 32 px high, 7 px radius, 6 px gap. */
 .tree-row {
-  display: flex;
   align-items: center;
-  gap: var(--space-1);
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
+  display: flex;
+  gap: 6px;
+  height: 32px;
   padding-right: var(--space-1);
   position: relative; /* anchor for the drag & drop indicators (card 18) */
+}
+
+/* Chapters read as group heads (screen: 600 weight, ink color). */
+.tree-row[data-type='chapter'] {
+  margin-top: 6px;
+}
+
+.tree-row[data-type='chapter'] > .tree-link {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .tree-row:hover,
@@ -58,18 +87,23 @@
   background: var(--soft);
 }
 
-.tree-row.is-current > .tree-link {
+.tree-row.is-current {
   background: var(--soft);
+}
+
+.tree-row.is-current > .tree-link {
+  color: var(--text);
   font-weight: 600;
 }
 
-/* Expand/collapse control and the leaf spacer keep rows aligned. */
+/* Chevron (14 px in the screen); leaves reserve no width so page titles
+   start at their indent. */
 .tree-twirl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 14px;
+  height: 20px;
   flex: none;
   border: none;
   background: none;
@@ -81,10 +115,13 @@
 
 .tree-twirl--leaf {
   cursor: default;
+  width: 0;
 }
 
 .tree-twirl .icon {
+  height: 14px;
   transition: transform var(--motion-fast, 120ms) ease;
+  width: 14px;
 }
 
 .tree-twirl.is-expanded .icon {
@@ -97,21 +134,16 @@
   gap: var(--space-1);
   min-width: 0;
   flex: 1;
-  padding: var(--space-1);
-  color: var(--text);
+  padding: 0;
+  color: var(--muted);
   text-decoration: none;
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
 }
 
 .tree-link:hover {
+  color: var(--text);
   text-decoration: none;
-}
-
-.tree-icon {
-  display: inline-flex;
-  flex: none;
-  color: var(--muted);
 }
 
 .tree-title {
@@ -489,7 +521,6 @@
 .nav-tree__section-host > .nav-tree__section {
   flex: 1;
   min-width: 0;
-  padding-left: var(--space-3);
 }
 
 /* The "…" button mirrors the "+" button: revealed on row hover/focus.
@@ -605,4 +636,49 @@
   top: calc(-1 * var(--space-1));
   left: 100%;
   margin-left: var(--space-1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Page info panel (right sidebar, Page.dc.html "Seiteninfo", card U4) */
+/* ------------------------------------------------------------------ */
+
+.page-info {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--font-size-sm);
+  gap: 32px;
+}
+
+/* Section labels: 11 px, 600, uppercase, wide tracking (README type scale). */
+.page-info__label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.page-info__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.page-info__list a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.page-info__list a:hover {
+  color: var(--text);
+}
+
+/* The section the reader is at reads in the accent color (screen). */
+.page-info__list a.is-active {
+  color: var(--accent);
+  font-weight: 500;
 }

@@ -1,9 +1,11 @@
 /**
- * AppLayout shell (card 16): top bar, collapsible/resizable left sidebar,
- * centered reading column, collapsible right sidebar, footer, plus the
- * centered auth card. Token values only — no literal colors here.
- * Below 900 px the JS state adds `is-narrow`: the left sidebar becomes a
- * drawer, the right sidebar hides behind a toggle.
+ * AppLayout shell (cards 16, U4): 56 px top bar per Overview.dc.html,
+ * resizable left sidebar (272 px default), centered reading column, 260 px
+ * right info column, footer, plus the centered auth card. Token values
+ * only — no literal colors here.
+ * Below 1024 px the right sidebar wraps below the content (media query at
+ * the bottom of the shell section); below 768 px the JS state adds
+ * `is-narrow`: the left sidebar becomes a drawer.
  */
 
 .app-shell {
@@ -12,15 +14,15 @@
   min-height: 100vh;
 }
 
-/* Top bar */
+/* Top bar (Overview.dc.html header: 56 px, hairline bottom border) */
 .app-topbar {
   align-items: center;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   display: flex;
-  justify-content: space-between;
-  min-height: 3rem;
-  padding: var(--space-2) var(--space-4);
+  gap: 16px;
+  height: 56px;
+  padding: 0 20px;
   position: sticky;
   top: 0;
   z-index: var(--z-topbar);
@@ -29,43 +31,143 @@
 .app-topbar__group {
   align-items: center;
   display: flex;
-  gap: var(--space-2);
+  gap: 8px;
+  margin-inline-start: auto;
   min-width: 0;
 }
 
-.app-topbar__brand {
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Wordmark links to the tenant overview (screen: <a> around the wordmark). */
+.app-topbar__home {
+  color: inherit;
+  display: inline-flex;
+  min-width: 0;
 }
 
-.app-topbar__button {
+/* Tenant switcher chip (Overview.dc.html: initials + name + chevron). */
+.tenant-switch {
   align-items: center;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   color: var(--text);
   display: inline-flex;
-  justify-content: center;
-  padding: var(--space-2);
+  gap: 8px;
+  height: 36px;
+  max-width: 16rem;
+  padding: 0 10px 0 5px;
 }
 
-.app-topbar__button:hover {
-  background: var(--soft);
+.tenant-switch:hover {
+  border-color: var(--muted);
 }
 
-.app-topbar__user {
-  background: none;
-  border: 1px solid var(--border);
+.tenant-switch__initials {
+  align-items: center;
+  background: var(--text);
   border-radius: var(--radius-full);
+  color: var(--panel);
+  display: inline-flex;
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+
+.tenant-switch svg {
+  color: var(--muted);
+  flex: none;
+}
+
+/* Search field (placeholder for the search card; ⌘K focuses it). */
+.topbar-search {
+  align-items: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  display: inline-flex;
+  flex: 1;
+  gap: 8px;
+  height: 36px;
+  margin-inline-start: auto;
+  max-width: 520px;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.topbar-search input {
+  appearance: none;
+  background: none;
+  border: 0;
   color: var(--text);
-  max-width: 12rem;
+  flex: 1;
+  font-size: var(--font-size-sm);
+  min-width: 0;
+  padding: 0;
+}
+
+.topbar-search input::placeholder {
+  color: var(--muted);
+}
+
+.topbar-search kbd {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  flex: none;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+/* Tenant name inside the switcher chip. */
+.app-topbar__brand {
+  font-size: var(--font-size-sm);
   overflow: hidden;
-  padding: var(--space-1) var(--space-3);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 36 px icon buttons (nav toggle, side panel toggle, theme toggle). */
+.app-topbar__icon {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  display: inline-flex;
+  flex: none;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.app-topbar__icon:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
+/* Avatar initials button (screen: 32 px circle, soft background, 13/600). */
+.app-topbar__avatar {
+  align-items: center;
+  background: var(--soft);
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text);
+  display: inline-flex;
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+.app-topbar__avatar:hover {
+  outline: 1px solid var(--muted);
 }
 
 /* User menu */
@@ -110,14 +212,14 @@
   position: relative;
 }
 
-/* Left sidebar + resizer */
+/* Left sidebar + resizer (design: 272 px panel column) */
 .app-sidebar {
   background: var(--side);
   border-right: 1px solid var(--border);
-  flex: 0 0 var(--layout-left-width, 17.5rem);
+  flex: 0 0 var(--layout-left-width, 17rem);
   min-width: 0;
   overflow-y: auto;
-  padding: var(--space-3);
+  padding: 16px 12px;
 }
 
 .app-shell.is-left-collapsed .app-sidebar {
@@ -167,35 +269,31 @@
   max-width: var(--reading-width);
 }
 
-/* Right sidebar */
+/* Right sidebar (Page.dc.html: 260 px, no fill, generous top padding) */
 .app-rightbar {
-  background: var(--side);
   border-inline-start: 1px solid var(--border);
-  flex: 0 0 18.75rem;
+  flex: 0 0 16.25rem;
   min-width: 0;
   overflow-y: auto;
-  padding: var(--space-3);
+  padding: 40px 24px;
 }
 
 .app-shell.is-right-collapsed .app-rightbar {
   display: none;
 }
 
-.app-rightbar__head {
-  align-items: center;
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* Footer */
+/* Footer (design: centered, 12 px, hairline above) */
 .app-footer {
   border-top: 1px solid var(--border);
   color: var(--muted);
-  font-size: var(--font-size-sm);
-  padding: var(--space-3) var(--space-6);
+  font-size: 12px;
+  padding: 16px 32px;
+  text-align: center;
 }
 
-/* Narrow (below 900 px, mirrored by the JS matchMedia state) */
+/* Narrow (below 768 px, mirrored by the JS matchMedia state): the sidebar
+   becomes a drawer; the right column stays in flow (it wrapped below
+   already at 1024 px). */
 .app-sidebar.is-drawer {
   bottom: 0;
   left: 0;
@@ -216,26 +314,6 @@
   display: block;
 }
 
-.app-rightbar.is-drawer {
-  bottom: 0;
-  right: 0;
-  max-width: min(20rem, 85vw);
-  position: fixed;
-  top: 0;
-  transform: translateX(100%);
-  transition: transform 150ms ease;
-  width: 85vw;
-  z-index: var(--z-drawer);
-}
-
-.app-rightbar.is-drawer.is-open {
-  transform: translateX(0);
-}
-
-.app-shell.is-right-collapsed .app-rightbar.is-drawer {
-  display: block;
-}
-
 .app-scrim {
   background: var(--scrim);
   border: 0;
@@ -252,6 +330,50 @@
   color: var(--text);
   margin-block-end: var(--space-3);
   padding: var(--space-1) var(--space-3);
+}
+
+/* Wrap (below 1024 px, README §Layout): the right column moves below the
+   content instead of shrinking. */
+@media (max-width: 1023px) {
+  .app-body {
+    flex-wrap: wrap;
+  }
+
+  .app-rightbar {
+    border-block-start: 1px solid var(--border);
+    border-inline-start: 0;
+    flex: 1 1 100%;
+  }
+}
+
+/* Phone (no approved screen; README keeps the shell usable down to 375 px):
+   compact the top bar so the search field stays usable. */
+@media (max-width: 767px) {
+  .app-topbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .app-topbar__group {
+    gap: 6px;
+  }
+
+  .tenant-switch {
+    max-width: none;
+    padding: 0 5px;
+  }
+
+  .app-topbar .app-topbar__brand {
+    display: none;
+  }
+
+  .tenant-switch svg {
+    display: none;
+  }
+
+  .topbar-search kbd {
+    display: none;
+  }
 }
 
 /* Auth pages (login): centered card */
