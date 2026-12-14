@@ -5,10 +5,25 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import { meQueryKey, useAuthMe, type AuthUser } from '../auth';
 
-/** Where a signed-in user belongs: the ?next= target, else the tenant home,
- * else the tenant picker when the session has no tenant selected yet. */
+/** Where a signed-in user belongs: a safe ?next= target, else the tenant
+ * home, else the tenant picker when the session has no tenant selected yet. */
 export function landingTarget(auth: AuthUser, next: string | null): string {
-  return next ?? (auth.tenant !== null ? `/t/${auth.tenant.key}` : '/select-tenant');
+  if (next !== null && isSafeReturnTo(next)) {
+    return next;
+  }
+  return auth.tenant !== null ? `/t/${auth.tenant.key}` : '/select-tenant';
+}
+
+/** Same-origin guard for return targets (card 15b): only a single leading
+ * slash counts — `//host` is protocol-relative and a backslash resolves the
+ * same way in browsers. `/` and `/login` are rejected too because they would
+ * bounce through this very redirect forever. */
+export function isSafeReturnTo(target: string): boolean {
+  if (!target.startsWith('/') || target.startsWith('//') || target.includes('\\')) {
+    return false;
+  }
+  const pathname = target.split(/[?#]/)[0] ?? '/';
+  return pathname !== '/' && pathname !== '/login';
 }
 
 export function LoginPage() {

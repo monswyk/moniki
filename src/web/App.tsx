@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { useAuthMe } from './auth';
 import { applyLanguage } from './i18n';
 import { ToastProvider } from './components/toast';
-import { LoginPage } from './pages/LoginPage';
+import { landingTarget, LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SelectTenantPage } from './pages/SelectTenantPage';
 import { TenantPage } from './pages/TenantPage';
@@ -52,12 +52,56 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Route `/` (card 15b): it never renders the 404 page. Anonymous → /login
+ * carrying an optional ?next= return target; signed in → the start page,
+ * which is the tenant overview (docs/spec/09 names none) or the tenant
+ * picker when several tenants exist and none is selected.
+ */
+function RootRedirect() {
+  const { t } = useTranslation();
+  const me = useAuthMe();
+  const [searchParams] = useSearchParams();
+  const next = searchParams.get('next');
+
+  if (me.isPending) {
+    return <p>{t('common:loading')}</p>;
+  }
+  if (me.isError || me.data === undefined) {
+    const target = next === null ? '/login' : `/login?next=${encodeURIComponent(next)}`;
+    return <Navigate to={target} replace />;
+  }
+  return <Navigate to={landingTarget(me.data, next)} replace />;
+}
+
+/**
+ * Unknown paths never show the 404 page to anonymous visitors (card 15b):
+ * they get the same login redirect with ?next= that the protected routes
+ * apply, so a mistyped deep link still lands on the sign-in form. The 404
+ * page stays reserved for genuinely unknown paths of signed-in users.
+ */
+function NotFoundOrLogin() {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const me = useAuthMe();
+
+  if (me.isPending) {
+    return <p>{t('common:loading')}</p>;
+  }
+  if (me.isError || me.data === undefined) {
+    const next = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
+  return <NotFoundPage />;
+}
+
 /** Route table without a router — tests drive it through MemoryRouter. */
 export function AppRoutes() {
   return (
     <ToastProvider>
       <LanguageSync />
       <Routes>
+        <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />
         <Route
           path="/select-tenant"
@@ -83,7 +127,7 @@ export function AppRoutes() {
           <Route path="c/:chapterId" element={<ChapterPage />} />
           <Route path="page/:pageParam" element={<PageView />} />
         </Route>
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<NotFoundOrLogin />} />
       </Routes>
     </ToastProvider>
   );

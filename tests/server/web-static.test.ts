@@ -42,6 +42,18 @@ describe('web static serving with SPA fallback', () => {
     await app.close();
   });
 
+  it('serves index.html for the /login deep link on a hard reload', async () => {
+    const app = makeWebApp();
+    const response = await app.inject({ method: 'GET', url: '/login' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/html');
+    expect(response.body).toContain('web fixture marker');
+    expect(response.headers['cache-control']).toBe('no-cache');
+
+    await app.close();
+  });
+
   it('caches hashed assets for a year but index.html never', async () => {
     const app = makeWebApp();
     const asset = await app.inject({ method: 'GET', url: '/assets/app-DEADBEEF.js' });
