@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import { bootstrapAdmin } from './auth/bootstrap.js';
 import { createAuthContextBuilder } from './auth/context.js';
 import { startSessionCleanup } from './auth/sessions.js';
-import { registerCollab } from './collab/server.js';
+import { registerCollab, type CollabOptions } from './collab/server.js';
 import type { AppConfig } from './config.js';
 import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
@@ -34,6 +34,9 @@ export interface AppDeps {
   /** Overrides how a request becomes a ServiceContext; the default resolves
    * user and tenant from the session cookie (src/server/auth/context.ts). */
   buildContext?: BuildContext;
+  /** Pass-through knobs for the collaboration server (tests shorten the idle
+   * window and capture the instance; see CollabOptions in collab/server.ts). */
+  collab?: CollabOptions;
   /** Directory of the built web client (index.html + assets/). When set it is
    * served with an SPA fallback; unset, production serves dist/web when it
    * exists (resolveDefaultWebDist), tests and dev serve the API only. */
@@ -133,7 +136,13 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
 
   // Collaboration (card 23): registered last so its onClose hook — flush the
   // pending Yjs stores, then close sockets — runs before the pool is destroyed.
-  registerCollab(app, { db: database.db, buildContext, logger: app.log });
+  registerCollab(app, {
+    db: database.db,
+    buildContext,
+    logger: app.log,
+    maxLoadedDocuments: config.maxCollabDocs,
+    ...deps.collab,
+  });
 
   return app;
 }

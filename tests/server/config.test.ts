@@ -40,6 +40,7 @@ describe('loadConfig', () => {
     expect(config.port).toBe(3000);
     expect(config.logLevel).toBe('info');
     expect(config.dataDir).toBe('/data');
+    expect(config.maxCollabDocs).toBe(200);
   });
 
   it('returns a frozen configuration', () => {
@@ -96,6 +97,16 @@ describe('loadConfig', () => {
 
   it('parses a valid PORT', () => {
     expect(loadConfig({ ...validEnv(), PORT: '8080' }).port).toBe(8080);
+  });
+
+  it.each(['0', 'abc', '-5', '1.5'])('rejects COLLAB_MAX_DOCS value %s', (value) => {
+    expect(problemsFor({ COLLAB_MAX_DOCS: value })).toEqual([
+      expect.stringContaining('COLLAB_MAX_DOCS'),
+    ]);
+  });
+
+  it('parses a valid COLLAB_MAX_DOCS', () => {
+    expect(loadConfig({ ...validEnv(), COLLAB_MAX_DOCS: '20' }).maxCollabDocs).toBe(20);
   });
 
   it('rejects an unknown LOG_LEVEL', () => {

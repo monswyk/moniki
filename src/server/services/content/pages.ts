@@ -5,6 +5,7 @@ import { scoped } from '../../db/repositories/scoped.js';
 import type { Database } from '../../db/schema.js';
 import { newId } from '../../db/util.js';
 import { effectiveRole } from '../../permissions/engine.js';
+import { getLiveJson, replaceContent } from '../../collab/live.js';
 import { defineService } from '../define.js';
 import { NotFoundError, ValidationError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/organizations.js';
@@ -443,17 +444,19 @@ export const pagesGetService = defineService({
 
 /** Content plus optional title rename for one publish (card 20). The
  * content is `z.unknown()` because the editor schema — not Zod — decides
- * what a valid document is (`validateDoc`), same doctrine as `pages.create`. */
+ * what a valid document is (`validateDoc`), same doctrine as `pages.create`.
+ * Omitting `contentJson` publishes the live collaboration state instead
+ * (card 23b, spec 04 "Publish and versions"). */
 const publishInputSchema = z.object({
   id: idSchema,
-  contentJson: z.unknown(),
+  contentJson: z.unknown().optional(),
   title: titleSchema.optional(),
 });
 
 export const pagesPublishService = defineService({
   name: 'pages.publish',
   description:
-    'Publishes a page: validates contentJson against the shared editor schema, stores it, increments the version, marks the page published and records a page_versions row (source: the call channel). Optionally renames the page in the same step; a renamed page gets a new URL slug. Requires edit on the book.',
+    'Publishes a page. Without contentJson the current collaboration state becomes the published content; with it the JSON is validated against the shared editor schema, applied to the live document and published. Increments the version, marks the page published and records a page_versions row (source: the call channel). Optionally renames the page in the same step; a renamed page gets a new URL slug. Requires edit on the book.',
   input: publishInputSchema,
   output: z.object({ version: z.number().int() }),
   // The engine resolves pages through their book (spec 03: pages have no
@@ -466,11 +469,27 @@ export const pagesPublishService = defineService({
   mcp: { tool: 'publish_page' },
   handler: async (ctx, input) => {
     const { tenantId } = requireTenantContext(ctx, 'Publishing pages');
-    // The document decides 400 vs. accepted before anything is read or
-    // written, so an invalid doc cannot bump a version half-way (same
-    // ordering doctrine as `pages.create`, card 19).
+    // Lookups run before the transaction opens: on SQLite it owns the only
+    // connection, so a read through `ctx.db` inside it would wait forever.
+    const page = await livePageRow(ctx.db, tenantId, input.id);
+    if (page === undefined) {
+      throw new NotFoundError();
+    }
+    let content: unknown;
+    if (input.contentJson === undefined) {
+      // Publish what the editors have right now: the live document, else the
+      // stored draft state, else the previously published content — that
+      // cascade is exactly `getLiveJson`, and it can only return null for a
+      // page that does not exist (already excluded above).
+      content = (await getLiveJson(tenantId, input.id, ctx.db)) ?? emptyDoc();
+    } else {
+      content = input.contentJson;
+    }
+    // The document decides 400 vs. accepted before anything is written, so
+    // an invalid doc cannot bump a version half-way (same ordering doctrine
+    // as `pages.create`, card 19).
     try {
-      validateDoc(input.contentJson);
+      validateDoc(content);
     } catch (error) {
       throw new ValidationError([
         {
@@ -479,11 +498,13 @@ export const pagesPublishService = defineService({
         },
       ]);
     }
-    // Lookups run before the transaction opens: on SQLite it owns the only
-    // connection, so a read through `ctx.db` inside it would wait forever.
-    const page = await livePageRow(ctx.db, tenantId, input.id);
-    if (page === undefined) {
-      throw new NotFoundError();
+    if (input.contentJson !== undefined) {
+      // Server-supplied content (MCP, import, restore) also reaches the live
+      // document so connected editors see it (card 23b). It runs before the
+      // transaction opens: its store path must never wait on SQLite's only
+      // connection. An infrastructure failure here fails the publish — half
+      // the instance looking at different content is the worse outcome.
+      await replaceContent(tenantId, input.id, input.contentJson);
     }
     const title = input.title ?? page.title;
     // Slugs are derived from the title and carry no uniqueness constraint
@@ -491,7 +512,7 @@ export const pagesPublishService = defineService({
     const slug =
       input.title !== undefined && input.title !== page.title ? slugify(title) : page.slug;
     const version = page.version + 1;
-    const contentJson = JSON.stringify(input.contentJson);
+    const contentJson = JSON.stringify(content);
     const now = ctx.now().getTime();
     const authorId = ctx.user!.id;
     return ctx.db.transaction().execute(async (trx) => {

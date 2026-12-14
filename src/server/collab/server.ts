@@ -19,10 +19,17 @@
  * Persistence is the `page_collab_state.ydoc` blob (card 05): the document
  * is loaded with `Y.applyUpdate` from that row, or seeded from
  * `pages.content_json` when no row exists yet; changes are written back
- * debounced (2 s, hard cap 10 s) as an upsert. Publishing stays untouched —
- * card 23b owns apply-to-live-document, publish and unload behaviour.
+ * debounced (2 s, hard cap 10 s) as an upsert.
+ *
+ * Card 23b adds the warm-document policy: a document stays loaded for
+ * `IDLE_UNLOAD_MS` after its last client leaves (spec 04), the loaded count
+ * is logged whenever it changes, `maxLoadedDocuments` (COLLAB_MAX_DOCS)
+ * evicts the least recently used unloaded document as a memory guard, and
+ * `onClose` stores everything pending before the database pool goes away.
+ * Server-side changes themselves live in `live.ts`.
  */
 import { Server } from '@hocuspocus/server';
+import type { Document as LoadedDocument } from '@hocuspocus/server';
 import websocket from '@fastify/websocket';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest, RawServerDefault } from 'fastify';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -37,6 +44,8 @@ import { scoped } from '../db/repositories/scoped.js';
 import type { BuildContext } from '../http/routes.js';
 import { effectiveRole } from '../permissions/engine.js';
 import type { ServiceContext } from '../services/define.js';
+import { bindLiveHandle, unbindLiveHandle } from './live.js';
+import type { LiveHandle } from './live.js';
 
 /** Collaborative documents are `page:<pageId>` — nothing else (spec 04). */
 const PAGE_PREFIX = 'page:';
@@ -47,6 +56,11 @@ const MAX_PAGE_ID_LENGTH = 64;
 export const STORE_DEBOUNCE_MS = 2_000;
 /** Hard cap for the debounce while clients keep typing (spec 04: ten seconds). */
 export const STORE_MAX_DEBOUNCE_MS = 10_000;
+
+/** A document unloads this long after its last client disconnected (spec 04:
+ * "Documents unload 60 s after the last client leaves"); the pending store is
+ * flushed first. */
+export const IDLE_UNLOAD_MS = 60_000;
 
 /**
  * Context carried by every collaboration connection. `upgradeRequest` is the
@@ -62,11 +76,22 @@ export interface CollabContext {
   pageId?: string;
 }
 
-export interface CollabDeps {
+/** Knobs beyond the environment, used by tests: `idleUnloadMs` shortens the
+ * warm-document window, `ref` receives the server instance once built. */
+export interface CollabOptions {
+  idleUnloadMs?: number;
+  ref?: { current?: Server<CollabContext> };
+}
+
+export interface CollabDeps extends CollabOptions {
   db: Kysely<Database>;
   /** Same builder the HTTP routes use, so cookie/token semantics are identical. */
   buildContext: BuildContext;
   logger: FastifyBaseLogger;
+  /** Memory guard (COLLAB_MAX_DOCS, default 200): when more documents are
+   * loaded, the least recently used one without connections is stored and
+   * evicted. */
+  maxLoadedDocuments: number;
 }
 
 /** Extract the page id from a document name, or throw a generic rejection. */
@@ -129,13 +154,26 @@ export function registerCollab<Logger extends FastifyBaseLogger>(
   app: FastifyInstance<RawServerDefault, IncomingMessage, ServerResponse<IncomingMessage>, Logger>,
   deps: CollabDeps,
 ): Server<CollabContext> {
-  const { db, buildContext, logger } = deps;
+  const { db, buildContext, logger, maxLoadedDocuments, idleUnloadMs, ref } = deps;
 
   /** Uniform wire rejection; details stay in the server log only. */
   const reject = (detail: string): Error => {
     logger.debug({ detail }, 'collab connection rejected');
     return new Error('collab: rejected');
   };
+
+  // ---- Warm-document state (card 23b) -------------------------------------
+  // Hocuspocus would unload a document the moment its last connection goes
+  // away or a store completes. Spec 04 wants 60 s of warm state instead, so
+  // those attempts are gated (see `core.unloadDocument` below); the only
+  // unloads that ever run are ours: the idle timer, the LRU guard and the
+  // shutdown sweep.
+  const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Last time a document was connected/changed/loaded — the LRU clock. */
+  const touched = new Map<string, number>();
+  const forceUnload = new Set<string>();
+  const idleMs = idleUnloadMs ?? IDLE_UNLOAD_MS;
+  let lastLoggedCount = -1;
 
   const hocuspocus = new Server<CollabContext>({
     name: 'moniki-collab',
@@ -250,11 +288,197 @@ export function registerCollab<Logger extends FastifyBaseLogger>(
         }
       });
     },
+
+    // ---- Warm-document policy (card 23b) ------------------------------------
+    // A client that connects again within the idle window cancels the unload.
+    connected: async ({ documentName }) => {
+      cancelIdleUnload(documentName);
+      touch(documentName);
+    },
+
+    onChange: async ({ documentName }) => {
+      touch(documentName);
+    },
+
+    afterLoadDocument: async ({ documentName }) => {
+      touch(documentName);
+      // The instance map receives the document only after the load promise
+      // resolves, so counting and the LRU guard tick one macrotask later;
+      // neither may ever throw here (the library would drop the document).
+      const tick = setTimeout(() => {
+        logLoadedCount();
+        void enforceLoadedLimit().catch((error: unknown) => {
+          logger.error({ err: error }, 'collab: memory guard failed');
+        });
+      }, 0);
+      tick.unref();
+    },
+
+    afterUnloadDocument: async ({ documentName }) => {
+      cancelIdleUnload(documentName);
+      touched.delete(documentName);
+      logLoadedCount();
+    },
+
+    // Fires for websocket disconnects and for the synthetic disconnect of a
+    // closing direct connection, whenever no connection is left.
+    onDisconnect: async (payload) => {
+      touch(payload.documentName);
+      if (payload.document.getConnectionsCount() === 0) {
+        armIdleUnload(payload.documentName);
+      }
+    },
   });
+
+  // ---- Unload gate and memory guard (card 23b) ------------------------------
+  const core = hocuspocus.hocuspocus;
+  const unloadOriginal = core.unloadDocument.bind(core);
+  // Every internal unload attempt (last connection gone, store completed,
+  // direct-connection disconnect) ends here unless we explicitly allowed it;
+  // `isShuttingDown` opens the gate so `destroy()`'s own pipeline works.
+  core.unloadDocument = async (document: LoadedDocument): Promise<void> => {
+    if (!forceUnload.has(document.name) && !core.isShuttingDown) {
+      return;
+    }
+    await unloadOriginal(document);
+  };
+
+  function touch(documentName: string): void {
+    touched.set(documentName, Date.now());
+  }
+
+  /** Debug-level log of the loaded-document count, only when it changed. */
+  function logLoadedCount(): void {
+    const count = core.getDocumentsCount();
+    if (count !== lastLoggedCount) {
+      lastLoggedCount = count;
+      logger.debug({ documents: count }, 'collab: loaded documents changed');
+    }
+  }
+
+  function cancelIdleUnload(documentName: string): void {
+    const timer = idleTimers.get(documentName);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      idleTimers.delete(documentName);
+    }
+  }
+
+  function armIdleUnload(documentName: string): void {
+    cancelIdleUnload(documentName);
+    const timer = setTimeout(() => {
+      idleTimers.delete(documentName);
+      const document = core.documents.get(documentName);
+      if (document === undefined || document.getConnectionsCount() > 0) {
+        return; // gone already, or a client reconnected in the meantime
+      }
+      void (async () => {
+        core.flushPendingStores(); // spec 04: store first
+        await unloadNow(document);
+        logLoadedCount();
+      })().catch((error: unknown) => {
+        logger.error({ err: error, documentName }, 'collab: idle unload failed');
+      });
+    }, idleMs);
+    timer.unref();
+    idleTimers.set(documentName, timer);
+  }
+
+  /**
+   * One of our own unloads. `unloadOriginal` refuses while a store is still
+   * in flight (Hocuspocus keeps the document for safety), so retry briefly
+   * until the store settles — that is how "store first, then unload" works.
+   */
+  async function unloadNow(document: LoadedDocument): Promise<void> {
+    forceUnload.add(document.name);
+    try {
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        await unloadOriginal(document);
+        if (!core.documents.has(document.name)) {
+          return;
+        }
+        if (document.getConnectionsCount() > 0) {
+          return; // a client came back; its disconnect re-arms the timer
+        }
+        await new Promise((resolve) => {
+          setTimeout(resolve, 50).unref();
+        });
+      }
+      logger.warn({ documentName: document.name }, 'collab: document stayed loaded');
+    } finally {
+      forceUnload.delete(document.name);
+    }
+  }
+
+  /** COLLAB_MAX_DOCS memory guard: evict the least recently used document
+   * that has no connections, storing it first. */
+  let evicting = false;
+  async function enforceLoadedLimit(): Promise<void> {
+    if (evicting) {
+      return;
+    }
+    evicting = true;
+    try {
+      while (core.getDocumentsCount() > maxLoadedDocuments) {
+        let victim: LoadedDocument | undefined;
+        let oldest = Number.POSITIVE_INFINITY;
+        for (const document of core.documents.values()) {
+          if (document.getConnectionsCount() > 0) {
+            continue; // actively edited documents are never candidates
+          }
+          const stamp = touched.get(document.name) ?? 0;
+          if (stamp < oldest) {
+            oldest = stamp;
+            victim = document;
+          }
+        }
+        if (victim === undefined) {
+          logger.debug(
+            { loaded: core.getDocumentsCount(), limit: maxLoadedDocuments },
+            'collab: over the document limit but nothing evictable',
+          );
+          return;
+        }
+        const name = victim.name;
+        core.flushPendingStores(); // store first
+        await unloadNow(victim);
+        logLoadedCount();
+        if (core.documents.has(name)) {
+          return; // could not evict right now; the next load retries
+        }
+        logger.debug(
+          { documentName: name, loaded: core.getDocumentsCount() },
+          'collab: evicted document under COLLAB_MAX_DOCS',
+        );
+      }
+    } finally {
+      evicting = false;
+    }
+  }
+
+  // Publish/MCP/import paths reach the live documents through live.ts.
+  const liveHandle: LiveHandle = { server: hocuspocus, db };
+  bindLiveHandle(liveHandle);
 
   // Flush pending stores and close sockets before `app.close()` destroys the
   // database pool: registered last, Fastify runs `onClose` in reverse order.
   app.addHook('onClose', async () => {
+    unbindLiveHandle(liveHandle);
+    for (const timer of idleTimers.values()) {
+      clearTimeout(timer);
+    }
+    idleTimers.clear();
+    // `destroy()` only unloads documents that its connection close or store
+    // paths touch; a clean warm document would otherwise stay loaded forever.
+    // The gate opens for the shutdown, so sweep the connection-less ones and
+    // let `destroy()` store and close the rest.
+    core.isShuttingDown = true;
+    core.flushPendingStores();
+    for (const document of [...core.documents.values()]) {
+      if (document.getConnectionsCount() === 0) {
+        await unloadNow(document);
+      }
+    }
     await hocuspocus.destroy();
   });
 
@@ -285,6 +509,9 @@ export function registerCollab<Logger extends FastifyBaseLogger>(
     });
   });
 
+  if (ref !== undefined) {
+    ref.current = hocuspocus;
+  }
   return hocuspocus;
 }
 

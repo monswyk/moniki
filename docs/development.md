@@ -315,3 +315,19 @@ repository, is never committed, copied in or printed.
 - Server point verified, not changed: `src/server/web-static.ts` already answers every non-API GET miss with `index.html` (`/login`, `/t/…` hard reloads); added the missing `/login` case to `tests/server/web-static.test.ts`; `/api/*` keeps the JSON 404 (existing test).
 - New `tests/web/root-route.test.tsx` (8 tests): `/` anonymous/authed, `next` preserved at the root, tenant picker, deep link through login, protocol-relative target rejected, 404 for signed-in unknown path, anonymous unknown path → login.
 - Version bumped to 0.1.32; no new dependencies, no new i18n keys (reuses `common:loading`, `auth:signIn`).
+
+## 2026-12-14 — Moniki 23b: Collaboration – server-side live apply, publish from Yjs, idle unload, shutdown, memory guard
+
+- `src/server/collab/live.ts`: `withLiveDoc` applies server-side changes as a Yjs transaction through `openDirectConnection` (connected editors receive them; a cold document is loaded from the database by the connection itself, applied, and stored on disconnect); `replaceContent` replaces the `default` fragment (`validateDoc` first), `getLiveJson` reads live doc → `page_collab_state` → `pages.content_json`. The handle binds in `registerCollab` and releases on `onClose`; without a running collab server the module is inert, so service unit tests publish unchanged.
+- `pages.publish`: `contentJson` is optional — omitted publishes the live state; provided (MCP, import, restore) it is applied to the live document by `replaceContent` before the version write. Validation stays before any database access, lookups stay before the transaction opens (SQLite's single connection).
+- Hocuspocus 4.10 unloads connection-less documents the moment their last connection goes away and after every store (three internal paths), which contradicts the spec's 60 s: `registerCollab` gates the core `unloadDocument` (`forceUnload` set + `isShuttingDown`); real unloads run only from the idle timer (60 s, `flushPendingStores()` first), the LRU guard and the shutdown sweep. The loaded-document count is logged at debug level when it changes.
+- `onClose`: flush pending stores, store and unload warm connection-less documents, then `destroy()` — it runs before the pool's `onClose` (reverse hook order).
+- Memory guard `COLLAB_MAX_DOCS` (default 200, `config.maxCollabDocs`): above the limit the least recently used document without connections is stored and evicted; documented in `.env.example` and `docs/admin/configuration.md`.
+- `tests/server/collab/live.test.ts` (6): replaceContent reaches a connected provider, publish without/with contentJson, unload and store after 60 s (fake timers), shutdown stores a pending change, LRU eviction. `AppDeps.collab.ref` hands the instance to tests.
+
+## 2026-12-14 — Moniki D6: Design docs wiring (rule s, spec 09, index)
+
+- Docs-only wiring of the binding design: appended rule s to `docs/rules/hermes-rules.md` (design in `docs/spec/design/` binding, read README plus only the screens a card names, 100 % visual match, no extra UI elements, Julius Sans One only for the wordmark).
+- `docs/spec/09-ui-design.md`: font, type scale, reading width, layout, light/dark + accent and footer statements replaced by a pointer to `docs/spec/design/README.md`; kept the design-token rule, the tiles/list choice, responsive 375 px, accessibility (WCAG AA) and performance lines.
+- `docs/spec/00-overview.md`: the spec-files table now lists `design/README.md`.
+- Decisions: rule text appended verbatim from the card ("s)" prefix); dropped the per-page "full width" toggle and the per-tenant accent colour — visual statements/elements the approved screens do not show, and the design wins on disagreement. The working tree still holds the uncommitted 23b entry in this file; only the D6 entry is part of the D6 commit. Open points: none.

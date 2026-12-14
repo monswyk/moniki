@@ -38,6 +38,9 @@ export interface AppConfig {
   dataDir: string;
   /** Upload size cap in megabytes (MAX_UPLOAD_MB, default 50). */
   maxUploadMb: number;
+  /** Loaded collaboration documents before the LRU memory guard evicts
+   * (COLLAB_MAX_DOCS, default 200; docs/spec/01 "Resource targets"). */
+  maxCollabDocs: number;
 }
 
 /** Raised for invalid configuration; each problem is one English line naming the variable. */
@@ -105,6 +108,12 @@ const envSchema = z
         error: 'must be an integer of at least 1',
       })
       .default('50'),
+    COLLAB_MAX_DOCS: z
+      .string()
+      .refine((value) => /^\d+$/.test(value) && Number(value) >= 1, {
+        error: 'must be an integer of at least 1',
+      })
+      .default('200'),
   })
   .superRefine((value, ctx) => {
     const addProblem = (name: string, message: string) =>
@@ -224,6 +233,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     logLevel: data.LOG_LEVEL,
     dataDir: data.DATA_DIR,
     maxUploadMb: Number(data.MAX_UPLOAD_MB),
+    maxCollabDocs: Number(data.COLLAB_MAX_DOCS),
   };
 
   return deepFreeze(config);
