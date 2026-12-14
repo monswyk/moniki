@@ -51,7 +51,7 @@ defineService({
 ## Configuration (environment)
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | `postgres://…`, `mysql://…`, `sqlite:/data/moniki.db` |
+| `DATABASE_URL` | `postgres://…` (operation and tests); `mysql://…`, `sqlite:/data/moniki.db` via their dialect adapters |
 | `BASE_URL` | public URL |
 | `SECRET_KEY` | ≥ 32 chars, signs sessions/tokens |
 | `STORAGE` | `fs` (default, `/data/files`) or `s3` (+ `S3_*` variables) |

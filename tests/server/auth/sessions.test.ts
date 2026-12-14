@@ -181,7 +181,7 @@ describe('session storage', () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(await findSession(db, hashSessionId(doomed.id))).toBeNull();
     expect(await findSession(db, hashSessionId(survivor.id))).not.toBeNull();
-    stop();
+    await stop();
     const afterStop = await createSession(db, {
       userId,
       tenantId: tenantA,

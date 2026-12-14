@@ -90,7 +90,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   // onClose runs in reverse order, so the timer stops before the pool closes.
   const stopSessionCleanup = startSessionCleanup(database.db, app.log);
   app.addHook('onClose', async () => {
-    stopSessionCleanup();
+    await stopSessionCleanup();
   });
 
   app.get('/healthz', async () => {

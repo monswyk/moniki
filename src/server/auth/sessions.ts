@@ -251,15 +251,25 @@ export interface SessionCleanupOptions {
  * Starts the periodic cleanup of expired sessions and returns its stop
  * function. The timer is unref'd — it never keeps the process alive — and the
  * app closes it on shutdown (src/server/app.ts).
+ *
+ * Two guarantees for shutdown correctness (card 08d review): at most one
+ * cleanup DELETE runs at a time (a slow query on a network database never
+ * overlaps with the next tick), and `stop()` resolves only after a DELETE that
+ * was already in flight has settled — nothing touches the database after the
+ * returned promise resolves, which matters because `onClose` then closes the
+ * pool.
  */
 export function startSessionCleanup(
   db: Kysely<Database>,
   log: CleanupLogger,
   options: SessionCleanupOptions = {},
-): () => void {
+): () => Promise<void> {
   const intervalMs = options.intervalMs ?? SESSION_CLEANUP_INTERVAL_MS;
+  let stopped = false;
+  let inFlight: Promise<void> | null = null;
   const timer = setInterval(() => {
-    void deleteExpiredSessions(db, Date.now())
+    if (stopped || inFlight !== null) return;
+    inFlight = deleteExpiredSessions(db, Date.now())
       .then((deleted) => {
         if (deleted > 0) {
           log.info(`Removed ${deleted} expired session(s).`);
@@ -267,8 +277,15 @@ export function startSessionCleanup(
       })
       .catch((err: unknown) => {
         log.error(err, 'session cleanup failed');
+      })
+      .finally(() => {
+        inFlight = null;
       });
   }, intervalMs);
   timer.unref();
-  return () => clearInterval(timer);
+  return async () => {
+    stopped = true;
+    clearInterval(timer);
+    await inFlight;
+  };
 }
