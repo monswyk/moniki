@@ -42,5 +42,16 @@
   "toggleHeaderRow": "Toggle header row",
   "mergeCells": "Merge cells",
   "splitCell": "Split cell",
-  "deleteTable": "Delete table"
+  "deleteTable": "Delete table",
+  "image": "Image",
+  "file": "File",
+  "uploading": "Uploading {filename}…",
+  "uploadFailed": "Upload failed: {filename}",
+  "captionPlaceholder": "Add a caption…",
+  "imageToolbarLabel": "Image",
+  "alignLeft": "Left",
+  "alignCenter": "Center",
+  "alignWide": "Wide",
+  "alignFull": "Full width",
+  "resizeHandle": "Resize image"
 }

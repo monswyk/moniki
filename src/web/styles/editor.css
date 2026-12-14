@@ -168,3 +168,158 @@
 .page-editor .tiptap .column-resize-bar {
   background: color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
+
+/* Media upload placeholder (card 22b): painted as a ProseMirror widget
+   while an upload runs; block variant for images, inline for files. It is
+   removed the moment the upload resolves — the node replaces it. */
+.media-upload-placeholder {
+  display: block;
+  width: fit-content;
+  margin: var(--space-2) 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  animation: media-upload-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.media-upload-placeholder--inline {
+  display: inline-block;
+  margin: 0 var(--space-1);
+}
+
+@keyframes media-upload-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Image NodeView (card 22b): the frame carries the node width; corner
+   handles, selection outline, alignment toolbar and caption input are
+   editing affordances only. */
+.page-editor .editor-image-view {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--space-4) 0;
+}
+
+.page-editor .editor-image-view[data-align='center'] {
+  margin-inline: auto;
+}
+
+.page-editor .editor-image-view[data-align='left'] {
+  float: left;
+  margin: var(--space-1) var(--space-6) var(--space-4) 0;
+}
+
+.editor-image-view__frame {
+  position: relative;
+  max-width: 100%;
+}
+
+.editor-image-view__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+}
+
+.editor-image-view[data-selected='true'] .editor-image-view__frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.editor-image-view__handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 2px solid var(--color-accent);
+  border-radius: 50%;
+  background: var(--color-surface);
+  z-index: 2;
+}
+
+.editor-image-view__handle--nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.editor-image-view__handle--ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.editor-image-view__handle--sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.editor-image-view__handle--se {
+  bottom: -6px;
+  right: -6px;
+  cursor: nwse-resize;
+}
+
+.editor-image-view__toolbar {
+  position: absolute;
+  top: calc(-1 * var(--space-9));
+  left: 0;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-popover, 60);
+}
+
+.editor-image-view__align {
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.editor-image-view__align:hover {
+  background: var(--color-surface-raised);
+}
+
+.editor-image-view__align[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.editor-image-view__caption {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  padding: 0;
+  border: none;
+  border-bottom: 1px dashed var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.editor-image-view__caption:focus {
+  outline: none;
+  border-bottom-color: var(--color-accent);
+}

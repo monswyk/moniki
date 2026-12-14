@@ -1,13 +1,15 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Editor, Extensions, JSONContent } from '@tiptap/core';
 import { Extension, InputRule } from '@tiptap/core';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import Placeholder from '@tiptap/extension-placeholder';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { coreExtensions } from '../../shared/editor/extensions';
 import { ensureBlockIds } from '../../shared/editor/blockId';
+import { ImageNodeView } from './image-node-view';
+import { MediaUpload, mediaUploadApi, type MediaUploadOptions } from './media-upload';
 import { SlashMenu } from './slash-menu';
 import { BubbleToolbar, applyLinkPrompt } from './toolbar';
 import { TableMenu, shouldShowTableMenu } from './table-menu';
@@ -45,8 +47,14 @@ function shouldShowToolbar({
  * The full editor extension set. `injected` is the seam the collaboration
  * cards use for the Yjs bindings (docs/spec/04: realtime replaces the local
  * editing state) — kept last so collab extensions can override UX plugins.
+ * `media` (card 22b) switches on the file paste/drop upload flow, the Image
+ * and File slash entries and the image NodeView.
  */
-export function pageEditorExtensions(t: TFunction, injected: Extensions = []): Extensions {
+export function pageEditorExtensions(
+  t: TFunction,
+  injected: Extensions = [],
+  media?: MediaUploadOptions,
+): Extensions {
   const shortcuts = Extension.create({
     name: 'pageEditorShortcuts',
     addKeyboardShortcuts() {
@@ -103,11 +111,22 @@ export function pageEditorExtensions(t: TFunction, injected: Extensions = []): E
     },
   });
   return [
-    ...coreExtensions(),
+    ...coreExtensions({
+      // Card 22b: the editing surface renders images through the NodeView
+      // (resize/align/caption); the read view stays on the figure HTML.
+      imageNodeView: ReactNodeViewRenderer(ImageNodeView),
+    }),
     Placeholder.configure({ placeholder: t('editor:placeholder') }),
-    SlashMenu(t),
+    SlashMenu(
+      t,
+      media && {
+        pickImage: (editor) => mediaUploadApi(editor)?.openPicker('image'),
+        pickFile: (editor) => mediaUploadApi(editor)?.openPicker('file'),
+      },
+    ),
     shortcuts,
     taskShortcut,
+    ...(media === undefined ? [] : [MediaUpload(t, media)]),
     ...injected,
   ];
 }
@@ -122,11 +141,41 @@ export interface PageEditorProps {
   /** Fired once the editor exists and existing blocks carry their ids —
    * the moment a caller should capture its "clean" baseline. */
   onReady?: (editor: Editor) => void;
+  /** Present in edit mode with a saved page: switches on the file
+   * paste/drop upload flow of card 22b (uploads attach to this page). */
+  pageId?: string;
+  /** Called with the file name when an upload failed; the page turns it
+   * into an error toast. */
+  onUploadError?: (filename: string) => void;
 }
 
-export function PageEditor({ content, extensions, onChange, onReady }: PageEditorProps) {
+export function PageEditor({
+  content,
+  extensions,
+  onChange,
+  onReady,
+  pageId,
+  onUploadError,
+}: PageEditorProps) {
   const { t } = useTranslation();
-  const fullExtensions = useMemo(() => pageEditorExtensions(t, extensions ?? []), [t, extensions]);
+  // The onError callback may change identity on every render; the media
+  // options object must stay stable or the editor would be rebuilt.
+  const uploadErrorRef = useRef(onUploadError);
+  uploadErrorRef.current = onUploadError;
+  const media = useMemo(
+    () =>
+      pageId === undefined
+        ? undefined
+        : {
+            pageId,
+            onError: (filename: string) => uploadErrorRef.current?.(filename),
+          },
+    [pageId],
+  );
+  const fullExtensions = useMemo(
+    () => pageEditorExtensions(t, extensions ?? [], media),
+    [t, extensions, media],
+  );
   const editor = useEditor(
     {
       autofocus: false,

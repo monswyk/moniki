@@ -24,11 +24,20 @@ export interface SlashItem {
   run: (editor: Editor, range: Range) => void;
 }
 
-/** The block set of card 20: headings 1–4, the three lists, quote, code
- * block and divider. Every entry only uses extensions from the shared
- * schema, so what the menu inserts always validates server-side. */
-export function slashItems(t: TFunction): SlashItem[] {
-  return [
+/** Actions the Image/File entries delegate to (card 22b): opening the file
+ * picker of the media upload extension. Without them the entries are not
+ * offered — an editor without an upload context has no page to attach to. */
+export interface SlashMediaActions {
+  pickImage: (editor: Editor) => void;
+  pickFile: (editor: Editor) => void;
+}
+
+/** The block set of card 20 plus the table of card 22; the Image and File
+ * entries of card 22b join when a media upload context is present. Every
+ * entry only uses extensions from the shared schema, so what the menu
+ * inserts always validates server-side. */
+export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[] {
+  const items: SlashItem[] = [
     {
       id: 'heading1',
       title: t('editor:heading1'),
@@ -97,6 +106,29 @@ export function slashItems(t: TFunction): SlashItem[] {
           .run(),
     },
   ];
+  if (media !== undefined) {
+    // Card 22b: both entries clear the slash text first, then open the
+    // picker; the upload itself belongs to the mediaUpload extension.
+    items.push(
+      {
+        id: 'image',
+        title: t('editor:image'),
+        run: (editor, range) => {
+          editor.chain().focus().deleteRange(range).run();
+          media.pickImage(editor);
+        },
+      },
+      {
+        id: 'file',
+        title: t('editor:file'),
+        run: (editor, range) => {
+          editor.chain().focus().deleteRange(range).run();
+          media.pickFile(editor);
+        },
+      },
+    );
+  }
+  return items;
 }
 
 /** Substring filter on the label, case-insensitive; empty query keeps all. */
@@ -223,11 +255,11 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
  * is created per editor instance together with the other page-editor
  * extensions, so a language switch simply rebuilds the editor.
  */
-export function SlashMenu(t: TFunction): Extension {
+export function SlashMenu(t: TFunction, media?: SlashMediaActions): Extension {
   return Extension.create({
     name: 'slashMenu',
     addProseMirrorPlugins() {
-      const items = slashItems(t);
+      const items = slashItems(t, media);
       return [
         Suggestion<SlashItem, SlashItem>({
           editor: this.editor,

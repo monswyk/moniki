@@ -1,4 +1,4 @@
-import type { Extensions } from '@tiptap/core';
+import type { Extensions, NodeViewRenderer } from '@tiptap/core';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Heading, { type Level } from '@tiptap/extension-heading';
 import Highlight from '@tiptap/extension-highlight';
@@ -8,14 +8,16 @@ import TaskList from '@tiptap/extension-task-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { common, createLowlight } from 'lowlight';
 import { BlockId } from './blockId.js';
+import { Attachment } from './attachment.js';
+import { MonikiImage } from './image.js';
 
 /**
  * The shared editor schema (docs/spec/04 "Editor schema", card 19): one
  * extension list used by the web editor (card 20), the server (validation,
  * later collaboration and conversion) and the tests. Built exclusively from
  * MIT-licensed free packages — no TipTap Pro extensions. Tables joined with
- * card 22; images, panels and the other custom blocks follow with their own
- * cards (22b, 25–26).
+ * card 22; the image and the inline attachment joined with card 22b; panels
+ * and the other custom blocks follow with their own cards (25–26).
  */
 
 /** Heading levels 1–4 (docs/spec/04). */
@@ -37,6 +39,11 @@ export interface CoreExtensionsOptions {
    * stable anchor targets (card 19, `PageContent`). Default: off — the
    * editing surface keeps plain headings. */
   headingAnchorIds?: boolean;
+  /** Node view factory for the image node (card 22b): only the editing web
+   * surface passes one (resize handles, alignment, caption input). The
+   * read-only view and every DOM-less consumer leave it unset and render the
+   * plain `figure.editor-image` HTML. */
+  imageNodeView?: NodeViewRenderer;
 }
 
 function headingExtension(options: CoreExtensionsOptions): Extensions[number] {
@@ -62,6 +69,12 @@ function headingExtension(options: CoreExtensionsOptions): Extensions[number] {
 
 /** The single source of the Moniki editor schema. */
 export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions {
+  // The editing surface injects the image NodeView (card 22b); without it
+  // the node renders the figure/figcaption HTML of `image.ts`.
+  const image =
+    options.imageNodeView === undefined
+      ? MonikiImage
+      : MonikiImage.extend({ addNodeView: () => options.imageNodeView ?? null });
   return [
     StarterKit.configure({
       // Heading is configured separately so the anchor-id rendering can be
@@ -91,6 +104,11 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     TableRow,
     TableHeader,
     TableCell,
+    // Images and inline attachment links (card 22b, docs/spec/04): uploaded
+    // files are referenced by `attachmentId` and served through the
+    // `attachments.get` route; external pasted image URLs keep their src.
+    image,
+    Attachment,
     BlockId,
   ];
 }

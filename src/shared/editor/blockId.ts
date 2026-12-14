@@ -12,8 +12,9 @@ import { v7 as uuidv7 } from 'uuid';
  * introduce a second owner of an existing id.
  */
 
-/** Block node types that carry a `blockId` (card 19 scope; tables, images and
- * custom blocks join with their own cards). */
+/** Block node types that carry a `blockId` (card 19 scope; the image joined
+ * with card 22b, panels/mermaid and the remaining custom blocks join with
+ * their own cards). */
 export const BLOCK_ID_TYPES = [
   'paragraph',
   'heading',
@@ -22,6 +23,7 @@ export const BLOCK_ID_TYPES = [
   'horizontalRule',
   'listItem',
   'taskItem',
+  'image',
 ] as const;
 
 const UUID_V7_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

@@ -10,6 +10,7 @@ import { PageEditor } from '../editor/PageEditor';
 import { useUnsavedChangesGuard } from '../editor/unsaved-guard';
 import { OverviewList, type OverviewItem } from '../components/OverviewList';
 import { PageDialog } from '../components/create-dialogs';
+import { useToast } from '../components/toast';
 import {
   BreadcrumbTrail,
   ErrorNote,
@@ -77,6 +78,9 @@ export function PageView() {
   const [draftTitle, setDraftTitle] = useState('');
   const [draftJson, setDraftJson] = useState<string | null>(null);
   const [showDiscard, setShowDiscard] = useState(false);
+  // Failed file uploads surface as a toast (card 22b); the placeholder in
+  // the editor is already gone when this fires.
+  const pushToast = useToast();
   // "Clean" baseline captured when the editor becomes ready — dirty is a
   // comparison against it, never an `onChange fired` boolean.
   const baselineRef = useRef<string | null>(null);
@@ -269,6 +273,10 @@ export function PageView() {
           <PageEditor
             key={pageId}
             content={contentDoc}
+            pageId={pageId}
+            onUploadError={(filename) =>
+              pushToast({ text: t('editor:uploadFailed', { filename }) })
+            }
             onChange={handleEditorChange}
             onReady={handleEditorReady}
           />

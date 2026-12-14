@@ -25,15 +25,9 @@ interface ErrorEnvelope {
   error?: { code?: string; message?: string; details?: unknown };
 }
 
-/** Calls an API path and returns the parsed JSON body as `T`. */
-export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const response = await fetch(path, {
-    method: options.method ?? 'GET',
-    credentials: 'include',
-    headers: options.body === undefined ? {} : { 'content-type': 'application/json' },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
-
+/** Reads any API response: parses the JSON body when present and maps a
+ * non-OK status onto `ApiError` with the server-translated message. */
+async function parseApiResponse<T>(response: Response): Promise<T> {
   const text = await response.text();
   let data: unknown = null;
   if (text.length > 0) {
@@ -56,4 +50,27 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     );
   }
   return data as T;
+}
+
+/** Calls an API path and returns the parsed JSON body as `T`. */
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await fetch(path, {
+    method: options.method ?? 'GET',
+    credentials: 'include',
+    headers: options.body === undefined ? {} : { 'content-type': 'application/json' },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  return parseApiResponse<T>(response);
+}
+
+/** POSTs a multipart FormData body (file uploads, card 22b) and returns the
+ * parsed JSON body as `T`. No content-type header here: the browser sets it
+ * together with the multipart boundary. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    credentials: 'include',
+    body: form,
+  });
+  return parseApiResponse<T>(response);
 }

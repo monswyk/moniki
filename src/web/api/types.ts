@@ -69,6 +69,16 @@ export interface Book {
   position: number;
 }
 
+/** A stored file (server `attachmentSchema`, docs/spec/03): the answer of
+ * `attachments.upload` and the shape the editor's attachment node links to. */
+export interface Attachment {
+  id: string;
+  pageId: string;
+  filename: string;
+  mime: string;
+  size: number;
+}
+
 export interface BookWithRole extends Book {
   role: ObjectRole;
   chapterCount: number;

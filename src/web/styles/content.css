@@ -206,3 +206,85 @@
   background: var(--color-surface-raised);
   font-weight: 650;
 }
+
+/* Images (card 22b, docs/spec/04): the stored figure carries the alignment
+   as data-align and an optional figcaption; the width attribute/style is
+   already on the img. `wide`/`full` widen the figure beyond the reading
+   column; `left` floats it beside the text. */
+.page-content figure.editor-image {
+  margin: var(--space-6) 0;
+}
+
+.page-content figure.editor-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+}
+
+.page-content figure.editor-image figcaption {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.page-content figure.editor-image[data-align='left'] {
+  float: left;
+  max-width: 50%;
+  margin: var(--space-1) var(--space-6) var(--space-4) 0;
+  clear: left;
+}
+
+.page-content figure.editor-image[data-align='center'] {
+  width: fit-content;
+  margin-inline: auto;
+}
+
+.page-content figure.editor-image[data-align='wide'] {
+  width: min(100% + var(--space-12), 72rem);
+  margin-left: calc(var(--space-12) / -2);
+}
+
+.page-content figure.editor-image[data-align='full'] {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+
+/* Attachment links (card 22b): inline chip with a masked file glyph (the
+   mask keeps the currentColor so themes need no second asset), filename and
+   formatted size. */
+.page-content .attachment-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  color: var(--color-accent);
+  text-decoration: none;
+  vertical-align: baseline;
+}
+
+.page-content .attachment-link:hover .attachment-link__name {
+  text-decoration: underline;
+}
+
+.page-content .attachment-link__icon {
+  flex: none;
+  align-self: center;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+.page-content .attachment-link__size {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.page-content .attachment-link--missing {
+  color: var(--color-text-muted);
+}

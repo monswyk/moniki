@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.1.28",
+  "version": "0.1.29",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "MIT",
@@ -33,6 +33,7 @@
     "@tiptap/core": "^3.35.2",
     "@tiptap/extension-code-block-lowlight": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extension-image": "3.35.2",
     "@tiptap/extension-placeholder": "3.35.2",
     "@tiptap/extension-table": "^3.35.2",
     "@tiptap/extension-task-item": "^3.35.2",
