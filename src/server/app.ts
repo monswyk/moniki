@@ -2,7 +2,9 @@ import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
 import { sql } from 'kysely';
 import { bootstrapAdmin } from './auth/bootstrap.js';
+import { createAuthContextBuilder } from './auth/context.js';
 import { startSessionCleanup } from './auth/sessions.js';
+import { registerCollab } from './collab/server.js';
 import type { AppConfig } from './config.js';
 import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
@@ -111,11 +113,14 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   for (const service of [...coreServices, ...attachmentServices, ...(deps.extraServices ?? [])]) {
     registry.register(service);
   }
+  // One auth resolution for HTTP and collaboration: the websocket route runs
+  // the same builder over the upgrade request (card 23).
+  const buildContext = deps.buildContext ?? createAuthContextBuilder(database.db);
   registerServiceRoutes(app, {
     registry,
     db: database.db,
     checker: deps.permissionChecker ?? engineChecker,
-    buildContext: deps.buildContext,
+    buildContext,
     // Session cookies go Secure only when the instance is served over https
     // (docs/spec/03).
     cookieSecure: new URL(config.baseUrl).protocol === 'https:',
@@ -125,6 +130,10 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
       baseUrl: config.baseUrl.replace(/\/+$/, ''),
     },
   });
+
+  // Collaboration (card 23): registered last so its onClose hook — flush the
+  // pending Yjs stores, then close sockets — runs before the pool is destroyed.
+  registerCollab(app, { db: database.db, buildContext, logger: app.log });
 
   return app;
 }

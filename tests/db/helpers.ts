@@ -93,8 +93,19 @@ export function requiredDatabaseUrl(): string {
   return configured;
 }
 
+/** A test database plus the URL of its scratch database. */
+export type TestDatabase = DatabaseHandle & {
+  /**
+   * Connection URL of the migrated scratch database. A test that builds an
+   * app instance without `deps.db` points `DATABASE_URL` at it, so the app
+   * opens its own pool on the same scratch database (card 23 needs a second
+   * app instance over the same data).
+   */
+  readonly databaseUrl: string;
+};
+
 /** Opens a fresh scratch database and migrates it (see the module docstring). */
-export async function testDb(options: TestDbOptions = {}): Promise<DatabaseHandle> {
+export async function testDb(options: TestDbOptions = {}): Promise<TestDatabase> {
   scratch ??= openScratch(requiredDatabaseUrl());
   const active = await scratch;
   await active.reset();
@@ -102,7 +113,7 @@ export async function testDb(options: TestDbOptions = {}): Promise<DatabaseHandl
   if (options.migrate !== false) {
     await migrateToLatest(handle.db, { kind: handle.kind });
   }
-  return handle;
+  return Object.assign(handle, { databaseUrl: active.appUrl });
 }
 
 /**
