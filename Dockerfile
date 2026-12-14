@@ -1,8 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# ---- build stage: TypeScript -> dist/ ---------------------------------------
-# The web bundle (src/web, dist/web) is added together with the web client;
-# this stage builds the server only.
+# ---- build stage: TypeScript -> dist/server, Vite -> dist/web ---------------
 FROM node:24-bookworm-slim AS build
 
 WORKDIR /app
@@ -10,10 +8,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY tsconfig.base.json tsconfig.server.json ./
+COPY tsconfig.base.json tsconfig.server.json vite.config.ts ./
 COPY src ./src
+# The web bundle inlines locales/en/*.json at build time (src/web/i18n.ts).
+COPY locales ./locales
 
-RUN npm run build:server
+RUN npm run build
 
 # ---- runtime stage -----------------------------------------------------------
 FROM node:24-bookworm-slim AS runtime
@@ -41,6 +41,8 @@ RUN npm ci --omit=dev
 
 # version.ts and i18n.ts walk up to the package.json, so /app/package.json
 # must sit above dist/; locales/ is read from the same package root.
+# dist/ carries both halves: dist/server (API) and dist/web (SPA, served by
+# src/server/web-static.ts with an SPA fallback in production).
 COPY --from=build /app/dist ./dist
 COPY locales ./locales
 COPY package.json ./package.json

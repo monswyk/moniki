@@ -48,6 +48,12 @@ const authUserOutputSchema = z.object({
   tenants: z.array(tenantSummarySchema),
 });
 
+/** `auth.me` additionally reports the profile language so the web can apply
+ * the spec 07 order (user setting, else browser, else English). */
+const meOutputSchema = authUserOutputSchema.extend({
+  user: userSummarySchema.extend({ locale: z.string() }),
+});
+
 interface TenantMembership {
   tenantId: string;
   key: string;
@@ -194,7 +200,7 @@ export const meService = defineService({
   name: 'auth.me',
   description: 'Returns the signed-in user, the current tenant and the tenant choices.',
   input: z.object({}),
-  output: authUserOutputSchema,
+  output: meOutputSchema,
   permission: { action: 'authenticated' },
   http: { method: 'GET', path: '/api/auth/me' },
   mcp: false,
@@ -208,12 +214,20 @@ export const meService = defineService({
     const memberships = await listTenantMemberships(ctx.db, user.id);
     const current =
       ctx.tenantId === null ? null : (memberships.find((m) => m.tenantId === ctx.tenantId) ?? null);
+    // `users` is instance-wide (docs/spec/03); like listTenantMemberships this
+    // is an identity-level read with no tenant to filter by.
+    const profile = await ctx.db
+      .selectFrom('users')
+      .select('locale')
+      .where('id', '=', user.id)
+      .executeTakeFirst();
     return {
       user: {
         id: user.id,
         email: user.email,
         name: user.name,
         isInstanceAdmin: user.isInstanceAdmin,
+        locale: profile?.locale ?? 'en',
       },
       tenant: current === null ? null : membershipSummary(current),
       tenants: memberships.map(membershipSummary),

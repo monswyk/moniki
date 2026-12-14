@@ -7,13 +7,14 @@ import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
 import { createLogger } from './logger.js';
 import { commit, version } from './version.js';
-import { registerI18n } from './i18n.js';
+import { packageRoot, registerI18n } from './i18n.js';
 import { registerServiceRoutes, type BuildContext } from './http/routes.js';
 import { engineChecker } from './permissions/engine.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
 import type { AnyServiceDefinition } from './services/define.js';
 import type { PermissionChecker } from './services/invoke.js';
+import { registerWebStatic, resolveDefaultWebDist } from './web-static.js';
 
 /** Optional dependencies; tests inject a database they control. */
 export interface AppDeps {
@@ -28,12 +29,20 @@ export interface AppDeps {
   /** Overrides how a request becomes a ServiceContext; the default resolves
    * user and tenant from the session cookie (src/server/auth/context.ts). */
   buildContext?: BuildContext;
+  /** Directory of the built web client (index.html + assets/). When set it is
+   * served with an SPA fallback; unset, production serves dist/web when it
+   * exists (resolveDefaultWebDist), tests and dev serve the API only. */
+  webDist?: string;
 }
 
 /** Builds the Fastify instance without starting it; used by main.ts and by tests. */
 export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   const app = Fastify({ loggerInstance: createLogger(config) });
-  registerI18n(app);
+  // The web client changes how 404s are answered (SPA fallback), so the
+  // static registration must happen before i18n installs its 404 handler.
+  const webDist = deps.webDist ?? resolveDefaultWebDist(packageRoot) ?? undefined;
+  const web = webDist === undefined ? null : registerWebStatic(app, webDist);
+  registerI18n(app, web === null ? undefined : { notFoundHandler: web.notFoundHandler });
   const database = deps.db ?? createDb(config);
 
   app.addHook('onClose', async () => {

@@ -155,6 +155,7 @@ describe('API tokens over HTTP', () => {
       email: 'ada@example.com',
       name: 'Test User',
       isInstanceAdmin: false,
+      locale: 'en',
     });
     expect(meBody.tenant.key).toBe('default');
 

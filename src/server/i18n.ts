@@ -1,7 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { FastifyBaseLogger, FastifyError, FastifyInstance, RawServerDefault } from 'fastify';
+import type {
+  FastifyBaseLogger,
+  FastifyError,
+  FastifyInstance,
+  RawServerDefault,
+  RouteHandlerMethod,
+} from 'fastify';
 import i18next, { type i18n as I18nInstance, type Resource, type TFunction } from 'i18next';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -61,7 +67,9 @@ function findPackageRoot(startDir: string): string {
   }
 }
 
-const packageRoot = findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+/** Directory holding package.json; locales/, dist/ and addons/ hang off it
+ * in every layout (src via tsx, dist/server/server via the compiled build). */
+export const packageRoot = findPackageRoot(dirname(fileURLToPath(import.meta.url)));
 
 const coreResources = loadResources(join(packageRoot, 'locales'));
 
@@ -159,10 +167,16 @@ declare module 'fastify' {
 /**
  * Wires i18n into the Fastify app: request.t resolved per request, a default
  * error handler answering { error: { code, message } } with a translated
- * message, and a 404 handler using errors:notFound.
+ * message, and a 404 handler using errors:notFound. Callers that must answer
+ * 404s differently (the web SPA fallback) pass their own handler.
  */
+export interface I18nRegistrationOptions {
+  notFoundHandler?: RouteHandlerMethod;
+}
+
 export function registerI18n<Logger extends FastifyBaseLogger>(
   app: FastifyInstance<RawServerDefault, IncomingMessage, ServerResponse<IncomingMessage>, Logger>,
+  options: I18nRegistrationOptions = {},
 ): void {
   // Default is the core-language t; the onRequest hook overwrites it per request.
   app.decorateRequest('t', getT());
@@ -172,9 +186,14 @@ export function registerI18n<Logger extends FastifyBaseLogger>(
     request.t = getT(resolveLocale(undefined, request.headers['accept-language']));
   });
 
-  app.setNotFoundHandler((request, reply) => {
-    reply.code(404).send({ error: { code: 'not_found', message: request.t('errors:notFound') } });
-  });
+  app.setNotFoundHandler(
+    options.notFoundHandler ??
+      ((request, reply) => {
+        reply
+          .code(404)
+          .send({ error: { code: 'not_found', message: request.t('errors:notFound') } });
+      }),
+  );
 
   app.setErrorHandler<FastifyError>((error, request, reply) => {
     const rawStatus = error.statusCode;

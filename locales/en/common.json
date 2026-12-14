@@ -1,3 +1,9 @@
 {
-  "appName": "Moniki"
+  "appName": "Moniki",
+  "loading": "Loading",
+  "logout": "Sign out",
+  "notFoundTitle": "Page not found",
+  "notFoundBody": "The page you requested does not exist.",
+  "welcome": "Welcome",
+  "versionLine": "Version {{version}} · commit {{commit}}"
 }

@@ -4,5 +4,5 @@
     "noEmit": true
   },
   "include": ["src/server", "src/shared", "scripts", "tests"],
-  "exclude": ["tests/fixtures"]
+  "exclude": ["tests/fixtures", "tests/web"]
 }

@@ -222,7 +222,13 @@ describe('auth HTTP flow', () => {
     });
     expect(me.statusCode).toBe(200);
     expect(me.json()).toEqual({
-      user: { id: userId, email: 'ada@example.com', name: 'Test User', isInstanceAdmin: false },
+      user: {
+        id: userId,
+        email: 'ada@example.com',
+        name: 'Test User',
+        isInstanceAdmin: false,
+        locale: 'en',
+      },
       tenant: { key: 'default', name: 'Default', role: 'admin' },
       tenants: [{ key: 'default', name: 'Default', role: 'admin' }],
     });

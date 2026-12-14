@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "MIT",
@@ -10,17 +10,22 @@
   },
   "scripts": {
     "dev": "tsx watch src/server/main.ts",
+    "dev:web": "vite",
     "build:server": "tsc -p tsconfig.server.json",
+    "build:web": "vite build",
+    "build": "npm run build:server && npm run build:web",
     "test": "vitest run",
     "test:db": "vitest run tests/db",
     "lint": "oxlint",
     "check-i18n": "tsx scripts/check-i18n.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json",
     "gate": "npm run format:check && npm run lint && npm run check-i18n && npm run typecheck && npm run test"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@tanstack/react-query": "^5.108.7",
     "argon2": "^0.45.3",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.6.2",
@@ -29,17 +34,30 @@
     "mysql2": "^3.26.6",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3",
+    "react-router": "^7.18.7",
     "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^24.10.4",
     "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "jsdom": "^31.3.0",
     "oxlint": "^1.35.0",
     "prettier": "^3.6.2",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
+    "vite": "^7.3.8",
     "vitest": "^3.2.4"
   }
 }
