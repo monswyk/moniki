@@ -46,15 +46,15 @@
 /* Tenant switcher chip (Overview.dc.html: initials + name + chevron). */
 .tenant-switch {
   align-items: center;
-  background: var(--card);
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text);
   display: inline-flex;
   gap: 8px;
-  height: 36px;
+  height: 34px;
   max-width: 16rem;
-  padding: 0 10px 0 5px;
+  padding: 0 10px;
 }
 
 .tenant-switch:hover {
@@ -64,15 +64,15 @@
 .tenant-switch__initials {
   align-items: center;
   background: var(--text);
-  border-radius: var(--radius-full);
+  border-radius: 5px;
   color: var(--panel);
   display: inline-flex;
   flex: none;
   font-size: 11px;
-  font-weight: 600;
-  height: 26px;
+  font-weight: 700;
+  height: 18px;
   justify-content: center;
-  width: 26px;
+  width: 18px;
 }
 
 .tenant-switch svg {
@@ -89,7 +89,7 @@
   color: var(--muted);
   display: inline-flex;
   flex: 1;
-  gap: 8px;
+  gap: 10px;
   height: 36px;
   margin-inline-start: auto;
   max-width: 520px;
