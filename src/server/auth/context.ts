@@ -36,8 +36,8 @@ import { extractBearerToken, findApiTokenByHash, hashApiToken, touchApiToken } f
  * deleted on sight.
  */
 export function createAuthContextBuilder(db: Kysely<Database>): BuildContext {
-  return async (request): Promise<ServiceContext> => {
-    const anonymous: ServiceContext = {
+  return async (request): Promise<Omit<ServiceContext, 'runtime'>> => {
+    const anonymous: Omit<ServiceContext, 'runtime'> = {
       tenantId: null,
       user: null,
       db,
@@ -137,7 +137,7 @@ async function tokenContext(
   db: Kysely<Database>,
   request: FastifyRequest,
   rawToken: string,
-): Promise<ServiceContext> {
+): Promise<Omit<ServiceContext, 'runtime'>> {
   const nowMsValue = Date.now();
   const token = await findApiTokenByHash(db, hashApiToken(rawToken));
   if (token === null || (token.expiresAt !== null && token.expiresAt <= nowMsValue)) {

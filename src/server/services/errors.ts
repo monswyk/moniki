@@ -21,7 +21,8 @@ export type ServiceErrorCode =
   | 'group_name_taken'
   | 'invalid_principal'
   | 'key_taken'
-  | 'invalid_move_target';
+  | 'invalid_move_target'
+  | 'file_too_large';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -153,6 +154,13 @@ export class InvalidMoveTargetError extends ServiceError {
 export class KeyTakenError extends ServiceError {
   constructor(message = 'This key is already taken') {
     super(message, 409, 'key_taken');
+  }
+}
+
+/** An uploaded file exceeds MAX_UPLOAD_MB (HTTP 413, card 21). */
+export class FileTooLargeError extends ServiceError {
+  constructor(message = 'The file exceeds the upload limit') {
+    super(message, 413, 'file_too_large');
   }
 }
 

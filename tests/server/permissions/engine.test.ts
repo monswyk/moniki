@@ -257,6 +257,10 @@ function idOf(type: RoleObjectType): string {
       return world.chapterId;
     case 'page':
       return world.pageId;
+    case 'attachment':
+      // The engine world has no attachment fixture; attachment inheritance is
+      // covered by the attachment service tests (card 21).
+      throw new Error('this fixture has no attachment');
   }
 }
 

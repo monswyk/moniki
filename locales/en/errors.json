@@ -6,5 +6,6 @@
   "forbidden": "Not allowed",
   "conflict": "Conflicts with the current state",
   "invalidMoveTarget": "This node cannot be moved to that target",
-  "tooManyAttempts": "Too many failed attempts. Try again later."
+  "tooManyAttempts": "Too many failed attempts. Try again later.",
+  "fileTooLarge": "The file exceeds the upload limit."
 }

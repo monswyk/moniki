@@ -22,8 +22,11 @@ import type { PermissionAction, PermissionObjectRef, ServiceContext } from '../s
 import { NotFoundError } from '../services/errors.js';
 import type { PermissionChecker } from '../services/invoke.js';
 
-/** Object types `effectiveRole` can resolve (spec 03 hierarchy). */
-export type RoleObjectType = 'organization' | 'project' | 'book' | 'chapter' | 'page';
+/** Object types `effectiveRole` can resolve (spec 03 hierarchy). An
+ * attachment resolves through the page it belongs to (card 21) — attachments
+ * have no grants of their own, exactly like chapters and pages. */
+export type RoleObjectType =
+  'organization' | 'project' | 'book' | 'chapter' | 'page' | 'attachment';
 
 /** Object a role is asked for. */
 export interface RoleTarget {
@@ -62,7 +65,8 @@ function isRoleObjectType(type: string): type is RoleObjectType {
     type === 'project' ||
     type === 'book' ||
     type === 'chapter' ||
-    type === 'page'
+    type === 'page' ||
+    type === 'attachment'
   );
 }
 
@@ -226,6 +230,34 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         bookId: chain.bookId,
         publicBook: chain.publicBook,
         deleted: row.deleted_at !== null || chain.chainDeleted,
+      };
+    }
+    case 'attachment': {
+      // An attachment inherits its page's book (card 21); attachments have
+      // no soft delete, so a deleted page hides them with it.
+      const row = await db
+        .selectFrom('attachments')
+        .select(['id', 'page_id'])
+        .where('id', '=', target.id)
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw notFound();
+      }
+      const page = await db
+        .selectFrom('pages')
+        .select(['id', 'book_id', 'deleted_at'])
+        .where('id', '=', row.page_id)
+        .executeTakeFirst();
+      if (page === undefined) {
+        throw notFound();
+      }
+      const chain = await fromBook(page.book_id);
+      return {
+        organizationId: chain.organizationId,
+        projectId: chain.projectId,
+        bookId: chain.bookId,
+        publicBook: chain.publicBook,
+        deleted: page.deleted_at !== null || chain.chainDeleted,
       };
     }
   }

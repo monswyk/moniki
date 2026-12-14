@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { TFunction } from 'i18next';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
+import type { StorageAdapter } from '../storage/types.js';
 import type { Database, ObjectRole, TenantRole } from '../db/schema.js';
 
 /** Object a permission check is scoped to (spec 01, service layer example). */
@@ -44,6 +45,18 @@ export interface CookieAttributes {
 /** Cookie sink injected by the REST layer; handlers never touch the reply object. */
 export type CookieSetter = (name: string, value: string, attributes: CookieAttributes) => void;
 
+/** Instance-wide runtime dependencies a handler may use besides the database
+ * (card 21). The HTTP layer injects them into every context; handlers never
+ * import configuration or storage themselves. */
+export interface ServiceRuntime {
+  /** Blob storage behind the attachment services (`STORAGE`). */
+  storage: StorageAdapter;
+  /** Upload size cap in bytes (MAX_UPLOAD_MB, card 21). */
+  maxUploadBytes: number;
+  /** Public URL without a trailing slash (BASE_URL); builds absolute links. */
+  baseUrl: string;
+}
+
 /** The caller identity part of a ServiceContext. */
 export interface ServiceUser {
   id: string;
@@ -74,6 +87,9 @@ export interface ServiceContext {
    * for session-cookie and non-HTTP calls. Later cards derive the page
    * version source "mcp" from it. */
   tokenName: string | null;
+  /** Storage adapter, upload cap and public URL; injected by the transport
+   * layer (HTTP routes today, the MCP server when it lands). */
+  runtime: ServiceRuntime;
   /** Cookie sink the REST layer injects for every HTTP call; null for other
    * sources. Handlers set cookies exclusively through it. */
   setCookie: CookieSetter | null;
@@ -88,6 +104,12 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface HttpBinding {
   method: HttpMethod;
   path: string;
+  /** The route reads its input from a `multipart/form-data` file part
+   * (card 21); the HTTP layer turns it into the service's file input. */
+  multipart?: boolean;
+  /** The service returns `{ headers, stream }` and the route answers with
+   * those headers and that stream instead of a JSON body (card 21). */
+  stream?: boolean;
 }
 
 export interface McpBinding {

@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import multipart from '@fastify/multipart';
 import { sql } from 'kysely';
 import { bootstrapAdmin } from './auth/bootstrap.js';
 import { startSessionCleanup } from './auth/sessions.js';
@@ -10,10 +11,12 @@ import { commit, version } from './version.js';
 import { packageRoot, registerI18n } from './i18n.js';
 import { registerServiceRoutes, type BuildContext } from './http/routes.js';
 import { engineChecker } from './permissions/engine.js';
+import { attachmentServices } from './services/attachments/attachments.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
 import type { AnyServiceDefinition } from './services/define.js';
 import type { PermissionChecker } from './services/invoke.js';
+import { createStorage } from './storage/fs.js';
 import { registerWebStatic, resolveDefaultWebDist } from './web-static.js';
 
 /** Optional dependencies; tests inject a database they control. */
@@ -37,7 +40,24 @@ export interface AppDeps {
 
 /** Builds the Fastify instance without starting it; used by main.ts and by tests. */
 export function buildApp(config: AppConfig, deps: AppDeps = {}) {
-  const app = Fastify({ loggerInstance: createLogger(config) });
+  // STORAGE=s3 fails here, at startup: this version has no S3 adapter and
+  // must not quietly store attachments somewhere else (card 21).
+  const storage = createStorage(config);
+  const maxUploadBytes = config.maxUploadMb * 1024 * 1024;
+  const app = Fastify({
+    loggerInstance: createLogger(config),
+    // JSON bodies also carry MCP-style base64 uploads, so the body cap fits
+    // the encoded form of MAX_UPLOAD_MB plus slack for the surrounding JSON.
+    bodyLimit: Math.ceil((maxUploadBytes * 4) / 3) + 1024 * 1024,
+  });
+  // Multipart uploads (card 21). The route re-checks the cap while reading,
+  // so the plugin limit is defence in depth; `files: 1` matches "one file".
+  // The plugin must not throw its own error at the limit — the route detects
+  // truncation and answers the mapped 413 envelope instead.
+  app.register(multipart, {
+    throwFileSizeLimit: false,
+    limits: { fileSize: maxUploadBytes, files: 1, fields: 4 },
+  });
   // The web client changes how 404s are answered (SPA fallback), so the
   // static registration must happen before i18n installs its 404 handler.
   const webDist = deps.webDist ?? resolveDefaultWebDist(packageRoot) ?? undefined;
@@ -85,7 +105,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   });
 
   const registry = createRegistry();
-  for (const service of [...coreServices, ...(deps.extraServices ?? [])]) {
+  for (const service of [...coreServices, ...attachmentServices, ...(deps.extraServices ?? [])]) {
     registry.register(service);
   }
   registerServiceRoutes(app, {
@@ -96,6 +116,11 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     // Session cookies go Secure only when the instance is served over https
     // (docs/spec/03).
     cookieSecure: new URL(config.baseUrl).protocol === 'https:',
+    runtime: {
+      storage,
+      maxUploadBytes,
+      baseUrl: config.baseUrl.replace(/\/+$/, ''),
+    },
   });
 
   return app;

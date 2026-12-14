@@ -23,7 +23,9 @@ export const testUser: ServiceUser = {
   tenantRole: 'user',
 };
 
-/** ServiceContext for unit tests; override any field per case. */
+/** ServiceContext for unit tests; override any field per case. The default
+ * runtime has no storage — unit tests that reach file operations must inject
+ * one, so a forgotten injection fails loudly instead of touching disk. */
 export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceContext {
   return {
     tenantId: 'tenant-1',
@@ -37,6 +39,18 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
     sessionId: null,
     tokenName: null,
     setCookie: null,
+    runtime: {
+      storage: {
+        put: () => Promise.reject(new Error('test context has no storage')),
+        delete: () => Promise.reject(new Error('test context has no storage')),
+        exists: () => Promise.reject(new Error('test context has no storage')),
+        get: () => {
+          throw new Error('test context has no storage');
+        },
+      },
+      maxUploadBytes: 50 * 1024 * 1024,
+      baseUrl: 'https://wiki.example.com',
+    },
     ...overrides,
   };
 }

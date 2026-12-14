@@ -9,7 +9,7 @@ stderr (variable name and reason, never the value itself) and the process exits 
 | `DATABASE_URL` | yes | — | Database connection string: `postgres://…`, `mysql://…` or `sqlite:/data/moniki.db`. |
 | `BASE_URL` | yes | — | Public URL of this instance, e.g. `https://wiki.example.com`. |
 | `SECRET_KEY` | yes | — | Signing secret for sessions and tokens; at least 32 characters. |
-| `STORAGE` | no | `fs` | Attachment storage: `fs` (files under `DATA_DIR/files`) or `s3`. |
+| `STORAGE` | no | `fs` | Attachment storage: `fs` (files under `DATA_DIR/files`) or `s3`. `s3` is not implemented in this version — `STORAGE=s3` aborts startup with an error. |
 | `S3_ENDPOINT` | only with `STORAGE=s3` | — | S3 endpoint URL. |
 | `S3_BUCKET` | only with `STORAGE=s3` | — | S3 bucket name. |
 | `S3_ACCESS_KEY` | only with `STORAGE=s3` | — | S3 access key id. |
@@ -22,6 +22,7 @@ stderr (variable name and reason, never the value itself) and the process exits 
 | `PORT` | no | `3000` | HTTP listen port (1–65535). |
 | `LOG_LEVEL` | no | `info` | Log level: `fatal`, `error`, `warn`, `info`, `debug` or `trace`. |
 | `DATA_DIR` | no | `/data` | Data directory for uploads and the SQLite database. The Docker image runs as uid 1000: the directory (or the host path mapped to `/data`) must be writable by uid 1000, otherwise startup fails with `unable to open database file` — see [installation.md](installation.md). |
+| `MAX_UPLOAD_MB` | no | `50` | Upload size cap per attachment file in megabytes (integer ≥ 1). Oversized uploads answer `413`. |
 
 `MONIKI_ADMIN_EMAIL` and `MONIKI_ADMIN_PASSWORD` must be set together or not at all. `S3_*`
 variables that are set while `STORAGE=fs` are ignored.

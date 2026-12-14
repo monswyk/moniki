@@ -36,6 +36,8 @@ export interface AppConfig {
   port: number;
   logLevel: LogLevel;
   dataDir: string;
+  /** Upload size cap in megabytes (MAX_UPLOAD_MB, default 50). */
+  maxUploadMb: number;
 }
 
 /** Raised for invalid configuration; each problem is one English line naming the variable. */
@@ -97,6 +99,12 @@ const envSchema = z
       })
       .default('info'),
     DATA_DIR: z.string().default('/data'),
+    MAX_UPLOAD_MB: z
+      .string()
+      .refine((value) => /^\d+$/.test(value) && Number(value) >= 1, {
+        error: 'must be an integer of at least 1',
+      })
+      .default('50'),
   })
   .superRefine((value, ctx) => {
     const addProblem = (name: string, message: string) =>
@@ -215,6 +223,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     port: Number(data.PORT),
     logLevel: data.LOG_LEVEL,
     dataDir: data.DATA_DIR,
+    maxUploadMb: Number(data.MAX_UPLOAD_MB),
   };
 
   return deepFreeze(config);
