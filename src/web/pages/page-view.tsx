@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import type { Editor, JSONContent } from '@tiptap/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
-import { rootChildren, usePage, useTreeRoot } from '../api/queries';
+import { useNavigate, useParams } from 'react-router';
+import { rootChildren, usePage, usePagePublish, useTreeRoot } from '../api/queries';
 import { isPageContentEmpty } from '../api/types';
 import { pageHref, parsePageParam } from '../routes';
 import { PageContent } from '../components/PageContent';
+import { PageEditor } from '../editor/PageEditor';
+import { useUnsavedChangesGuard } from '../editor/unsaved-guard';
 import { OverviewList, type OverviewItem } from '../components/OverviewList';
 import { PageDialog } from '../components/create-dialogs';
 import {
@@ -16,21 +19,160 @@ import {
   useTenantCrumb,
 } from './shared';
 
+/** The stored JSON becomes the editor's starting document; anything that is
+ * not a doc (legacy rows) starts with an empty paragraph. */
+function parseContentDoc(contentJson: string | null): JSONContent {
+  if (contentJson !== null) {
+    try {
+      const parsed: unknown = JSON.parse(contentJson);
+      if (parsed !== null && typeof parsed === 'object' && (parsed as JSONContent).type === 'doc') {
+        return parsed as JSONContent;
+      }
+    } catch {
+      // fall through to the empty document
+    }
+  }
+  return { type: 'doc', content: [{ type: 'paragraph' }] };
+}
+
+/** Keystrokes inside text inputs (or the editor itself) never trigger the
+ * global `E` shortcut (card 20). */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  return (
+    target.isContentEditable ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT'
+  );
+}
+
 /**
  * `/page/:pageId-:slug?` — the page view: title, breadcrumb, status. An
  * empty document shows the i18n hint "No content yet"; real published
  * documents render through `PageContent` read-only (card 19). Existing
  * sub-pages are listed under the content; "New" adds a sub-page for editors.
+ *
+ * Editing (card 20, docs/spec/04): "Edit" or the `E` key switches this same
+ * view into the TipTap editor without navigation; the title becomes an
+ * inline field. "Publish" posts the editor JSON to `pages.publish` (the
+ * server bumps `version`), "Cancel" with unsaved changes asks first, and
+ * navigating away or reloading while dirty is guarded.
  */
 export function PageView() {
   const { t } = useTranslation();
   const { tenantKey = '', pageParam = '' } = useParams<{ tenantKey: string; pageParam: string }>();
   const { pageId } = parsePageParam(pageParam);
+  const navigate = useNavigate();
   const [showNew, setShowNew] = useState(false);
   const tenantCrumb = useTenantCrumb(tenantKey);
   const page = usePage(pageId);
   const tree = useTreeRoot('page', pageId);
   const contentJson = page.data?.contentJson ?? null;
+
+  // --- edit mode (card 20) -------------------------------------------------
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftJson, setDraftJson] = useState<string | null>(null);
+  const [showDiscard, setShowDiscard] = useState(false);
+  // "Clean" baseline captured when the editor becomes ready — dirty is a
+  // comparison against it, never an `onChange fired` boolean.
+  const baselineRef = useRef<string | null>(null);
+  const pendingHrefRef = useRef<string | null>(null);
+  const publish = usePagePublish();
+
+  const canEdit = page.data?.role === 'editor' || page.data?.role === 'admin';
+  const contentDoc = useMemo(() => parseContentDoc(contentJson), [contentJson]);
+  const dirty =
+    (draftJson !== null && draftJson !== baselineRef.current) ||
+    (editing && page.data !== undefined && draftTitle !== page.data.title);
+
+  const enterEdit = useCallback(() => {
+    if (page.data === undefined) {
+      return;
+    }
+    setDraftTitle(page.data.title);
+    setDraftJson(null);
+    baselineRef.current = null;
+    setShowDiscard(false);
+    publish.reset();
+    setEditing(true);
+  }, [page.data, publish]);
+
+  const exitEdit = useCallback(() => {
+    setEditing(false);
+    setShowDiscard(false);
+    setDraftJson(null);
+    baselineRef.current = null;
+    pendingHrefRef.current = null;
+  }, []);
+
+  // Leaving the page while dirty: remember the target, ask first.
+  useUnsavedChangesGuard(editing && dirty, (href) => {
+    pendingHrefRef.current = href;
+    setShowDiscard(true);
+  });
+
+  // `E` enters edit mode (read mode only, never inside inputs).
+  useEffect(() => {
+    if (!canEdit || editing || showNew) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) {
+        return;
+      }
+      if (isTypingTarget(event.target)) {
+        return;
+      }
+      if (event.key.toLowerCase() !== 'e') {
+        return;
+      }
+      event.preventDefault();
+      enterEdit();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [canEdit, editing, showNew, enterEdit]);
+
+  const handleEditorReady = useCallback((editor: Editor) => {
+    baselineRef.current = JSON.stringify(editor.getJSON());
+  }, []);
+  const handleEditorChange = useCallback((doc: JSONContent) => {
+    setDraftJson(JSON.stringify(doc));
+  }, []);
+
+  const onCancel = (): void => {
+    if (dirty) {
+      setShowDiscard(true);
+    } else {
+      exitEdit();
+    }
+  };
+  const keepEditing = (): void => {
+    setShowDiscard(false);
+    pendingHrefRef.current = null;
+  };
+  const confirmDiscard = (): void => {
+    const href = pendingHrefRef.current;
+    exitEdit();
+    if (href !== null) {
+      navigate(href);
+    }
+  };
+  const onPublish = (): void => {
+    const doc: JSONContent =
+      draftJson === null ? contentDoc : (JSON.parse(draftJson) as JSONContent);
+    publish.mutate(
+      { pageId, contentJson: doc, title: draftTitle },
+      { onSuccess: () => exitEdit() },
+    );
+  };
+  // --------------------------------------------------------------------------
 
   const crumbs = (() => {
     if (page.data === undefined) {
@@ -75,19 +217,62 @@ export function PageView() {
   return (
     <>
       <BreadcrumbTrail crumbs={crumbs} />
-      <SectionHeader
-        title={page.data?.title ?? t('common:loading')}
-        badge={badge}
-        actions={
-          page.data !== undefined && (page.data.role === 'editor' || page.data.role === 'admin') ? (
-            <NewButton onClick={() => setShowNew(true)} label={t('tree:newSubpage')} />
-          ) : undefined
-        }
-      />
+      {editing ? (
+        <div className="page-edit-header">
+          <input
+            className="page-title-input"
+            value={draftTitle}
+            aria-label={t('editor:titleLabel')}
+            onChange={(event) => setDraftTitle(event.target.value)}
+          />
+          <div className="page-editor-actions">
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={publish.isPending || !dirty}
+              onClick={onPublish}
+            >
+              {publish.isPending ? t('editor:publishing') : t('editor:publish')}
+            </button>
+            <button type="button" className="btn" onClick={onCancel}>
+              {t('editor:cancel')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <SectionHeader
+          title={page.data?.title ?? t('common:loading')}
+          badge={badge}
+          actions={
+            canEdit ? (
+              <>
+                <button type="button" className="btn" onClick={enterEdit}>
+                  {t('editor:edit')}
+                </button>
+                <NewButton onClick={() => setShowNew(true)} label={t('tree:newSubpage')} />
+              </>
+            ) : undefined
+          }
+        />
+      )}
       {page.isPending ? (
         <LoadingNote />
       ) : page.isError ? (
         <ErrorNote error={page.error} />
+      ) : editing ? (
+        <>
+          {publish.isError && (
+            <p className="dialog__error" role="alert">
+              {publish.error instanceof Error ? publish.error.message : String(publish.error)}
+            </p>
+          )}
+          <PageEditor
+            key={pageId}
+            content={contentDoc}
+            onChange={handleEditorChange}
+            onReady={handleEditorReady}
+          />
+        </>
       ) : (
         <>
           {contentJson !== null && !isPageContentEmpty(contentJson) ? (
@@ -106,8 +291,29 @@ export function PageView() {
           )}
         </>
       )}
-      {showNew && (
+      {showNew && !editing && (
         <PageDialog placement={{ parentPageId: pageId }} onClose={() => setShowNew(false)} />
+      )}
+      {showDiscard && (
+        <div className="dialog-scrim" data-testid="discard-dialog">
+          <div
+            className="dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={t('editor:discardTitle')}
+          >
+            <h2 className="dialog__title">{t('editor:discardTitle')}</h2>
+            <p>{t('editor:unsavedWarning')}</p>
+            <div className="dialog__actions">
+              <button type="button" className="btn" onClick={keepEditing}>
+                {t('editor:discardKeep')}
+              </button>
+              <button type="button" className="btn btn--primary" onClick={confirmDiscard}>
+                {t('editor:discardConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

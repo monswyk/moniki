@@ -675,3 +675,187 @@ describe('Page services over HTTP', () => {
     expect(crossGet.statusCode).toBe(404);
   });
 });
+
+describe('pages.publish (card 20)', () => {
+  beforeEach(() => {
+    resetLoginRateLimiter();
+  });
+
+  const world = async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    return { app, db, tenantId, ada, cookie, bookId };
+  };
+
+  it('bumps the version, writes page_versions and publishes the content', async () => {
+    const { app, db, tenantId, ada, cookie, bookId } = await world();
+    const created = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload: { bookId, title: 'Draft Page' },
+        headers: { cookie },
+      })
+    ).json() as PageJson;
+
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello' }] }],
+    };
+    const published = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: doc },
+      headers: { cookie },
+    });
+    expect(published.statusCode).toBe(200);
+    expect(published.json()).toEqual({ version: 1 });
+
+    const row = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select(['content_json', 'status', 'version', 'title', 'slug', 'updated_by'])
+      .where('id', '=', created.id)
+      .executeTakeFirstOrThrow();
+    expect(row.content_json).toBe(JSON.stringify(doc));
+    expect(row.status).toBe('published');
+    expect(row.version).toBe(1);
+    expect(row.title).toBe('Draft Page');
+    expect(row.slug).toBe('draft-page');
+    expect(row.updated_by).toBe(ada);
+
+    const versions = await scoped(db, tenantId)
+      .selectFrom('page_versions')
+      .select(['version', 'source', 'author_id', 'title', 'content_json'])
+      .where('page_id', '=', created.id)
+      .orderBy('version', 'asc')
+      .execute();
+    expect(versions).toHaveLength(1);
+    expect(versions[0]).toMatchObject({
+      version: 1,
+      source: 'ui',
+      author_id: ada,
+      title: 'Draft Page',
+      content_json: JSON.stringify(doc),
+    });
+
+    // A second publish with a new title bumps again and re-derives the slug.
+    const doc2 = {
+      type: 'doc',
+      content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'H' }] }],
+    };
+    const again = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: doc2, title: 'Grüne Wiese' },
+      headers: { cookie },
+    });
+    expect(again.json()).toEqual({ version: 2 });
+    const renamed = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select(['title', 'slug', 'version'])
+      .where('id', '=', created.id)
+      .executeTakeFirstOrThrow();
+    expect(renamed).toEqual({ title: 'Grüne Wiese', slug: 'gruene-wiese', version: 2 });
+    const allVersions = await scoped(db, tenantId)
+      .selectFrom('page_versions')
+      .select('version')
+      .where('page_id', '=', created.id)
+      .execute();
+    expect(
+      allVersions
+        .map((v) => v.version)
+        .sort((a, b) => a - b)
+        .join(','),
+    ).toBe('1,2');
+  });
+
+  it('rejects invalid content with 400 and leaves the page untouched', async () => {
+    const { app, db, tenantId, cookie, bookId } = await world();
+    const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const created = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload: { bookId, title: 'Immutable', contentJson: doc },
+        headers: { cookie },
+      })
+    ).json() as PageJson;
+
+    const bad = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: { type: 'doc', content: [{ type: 'mermaid' }] } },
+      headers: { cookie },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(errorCode(bad)).toBe('validation_error');
+
+    const row = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select(['content_json', 'status', 'version'])
+      .where('id', '=', created.id)
+      .executeTakeFirstOrThrow();
+    expect(row.content_json).toBe(JSON.stringify(doc));
+    expect(row.status).toBe('draft');
+    expect(row.version).toBe(0);
+    const rows = await scoped(db, tenantId)
+      .selectFrom('page_versions')
+      .select('id')
+      .where('page_id', '=', created.id)
+      .execute();
+    expect(rows).toHaveLength(0);
+  });
+
+  it('requires edit and reaches only live pages of the tenant', async () => {
+    const { app, db, tenantId, cookie, bookId } = await world();
+    const bob = await seedUser(db, 'bob@example.com', 'Bob');
+    await seedMembership(db, tenantId, bob, 'user');
+    await seedGrant(db, tenantId, 'book', bookId, bob, 'reader');
+    const bobCookie = await signIn(app, 'bob@example.com');
+    const created = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload: { bookId, title: 'Guarded' },
+        headers: { cookie },
+      })
+    ).json() as PageJson;
+    const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+    const denial = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: doc },
+      headers: { cookie: bobCookie },
+    });
+    expect(denial.statusCode).toBe(403);
+    expect(errorCode(denial)).toBe('forbidden');
+
+    const anon = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: doc },
+    });
+    expect(anon.statusCode).toBe(401);
+
+    // A page of another tenant is a 404, not a leak.
+    const otherTenant = await seedTenant(db, 'other');
+    const otherOrg = await seedOrganization(db, otherTenant, 'org-x');
+    const otherProject = await seedProject(db, otherTenant, otherOrg, 'p-x');
+    const otherBook = await seedBook(db, otherTenant, otherProject, 'Foreign Book');
+    const foreignPage = await seedPage(db, otherTenant, otherBook, { title: 'Foreign' });
+    const cross = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${foreignPage}/publish`,
+      payload: { contentJson: doc },
+      headers: { cookie },
+    });
+    expect(cross.statusCode).toBe(404);
+  });
+});

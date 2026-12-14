@@ -12,13 +12,13 @@ import { nextPosition } from '../hierarchy/position.js';
 
 /**
  * Page structure services (docs/spec/02 Placement rules, docs/spec/04
- * "Publish and versions"; card 14). This card covers only the structure:
- * a page is created as a `draft` at version 0 with its content stored as
- * text, and read back with its breadcrumb. Content editing, publishing and
- * the version history arrive in later cards — publish will write
- * `content_json`, bump `version` and insert `page_versions` (spec 04), and
- * readers only ever see published pages (spec 04), which `pages.get`
- * enforces with 404 so drafts stay editor-only.
+ * "Publish and versions"; cards 14 and 20). A page is created as a `draft`
+ * at version 0 with its content stored as text, and read back with its
+ * breadcrumb. `pages.publish` (card 20) writes `content_json`, bumps
+ * `version` and inserts `page_versions` (spec 04), and readers only ever
+ * see published pages (spec 04), which `pages.get` enforces with 404 so
+ * drafts stay editor-only. The version history endpoints arrive in a
+ * later card.
  *
  * Placement (spec 02): exactly one of `bookId` (top level in a book),
  * `chapterId` (chapter top level) or `parentPageId` (sub-page) — other
@@ -441,5 +441,95 @@ export const pagesGetService = defineService({
   },
 });
 
+/** Content plus optional title rename for one publish (card 20). The
+ * content is `z.unknown()` because the editor schema — not Zod — decides
+ * what a valid document is (`validateDoc`), same doctrine as `pages.create`. */
+const publishInputSchema = z.object({
+  id: idSchema,
+  contentJson: z.unknown(),
+  title: titleSchema.optional(),
+});
+
+export const pagesPublishService = defineService({
+  name: 'pages.publish',
+  description:
+    'Publishes a page: validates contentJson against the shared editor schema, stores it, increments the version, marks the page published and records a page_versions row (source: the call channel). Optionally renames the page in the same step; a renamed page gets a new URL slug. Requires edit on the book.',
+  input: publishInputSchema,
+  output: z.object({ version: z.number().int() }),
+  // The engine resolves pages through their book (spec 03: pages have no
+  // own grants), so this is the `edit` gate of spec 04 — readers get 403.
+  permission: {
+    action: 'edit',
+    object: (input) => ({ type: 'page', id: input.id }),
+  },
+  http: { method: 'POST', path: '/api/pages/:id/publish' },
+  mcp: { tool: 'publish_page' },
+  handler: async (ctx, input) => {
+    const { tenantId } = requireTenantContext(ctx, 'Publishing pages');
+    // The document decides 400 vs. accepted before anything is read or
+    // written, so an invalid doc cannot bump a version half-way (same
+    // ordering doctrine as `pages.create`, card 19).
+    try {
+      validateDoc(input.contentJson);
+    } catch (error) {
+      throw new ValidationError([
+        {
+          path: 'contentJson',
+          message: error instanceof Error ? error.message : String(error),
+        },
+      ]);
+    }
+    // Lookups run before the transaction opens: on SQLite it owns the only
+    // connection, so a read through `ctx.db` inside it would wait forever.
+    const page = await livePageRow(ctx.db, tenantId, input.id);
+    if (page === undefined) {
+      throw new NotFoundError();
+    }
+    const title = input.title ?? page.title;
+    // Slugs are derived from the title and carry no uniqueness constraint
+    // (card 14): a new slug only appears when the title actually changed.
+    const slug =
+      input.title !== undefined && input.title !== page.title ? slugify(title) : page.slug;
+    const version = page.version + 1;
+    const contentJson = JSON.stringify(input.contentJson);
+    const now = ctx.now().getTime();
+    const authorId = ctx.user!.id;
+    return ctx.db.transaction().execute(async (trx) => {
+      const db = scoped(trx, tenantId);
+      await db
+        .updateTable('pages')
+        .set({
+          content_json: contentJson,
+          title,
+          slug,
+          version,
+          status: 'published',
+          updated_at: now,
+          updated_by: authorId,
+        })
+        .where('id', '=', input.id)
+        .where('deleted_at', 'is', null)
+        .execute();
+      await db
+        .insertInto('page_versions', {
+          id: newId(),
+          page_id: input.id,
+          version,
+          title,
+          content_json: contentJson,
+          author_id: authorId,
+          // Spec 04: the version remembers how it arrived — ui, mcp or import.
+          source: ctx.source,
+          created_at: now,
+          updated_at: now,
+          created_by: authorId,
+          updated_by: authorId,
+        })
+        .execute();
+      return { version };
+    });
+  },
+});
+
 /** Page services registered with every instance. */
-export const pageServices = [pagesCreateService, pagesGetService];
+export const pageServices = [pagesCreateService, pagesGetService, pagesPublishService];

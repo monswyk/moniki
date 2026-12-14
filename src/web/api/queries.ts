@@ -158,6 +158,37 @@ export function usePage(id: string | undefined): UseQueryResult<PageWithContent>
   });
 }
 
+export interface PublishPageVariables {
+  pageId: string;
+  contentJson: unknown;
+  title?: string;
+}
+
+/** `pages.publish` (card 20): stores the editor JSON as the published
+ * content and bumps the version. A title change re-derives the slug and
+ * the tree shows titles, so both caches are invalidated. */
+export function usePagePublish(): UseMutationResult<
+  { version: number },
+  Error,
+  PublishPageVariables
+> {
+  const queryClient = useQueryClient();
+  return useMutation<{ version: number }, Error, PublishPageVariables>({
+    mutationFn: (vars) =>
+      api<{ version: number }>(`/api/pages/${vars.pageId}/publish`, {
+        method: 'POST',
+        body: {
+          contentJson: vars.contentJson,
+          ...(vars.title === undefined ? {} : { title: vars.title }),
+        },
+      }),
+    onSuccess: (_result, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['page', vars.pageId] });
+      void queryClient.invalidateQueries({ queryKey: ['tree'] });
+    },
+  });
+}
+
 /** Invalidates everything this card renders after a create mutation: the
  * whole tree cache plus the list/get caches of every object kind. */
 export function useInvalidateContent() {

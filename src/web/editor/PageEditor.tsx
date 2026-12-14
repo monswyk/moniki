@@ -1,0 +1,164 @@
+import { useEffect, useMemo } from 'react';
+import type { Editor, Extensions, JSONContent } from '@tiptap/core';
+import { Extension, InputRule } from '@tiptap/core';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { BubbleMenu } from '@tiptap/react/menus';
+import Placeholder from '@tiptap/extension-placeholder';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { coreExtensions } from '../../shared/editor/extensions';
+import { ensureBlockIds } from '../../shared/editor/blockId';
+import { SlashMenu } from './slash-menu';
+import { BubbleToolbar, applyLinkPrompt } from './toolbar';
+
+/**
+ * The editable page editor (card 20, docs/spec/04). It composes the SHARED
+ * extension set from `src/shared/editor/extensions.ts` — the read-only view
+ * (card 19) renders with the same schema — and adds only web-side UX
+ * extensions: placeholder, slash menu, Confluence-style shortcuts. The
+ * bubble toolbar is a React overlay driven by the BubbleMenu plugin.
+ *
+ * Collaboration (cards 23–24) injects Yjs extensions through `extensions`
+ * and will replace the local onChange/baseline flow; nothing here owns the
+ * document lifecycle beyond the component.
+ */
+
+/** The toolbar only shows for a real text selection outside code blocks. */
+function shouldShowToolbar({
+  editor,
+  from,
+  to,
+}: {
+  editor: Editor;
+  from: number;
+  to: number;
+}): boolean {
+  return editor.isEditable && from !== to && !editor.isActive('codeBlock');
+}
+
+/**
+ * The full editor extension set. `injected` is the seam the collaboration
+ * cards use for the Yjs bindings (docs/spec/04: realtime replaces the local
+ * editing state) — kept last so collab extensions can override UX plugins.
+ */
+export function pageEditorExtensions(t: TFunction, injected: Extensions = []): Extensions {
+  const shortcuts = Extension.create({
+    name: 'pageEditorShortcuts',
+    addKeyboardShortcuts() {
+      return {
+        // Confluence set (card 20): Cmd/Ctrl+B/I/U ship with the mark
+        // extensions, Cmd+Alt+1..4 with Heading; only the link prompt and
+        // paragraph reset need explicit bindings.
+        'Mod-k': ({ editor }) => applyLinkPrompt(editor, t),
+        'Mod-Alt-0': () => this.editor.chain().focus().setParagraph().run(),
+      };
+    },
+  });
+  const taskShortcut = Extension.create({
+    name: 'taskMarkdownShortcut',
+    addInputRules() {
+      return [
+        // `[] ` / `[x] ` at the start of a paragraph starts a task item —
+        // the markdown shortcut of card 20; `@tiptap/extension-task-item`
+        // ships no input rule of its own.
+        new InputRule({
+          find: /^\[( |x|X)?\]\s$/,
+          handler: ({ state, range, match, chain }) => {
+            const $pos = state.doc.resolve(range.from);
+            if ($pos.depth !== 1 || $pos.node(1).type.name !== 'paragraph') {
+              return;
+            }
+            const nodeStart = $pos.before(1);
+            const nodeEnd = nodeStart + $pos.node(1).nodeSize;
+            const rest = state.doc.textBetween(range.to, $pos.end());
+            const checked = match[1] === 'x' || match[1] === 'X';
+            // Built from JSON so the schema validates the shape itself
+            // (taskItem content is "paragraph block*" — start it with one).
+            const list = state.schema.nodeFromJSON({
+              type: 'taskList',
+              content: [
+                {
+                  type: 'taskItem',
+                  attrs: { checked },
+                  content: [
+                    {
+                      type: 'paragraph',
+                      content: rest.length > 0 ? [{ type: 'text', text: rest }] : [],
+                    },
+                  ],
+                },
+              ],
+            });
+            chain()
+              .command(({ tr }) => tr.replaceWith(nodeStart, nodeEnd, list) && true)
+              .run();
+          },
+        }),
+      ];
+    },
+  });
+  return [
+    ...coreExtensions(),
+    Placeholder.configure({ placeholder: t('editor:placeholder') }),
+    SlashMenu(t),
+    shortcuts,
+    taskShortcut,
+    ...injected,
+  ];
+}
+
+export interface PageEditorProps {
+  /** Initial document; the component takes ownership from here on (the
+   * caller keeps the published copy elsewhere). */
+  content: JSONContent;
+  /** Extra extensions appended after the core set (collab seam). */
+  extensions?: Extensions;
+  onChange?: (doc: JSONContent) => void;
+  /** Fired once the editor exists and existing blocks carry their ids —
+   * the moment a caller should capture its "clean" baseline. */
+  onReady?: (editor: Editor) => void;
+}
+
+export function PageEditor({ content, extensions, onChange, onReady }: PageEditorProps) {
+  const { t } = useTranslation();
+  const fullExtensions = useMemo(() => pageEditorExtensions(t, extensions ?? []), [t, extensions]);
+  const editor = useEditor(
+    {
+      autofocus: false,
+      editable: true,
+      extensions: fullExtensions,
+      content,
+      onCreate: ({ editor: created }) => {
+        // Assign block ids once at mount so the baseline and every later
+        // save contain ids (shared/editor/blockId) without the first
+        // keystroke counting as an edit.
+        const tr = created.state.tr;
+        if (ensureBlockIds(tr)) {
+          created.view.dispatch(tr);
+        }
+      },
+      onUpdate: ({ editor: updated }) => {
+        onChange?.(updated.getJSON());
+      },
+    },
+    [fullExtensions],
+  );
+
+  useEffect(() => {
+    if (editor !== null) {
+      onReady?.(editor);
+    }
+  }, [editor, onReady]);
+
+  if (editor === null) {
+    return null;
+  }
+  return (
+    <div className="page-content page-editor" data-testid="page-editor">
+      <EditorContent editor={editor} />
+      <BubbleMenu editor={editor} shouldShow={shouldShowToolbar}>
+        <BubbleToolbar editor={editor} />
+      </BubbleMenu>
+    </div>
+  );
+}
