@@ -1,0 +1,247 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { installCleanup, mockFetch, renderApp } from './helpers';
+
+installCleanup();
+
+/**
+ * Card 17: the navigation tree consumes `tree.get` — nested rendering from a
+ * mocked API, lazy expansion on user action, keyboard navigation per the
+ * ARIA tree pattern, draft marking and role-gated "+" buttons. The book
+ * route is the fixture: the tree roots at the book and shows its chapters
+ * and top-level pages.
+ */
+
+// Entity ids are UUIDv7 (36 characters); the page route splits id and slug
+// at the fixed length, so fixtures must respect it.
+const org1 = '01927abf-0000-7000-8000-000000000001';
+const prj1 = '01927abf-0000-7000-8000-000000000002';
+const book1 = '01927abf-0000-7000-8000-000000000003';
+const ch1 = '01927abf-0000-7000-8000-000000000004';
+const pg1 = '01927abf-0000-7000-8000-000000000005';
+
+const me = {
+  user: { id: 'u-1', email: 'ada@example.com', name: 'Ada', isInstanceAdmin: false, locale: 'en' },
+  tenant: { key: 'acme', name: 'Acme', role: 'admin' },
+  tenants: [{ key: 'acme', name: 'Acme', role: 'admin' }],
+};
+
+function bookStub(role: string) {
+  return {
+    id: book1,
+    projectId: prj1,
+    name: 'Handbuch',
+    description: null,
+    coverAttachmentId: null,
+    isPublic: false,
+    position: 1024,
+    role,
+    chapterCount: 1,
+    pageCount: 1,
+  };
+}
+
+const bookTree = {
+  nodes: [
+    { type: 'chapter', id: ch1, title: 'Chapter One', position: 1024, hasChildren: true },
+    {
+      type: 'page',
+      id: pg1,
+      title: 'Release Notes',
+      position: 2048,
+      hasChildren: false,
+      status: 'published',
+    },
+  ],
+};
+
+const chapterTree = {
+  nodes: [
+    {
+      type: 'page',
+      id: '01927abf-0000-7000-8000-000000000009',
+      title: 'Child Page',
+      position: 1024,
+      hasChildren: false,
+      status: 'draft',
+    },
+  ],
+};
+
+function bookStubs(bookRole: string) {
+  return {
+    'GET /api/auth/me': { body: me },
+    'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
+    [`GET /api/books/${book1}`]: { body: bookStub(bookRole) },
+    [`GET /api/projects/${prj1}`]: {
+      body: {
+        id: prj1,
+        organizationId: org1,
+        key: 'proj',
+        name: 'Proj',
+        description: null,
+        position: 1024,
+        role: 'admin',
+      },
+    },
+    [`GET /api/organizations/${org1}`]: {
+      body: {
+        id: org1,
+        key: 'acme-org',
+        name: 'Org',
+        description: null,
+        position: 1024,
+        role: 'admin',
+      },
+    },
+    [`GET /api/books/${book1}/chapters`]: { body: { chapters: [] } },
+    [`GET /api/tree?rootType=book&rootId=${book1}&depth=2`]: { body: bookTree },
+    [`GET /api/tree?rootType=chapter&rootId=${ch1}&depth=2`]: { body: chapterTree },
+  };
+}
+
+/** The sidebar element hosting the tree. */
+function treeElement(): HTMLElement {
+  const element = document.querySelector<HTMLElement>('.nav-tree');
+  if (element === null) {
+    throw new Error('tree container missing');
+  }
+  return element;
+}
+
+/** Waits until the tree root rows are rendered (data landed). */
+async function treeReady(): Promise<HTMLElement> {
+  await waitFor(() => expect(document.querySelector('.nav-tree ul.tree')).not.toBeNull());
+  return treeElement();
+}
+
+describe('navigation tree', () => {
+  it('renders nested nodes from the mocked tree service', async () => {
+    mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+    expect(within(tree).getByText('Release Notes')).toBeTruthy();
+    const items = within(tree).getAllByRole('treeitem');
+    expect(items.length).toBe(2);
+    for (const item of items) {
+      expect(item.getAttribute('aria-level')).toBe('1');
+    }
+  });
+
+  it('loads children lazily on expand and marks drafts', async () => {
+    const fetchMock = mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+    expect(within(tree).queryByText('Child Page')).toBeNull();
+    const before = fetchMock.mock.calls.length;
+
+    fireEvent.click(within(tree).getByLabelText('Expand'));
+
+    await within(tree).findByText('Child Page');
+    const calls = fetchMock.mock.calls.slice(before).map((call) => String(call[0]));
+    expect(calls).toContain(`/api/tree?rootType=chapter&rootId=${ch1}&depth=2`);
+    expect(within(tree).getByText('Draft')).toBeTruthy();
+    expect(window.localStorage.getItem('moniki:tree:expanded')).toContain(ch1);
+  });
+
+  it('moves focus with the arrow keys and expands with ArrowRight', async () => {
+    mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+
+    fireEvent.keyDown(tree, { key: 'ArrowDown' });
+    const items = within(tree).getAllByRole('treeitem');
+    expect(document.activeElement).toBe(items[0]);
+
+    // Expand the focused chapter, then step into its first child.
+    fireEvent.keyDown(tree, { key: 'ArrowRight' });
+    await within(tree).findByText('Child Page');
+    fireEvent.keyDown(tree, { key: 'ArrowRight' });
+    expect(document.activeElement?.textContent).toContain('Child Page');
+  });
+
+  it('collapses an expanded node with ArrowLeft', async () => {
+    mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+    fireEvent.click(within(tree).getByLabelText('Expand'));
+    await within(tree).findByText('Child Page');
+
+    fireEvent.keyDown(tree, { key: 'ArrowDown' });
+    fireEvent.keyDown(within(tree).getByText('Chapter One'), { key: 'ArrowLeft' });
+    await waitFor(() => expect(within(tree).queryByText('Child Page')).toBeNull());
+  });
+});
+
+describe('overview pages', () => {
+  it('shows organizations as tiles and remembers the list switch', async () => {
+    mockFetch({
+      'GET /api/auth/me': { body: me },
+      'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
+      'GET /api/organizations': {
+        body: {
+          organizations: [
+            {
+              id: org1,
+              key: 'acme-org',
+              name: 'Acme Org',
+              description: 'Tools team',
+              position: 1024,
+            },
+          ],
+        },
+      },
+      'GET /api/tree?rootType=tenant&depth=2': {
+        body: {
+          nodes: [
+            {
+              type: 'organization',
+              id: org1,
+              title: 'Acme Org',
+              position: 1024,
+              hasChildren: true,
+            },
+          ],
+        },
+      },
+    });
+    renderApp('/t/acme');
+    // The organization appears both as a tree row and as an overview tile.
+    await waitFor(() => expect(screen.getAllByText('Acme Org').length).toBe(2));
+    expect(document.querySelector('.tiles')).not.toBeNull();
+
+    fireEvent.click(screen.getByLabelText('List view'));
+    await waitFor(() => expect(document.querySelector('.rows')).not.toBeNull());
+    expect(document.querySelector('.tiles')).toBeNull();
+    expect(window.localStorage.getItem('moniki:overview:view-mode')).toBe('list');
+  });
+});
+
+describe('role-gated buttons', () => {
+  it('hides create entry points on a book for readers', async () => {
+    mockFetch(bookStubs('reader'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+    expect(screen.queryByRole('button', { name: 'New page' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New chapter' })).toBeNull();
+    expect(within(tree).queryByLabelText('New in chapter')).toBeNull();
+    expect(within(tree).queryByLabelText('New in page')).toBeNull();
+  });
+
+  it('shows create entry points for editors', async () => {
+    mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+    expect(screen.getByRole('button', { name: 'New page' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New chapter' })).toBeTruthy();
+    expect(within(tree).getByLabelText('New in chapter')).toBeTruthy();
+    expect(within(tree).getByLabelText('New in page')).toBeTruthy();
+  });
+});

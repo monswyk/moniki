@@ -6,7 +6,11 @@ import { applyLanguage } from './i18n';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SelectTenantPage } from './pages/SelectTenantPage';
-import { TenantHomePage } from './pages/TenantHomePage';
+import { TenantPage } from './pages/TenantPage';
+import { NewOrganizationPage, OrganizationPage, TenantRootPage } from './pages/organization';
+import { ProjectPage } from './pages/project';
+import { BookPage, ChapterPage } from './pages/book';
+import { PageView } from './pages/page-view';
 
 /**
  * Keeps the UI language in sync with spec 07: the user locale from
@@ -66,10 +70,18 @@ export function AppRoutes() {
           path="/t/:tenantKey"
           element={
             <RequireAuth>
-              <TenantHomePage />
+              <TenantPage />
             </RequireAuth>
           }
-        />
+        >
+          <Route index element={<TenantRootPage />} />
+          <Route path="new-org" element={<NewOrganizationPage />} />
+          <Route path="o/:orgKey" element={<OrganizationPage />} />
+          <Route path="o/:orgKey/p/:projectKey" element={<ProjectPage />} />
+          <Route path="b/:bookId" element={<BookPage />} />
+          <Route path="c/:chapterId" element={<ChapterPage />} />
+          <Route path="page/:pageParam" element={<PageView />} />
+        </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>

@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useOrganization, useOrganizations, useProjects, useTreeRoot } from '../api/queries';
+import type { Organization } from '../api/types';
+import { nodeHref, resolveSegment } from '../routes';
+import { OverviewList, type OverviewItem } from '../components/OverviewList';
+import {
+  OrganizationDialog,
+  ProjectDialog,
+  useCanCreateOrganization,
+} from '../components/create-dialogs';
+import {
+  BreadcrumbTrail,
+  ErrorNote,
+  LoadingNote,
+  NewButton,
+  SectionHeader,
+  descriptionMap,
+  treeItems,
+  useTenantCrumb,
+} from './shared';
+
+/**
+ * Organization level of the tenant routes (card 17): the tenant root is the
+ * organization overview, `/o/:orgKey` shows the projects of one organization
+ * as tiles or list. Organizations are created on their own page (`/new-org`)
+ * via the same dialog the header button uses.
+ */
+
+export function TenantRootPage() {
+  const { t } = useTranslation();
+  const { tenantKey = '' } = useParams<{ tenantKey: string }>();
+  const orgs = useOrganizations();
+  const canCreate = useCanCreateOrganization();
+  const tenantCrumb = useTenantCrumb(tenantKey);
+
+  const items: OverviewItem[] = (orgs.data ?? []).map((org: Organization) => ({
+    kind: 'organization',
+    id: org.id,
+    title: org.name,
+    description: org.description,
+    to: `/t/${tenantKey}/o/${org.key}`,
+  }));
+
+  return (
+    <>
+      <BreadcrumbTrail crumbs={[{ label: tenantCrumb.label }]} />
+      <SectionHeader
+        title={t('common:appName')}
+        actions={
+          canCreate ? (
+            <Link className="btn btn--primary" to={`/t/${tenantKey}/new-org`}>
+              {t('common:new')}
+            </Link>
+          ) : undefined
+        }
+      />
+      <p>{t('common:welcome')}</p>
+      {orgs.isPending ? (
+        <LoadingNote />
+      ) : orgs.isError ? (
+        <ErrorNote error={orgs.error} />
+      ) : (
+        <OverviewList items={items} />
+      )}
+    </>
+  );
+}
+
+export function NewOrganizationPage() {
+  const { t } = useTranslation();
+  const { tenantKey = '' } = useParams<{ tenantKey: string }>();
+  const navigate = useNavigate();
+  return (
+    <>
+      <SectionHeader title={t('tree:newOrganization')} />
+      <OrganizationDialog onClose={() => navigate(`/t/${tenantKey}`)} />
+    </>
+  );
+}
+
+export function OrganizationPage() {
+  const { t } = useTranslation();
+  const { tenantKey = '', orgKey = '' } = useParams<{ tenantKey: string; orgKey: string }>();
+  const [showNew, setShowNew] = useState(false);
+  const tenantCrumb = useTenantCrumb(tenantKey);
+
+  const orgs = useOrganizations();
+  const orgId = resolveSegment(orgKey, orgs.data);
+  const org = useOrganization(orgId);
+  const projects = useProjects(orgId);
+  const tree = useTreeRoot('organization', orgId);
+
+  const resolvedKey = org.data?.key ?? orgKey;
+  const items =
+    tree.data !== undefined
+      ? treeItems(
+          tree.data.nodes,
+          tenantKey,
+          (node) => nodeHref(tenantKey, node, { orgKey: resolvedKey }),
+          descriptionMap(projects.data),
+        )
+      : [];
+
+  return (
+    <>
+      <BreadcrumbTrail crumbs={[tenantCrumb, { label: org.data?.name ?? t('common:loading') }]} />
+      <SectionHeader
+        title={org.data?.name ?? t('common:loading')}
+        actions={
+          org.data?.role === 'admin' ? (
+            <NewButton onClick={() => setShowNew(true)} label={t('common:new')} />
+          ) : undefined
+        }
+      />
+      {org.isPending ? (
+        <LoadingNote />
+      ) : org.isError ? (
+        <ErrorNote error={org.error} />
+      ) : tree.isPending ? (
+        <LoadingNote />
+      ) : tree.isError ? (
+        <ErrorNote error={tree.error} />
+      ) : (
+        <OverviewList items={items} />
+      )}
+      {showNew && orgId !== undefined && (
+        <ProjectDialog orgId={orgId} orgKey={resolvedKey} onClose={() => setShowNew(false)} />
+      )}
+    </>
+  );
+}

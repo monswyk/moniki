@@ -7,6 +7,7 @@ import '@fontsource/jetbrains-mono';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
+import './styles/nav.css';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';

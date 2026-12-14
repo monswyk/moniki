@@ -9,6 +9,8 @@ export const STORAGE_KEYS = {
   leftCollapsed: 'moniki:layout:left-collapsed',
   leftWidth: 'moniki:layout:left-width',
   rightCollapsed: 'moniki:layout:right-collapsed',
+  treeExpanded: 'moniki:tree:expanded',
+  viewMode: 'moniki:overview:view-mode',
 } as const;
 
 export function readItem(key: string): string | null {

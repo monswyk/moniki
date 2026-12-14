@@ -1,0 +1,412 @@
+/*
+ * Navigation tree, overview pages, breadcrumbs and create dialogs (card 17).
+ * Colors, spacing and type always come from the tokens in tokens.css
+ * (docs/spec/09) — this file contains no literal colors.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Navigation tree (left sidebar)                                      */
+/* ------------------------------------------------------------------ */
+
+.nav-tree {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.nav-tree__section {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree,
+.tree-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  padding-bottom: var(--space-3);
+}
+
+.tree-node {
+  display: block;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-sm);
+  padding-right: var(--space-1);
+}
+
+.tree-row:hover,
+.tree-row:focus-within {
+  background: var(--color-surface-raised);
+}
+
+.tree-row.is-current > .tree-link {
+  background: var(--color-selection);
+  font-weight: 600;
+}
+
+/* Expand/collapse control and the leaf spacer keep rows aligned. */
+.tree-twirl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: 0;
+}
+
+.tree-twirl--leaf {
+  cursor: default;
+}
+
+.tree-twirl .icon {
+  transition: transform var(--motion-fast, 120ms) ease;
+}
+
+.tree-twirl.is-expanded .icon {
+  transform: rotate(90deg);
+}
+
+.tree-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+  padding: var(--space-1);
+  color: var(--color-text);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+
+.tree-link:hover {
+  text-decoration: none;
+}
+
+.tree-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.tree-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The "+" appears when hovering or keyboard-focusing the row. */
+.tree-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: 0;
+  visibility: hidden;
+}
+
+.tree-row:hover .tree-add,
+.tree-row:focus-within .tree-add {
+  visibility: visible;
+}
+
+.tree-draft {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: var(--color-warning);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  padding: 0 var(--space-1);
+  margin-left: var(--space-1);
+}
+
+.tree-status {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Breadcrumbs and page headers                                        */
+/* ------------------------------------------------------------------ */
+
+.app-breadcrumbs {
+  margin-bottom: var(--space-3);
+}
+
+.breadcrumbs {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.breadcrumbs li {
+  display: inline;
+}
+
+.breadcrumbs li + li::before {
+  content: '›';
+  margin-right: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.breadcrumbs a {
+  color: var(--color-text-muted);
+}
+
+.breadcrumbs [aria-current='page'] {
+  color: var(--color-text);
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.page-status {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  padding: 0 var(--space-2);
+  vertical-align: middle;
+}
+
+.page-status--draft {
+  color: var(--color-warning);
+}
+
+.error-text {
+  color: var(--color-danger);
+}
+
+/* ------------------------------------------------------------------ */
+/* Overview pages (tiles or list)                                      */
+/* ------------------------------------------------------------------ */
+
+.overview__toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.overview__empty {
+  color: var(--color-text-muted);
+}
+
+.tiles,
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-4);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.item-link {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  height: 100%;
+}
+
+.item-link:hover {
+  border-color: var(--color-border-strong);
+  text-decoration: none;
+}
+
+.item-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
+  padding-top: var(--space-1);
+}
+
+.item-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.item-title {
+  font-weight: 600;
+}
+
+/* Description is clamped to two lines (docs/spec/09 overview pages). */
+.item-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.item-counts {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dialogs                                                             */
+/* ------------------------------------------------------------------ */
+
+.dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+  background: var(--color-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.dialog {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 480px;
+  padding: var(--space-5);
+  outline: none;
+}
+
+.dialog__title {
+  margin-top: 0;
+}
+
+.dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.dialog__error {
+  color: var(--color-danger);
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+}
+
+.field__label {
+  font-weight: 600;
+}
+
+.field input,
+.field textarea {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+}
+
+.field--check {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field__hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+/* Generic icon-only button (tree twirls handled separately). */
+.btn--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-1);
+  border: 1px solid transparent;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.btn--icon:hover {
+  background: var(--color-surface-raised);
+}
+
+.btn--icon[aria-pressed='true'] {
+  color: var(--color-accent);
+  border-color: var(--color-border-strong);
+}

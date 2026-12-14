@@ -1,0 +1,152 @@
+import type { ReactNode } from 'react';
+import type { TFunction } from 'i18next';
+import type { NodeType } from '../api/types';
+
+/**
+ * Inline SVG icons (card 17: no icon font). They inherit `currentColor` and
+ * stay purely decorative — the row label carries the meaning, so every icon
+ * is aria-hidden.
+ */
+
+interface SvgProps {
+  children: ReactNode;
+}
+
+function Svg({ children }: SvgProps) {
+  return (
+    <svg
+      className="icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function IconOrganization() {
+  return (
+    <Svg>
+      <path d="M3 21h18" />
+      <path d="M5 21V7l7-4 7 4v14" />
+      <path d="M9 21v-6h6v6" />
+    </Svg>
+  );
+}
+
+export function IconProject() {
+  return (
+    <Svg>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </Svg>
+  );
+}
+
+export function IconBook() {
+  return (
+    <Svg>
+      <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z" />
+      <path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20" />
+    </Svg>
+  );
+}
+
+export function IconChapter() {
+  return (
+    <Svg>
+      <path d="M7 3h11v18H7z" />
+      <path d="M7 3v18" />
+      <path d="M10 8h5" />
+      <path d="M10 12h5" />
+    </Svg>
+  );
+}
+
+export function IconPage() {
+  return (
+    <Svg>
+      <path d="M6 2h9l4 4v16H6z" />
+      <path d="M14 2v5h5" />
+    </Svg>
+  );
+}
+
+export function IconChevron() {
+  return (
+    <Svg>
+      <path d="M9 6l6 6-6 6" />
+    </Svg>
+  );
+}
+
+export function IconPlus() {
+  return (
+    <Svg>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </Svg>
+  );
+}
+
+export function IconTiles() {
+  return (
+    <Svg>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </Svg>
+  );
+}
+
+export function IconList() {
+  return (
+    <Svg>
+      <path d="M8 6h13" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M3 6h.01" />
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+    </Svg>
+  );
+}
+
+export function TypeIcon({ type }: { type: NodeType }) {
+  switch (type) {
+    case 'organization':
+      return <IconOrganization />;
+    case 'project':
+      return <IconProject />;
+    case 'book':
+      return <IconBook />;
+    case 'chapter':
+      return <IconChapter />;
+    case 'page':
+      return <IconPage />;
+  }
+}
+
+/** Translated type names — literal `t` calls so the i18n gate sees them. */
+export function typeLabel(t: TFunction, type: NodeType): string {
+  switch (type) {
+    case 'organization':
+      return t('tree:typeOrganization');
+    case 'project':
+      return t('tree:typeProject');
+    case 'book':
+      return t('tree:typeBook');
+    case 'chapter':
+      return t('tree:typeChapter');
+    case 'page':
+      return t('tree:typePage');
+  }
+}
