@@ -26,6 +26,14 @@ export interface TreeResponse {
   nodes: TreeNode[];
 }
 
+/** Output of `nodes.move` / `nodes.reorder` (card 14b): the new placement. */
+export interface NodeMoveResult {
+  type: NodeType;
+  id: string;
+  parent: { type: NodeType; id: string } | null;
+  position: number;
+}
+
 export interface Organization {
   id: string;
   key: string;

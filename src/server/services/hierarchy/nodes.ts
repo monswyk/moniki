@@ -4,6 +4,7 @@ import { listPageDescendantIds } from '../../db/repositories/descendants.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import type { Database, ObjectRole } from '../../db/schema.js';
 import { effectiveRole, type RoleObjectType } from '../../permissions/engine.js';
+import { canMove } from '../../../shared/hierarchy/moveRules.js';
 import { slugify } from '../content/pages.js';
 import { defineService, type ServiceContext } from '../define.js';
 import {
@@ -67,14 +68,9 @@ const nodeResultSchema = z.object({
   position: z.number().int(),
 });
 
-/** Valid `move` targets per source type (docs/spec/03: Hierarchy). */
-const MOVE_TARGETS: Record<NodeType, readonly NodeType[]> = {
-  organization: [],
-  project: ['organization'],
-  book: ['project'],
-  chapter: ['book'],
-  page: ['book', 'chapter', 'page'],
-};
+/** Valid `move` targets per source type (docs/spec/03: Hierarchy) live in
+ * the shared rules — `canMove`/`MOVE_CONTAINERS` — so the web tree offers
+ * exactly what the server accepts (card 18). */
 
 /** Role order for action thresholds (mirrors the engine's ROLE_RANK). */
 const ROLE_RANK: Record<ObjectRole, number> = { none: 0, reader: 1, editor: 2, admin: 3 };
@@ -521,7 +517,10 @@ export const nodesMoveService = defineService({
     if (source === undefined) {
       throw new NotFoundError();
     }
-    if (!MOVE_TARGETS[type].includes(targetType)) {
+    // Shared spec-03 container probe (ids omitted on purpose: the cycle
+    // check runs below with the loaded descendant list, keeping the
+    // established NotFound → Forbidden → InvalidMoveTarget order).
+    if (!canMove({ type }, { type: targetType }, 'inside')) {
       throw new InvalidMoveTargetError();
     }
     const target = await loadNode(ctx.db, tenantId, targetType, targetId);
@@ -548,12 +547,16 @@ export const nodesMoveService = defineService({
       }
     } else {
       // Page move: target is the new container (book top level, chapter, or
-      // page as sub-page). Cycles (target itself or a descendant) are invalid.
-      if (targetId === id) {
-        throw new InvalidMoveTargetError();
-      }
+      // page as sub-page). Cycles (target itself or a descendant) are
+      // invalid — the shared predicate reads them from the descendant list.
       pageDescendantIds = await listPageDescendantIds(ctx.db, tenantId, id);
-      if (targetType === 'page' && pageDescendantIds.includes(targetId)) {
+      if (
+        !canMove(
+          { type, id, descendantIds: pageDescendantIds },
+          { type: targetType, id: targetId },
+          'inside',
+        )
+      ) {
         throw new InvalidMoveTargetError();
       }
       // The target's book: a `book` target has no `bookId` field, it is one.

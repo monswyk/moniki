@@ -67,6 +67,8 @@
   --z-scrim: 30;
   --z-drawer: 40;
   --z-menu: 50;
+  --z-toast: 60;
+  --z-drag: 70;
 
   /* Typography — Inter / JetBrains Mono, self-hosted (fontsource families) */
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;

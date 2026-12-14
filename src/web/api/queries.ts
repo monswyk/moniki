@@ -1,9 +1,20 @@
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import type { NodeRef } from '../../shared/hierarchy/moveRules';
 import { api } from './client';
 import type {
   Book,
   BookWithRole,
   Chapter,
+  NodeMoveResult,
+  NodeType,
   Organization,
   OrganizationWithRole,
   PageWithContent,
@@ -161,4 +172,301 @@ export function useInvalidateContent() {
     void queryClient.invalidateQueries({ queryKey: ['chapter'] });
     void queryClient.invalidateQueries({ queryKey: ['page'] });
   };
+}
+
+/**
+ * Move/reorder writes (card 18). The REST bodies mirror `nodes.move` and
+ * `nodes.reorder` (card 14b): a reorder only names the sibling anchor, a move
+ * additionally names the new parent or the anchor row it lands beside. The
+ * structural facts (`parent`, neighbours) come from the render context — the
+ * `tree.get` rows themselves carry no parent field. `planDrop` in
+ * `components/tree-drop.ts` turns a drop position into these variables; the
+ * mutation applies an optimistic tree patch and rolls it back on failure, so
+ * the sidebar reacts instantly while the server keeps authority (the caches
+ * are invalidated again after every successful write).
+ */
+
+export type MoveEndpoint = 'move' | 'reorder';
+
+export interface NodeActionBody {
+  targetType?: NodeType;
+  targetId?: string;
+  beforeId?: string;
+  afterId?: string;
+}
+
+/** Where the optimistic cache patch inserts the moved row. */
+export type InsertTarget =
+  /** Root level of a tenant-rooted tree payload (the organization list). */
+  | { kind: 'root' }
+  /** Append as last child of the given container row. */
+  | { kind: 'inside'; containerType: NodeType; containerId: string }
+  /** Insert beside an anchor row within its container. */
+  | { kind: 'sibling'; anchorType: NodeType; anchorId: string; position: 'before' | 'after' };
+
+/** The facts of one write; shared by a move and its inverse. */
+export interface MoveVariablesBase {
+  endpoint: MoveEndpoint;
+  type: NodeType;
+  id: string;
+  /** Identity of the moved row for the optimistic cache patch. */
+  rowKey: string;
+  row: TreeNode;
+  target: InsertTarget;
+  body: NodeActionBody;
+}
+
+/** The inverse of a move; it carries no further inverse (no undo of undo). */
+export interface UndoVariables extends MoveVariablesBase {}
+
+export interface MoveVariables extends MoveVariablesBase {
+  /** The inverse move executed by the "Undo" action of the success toast
+   * (docs/spec/04 Drag & drop). */
+  undo?: UndoVariables;
+}
+
+/** Request shape of one write plus where its row belongs in the caches. */
+export interface MovePlan {
+  endpoint: MoveEndpoint;
+  body: NodeActionBody;
+  target: InsertTarget;
+}
+
+/** Cache identity of a tree row (type disambiguates across kinds). */
+export function nodeKey(node: Pick<TreeNode, 'type' | 'id'>): string {
+  return `${node.type}/${node.id}`;
+}
+
+function sameContainer(a: NodeRef | null | undefined, b: NodeRef | null | undefined): boolean {
+  if (a === null || b === null) {
+    return a === b; // both exactly `null`: the tenant root container
+  }
+  return a !== undefined && b !== undefined && a.type === b.type && a.id === b.id;
+}
+
+/**
+ * Drop beside `anchor`. `nodes.move` addresses the new PARENT and places
+ * among ITS siblings via beforeId/afterId (card 14b contract), so a
+ * cross-container drop names the anchor's parent as the target; within a
+ * shared container the plain `nodes.reorder` with the anchor suffices.
+ */
+export function anchorPlan(
+  movedParent: NodeRef | null,
+  anchor: TreeNode,
+  anchorParent: NodeRef | null,
+  position: 'before' | 'after',
+): MovePlan {
+  const target: InsertTarget = {
+    kind: 'sibling',
+    anchorType: anchor.type,
+    anchorId: anchor.id,
+    position,
+  };
+  const anchorId = position === 'before' ? { beforeId: anchor.id } : { afterId: anchor.id };
+  if (sameContainer(movedParent, anchorParent) || anchorParent === null) {
+    // Same container — or the tenant root, where only organizations exist and
+    // every accepted drop among them is a reorder.
+    return { endpoint: 'reorder', body: anchorId, target };
+  }
+  return {
+    endpoint: 'move',
+    body: {
+      targetType: anchorParent.type,
+      targetId: anchorParent.id,
+      ...anchorId,
+    },
+    target,
+  };
+}
+
+/** Drop inside `container`, appended as its last child. */
+export function containerPlan(container: NodeRef): MovePlan {
+  return {
+    endpoint: 'move',
+    body: { targetType: container.type, targetId: container.id },
+    target: { kind: 'inside', containerType: container.type, containerId: container.id },
+  };
+}
+
+/** The `move` body for a plan that was drafted as a pure reorder. */
+function moveBodyOf(plan: MovePlan, oldParent: NodeRef | null): NodeActionBody {
+  if (plan.body.targetType !== undefined && plan.body.targetId !== undefined) {
+    return plan.body;
+  }
+  if (oldParent === null) {
+    return {}; // unreachable for accepted drops (organizations only reorder)
+  }
+  const oldParentRef = { targetType: oldParent.type, targetId: oldParent.id };
+  if (plan.target.kind === 'sibling') {
+    const anchorId =
+      plan.target.position === 'before'
+        ? { beforeId: plan.target.anchorId }
+        : { afterId: plan.target.anchorId };
+    return { ...oldParentRef, ...anchorId };
+  }
+  return oldParentRef;
+}
+
+/**
+ * The inverse of a successful drop: move the row back between the siblings it
+ * had before the drag (`snapshot` is the container's child list as rendered
+ * at drag start, still including the row itself). Anchoring between the
+ * neighbours restores the exact slot; without neighbours the row returns to
+ * the end of its old container. A cross-container forward move always
+ * undoes through `nodes.move` (the container itself changed).
+ */
+export function buildUndo(
+  moved: TreeNode,
+  snapshot: readonly TreeNode[],
+  oldParent: NodeRef | null,
+  forwardEndpoint: MoveEndpoint,
+): UndoVariables {
+  const at = snapshot.findIndex((row) => nodeKey(row) === nodeKey(moved));
+  const prev = at > 0 ? snapshot[at - 1] : undefined;
+  const next = at >= 0 && at + 1 < snapshot.length ? snapshot[at + 1] : undefined;
+  const plan: MovePlan =
+    prev !== undefined
+      ? anchorPlan(oldParent, prev, oldParent, 'after')
+      : next !== undefined
+        ? anchorPlan(oldParent, next, oldParent, 'before')
+        : oldParent !== null
+          ? containerPlan(oldParent)
+          : { endpoint: 'reorder', body: {}, target: { kind: 'root' } };
+  const endpoint: MoveEndpoint = forwardEndpoint === 'reorder' ? plan.endpoint : 'move';
+  return {
+    endpoint,
+    type: moved.type,
+    id: moved.id,
+    rowKey: nodeKey(moved),
+    row: moved,
+    target: plan.target,
+    body: endpoint === 'reorder' ? plan.body : moveBodyOf(plan, oldParent),
+  };
+}
+
+/** Deep-snapshot of every cached tree payload (rollback input). */
+type TreeSnapshot = [QueryKey, TreeResponse][];
+
+function snapshotTrees(queryClient: QueryClient): TreeSnapshot {
+  return queryClient
+    .getQueriesData<TreeResponse>({ queryKey: ['tree'] })
+    .filter((entry): entry is [QueryKey, TreeResponse] => entry[1] !== undefined)
+    .map(([key, data]) => [key, structuredClone(data)]);
+}
+
+function restoreTrees(queryClient: QueryClient, snapshot: TreeSnapshot): void {
+  for (const [key, data] of snapshot) {
+    queryClient.setQueryData(key, data);
+  }
+}
+
+/** Remove a row (its subtree included) from a tree array; returns the row. */
+export function removeRow(
+  rows: readonly TreeNode[],
+  key: string,
+): { rows: TreeNode[]; removed?: TreeNode } {
+  for (let i = 0; i < rows.length; i += 1) {
+    const candidate = rows[i];
+    if (candidate === undefined) {
+      continue;
+    }
+    if (nodeKey(candidate) === key) {
+      const next = rows.slice();
+      next.splice(i, 1);
+      return { rows: next, removed: candidate };
+    }
+    if (candidate.children !== undefined) {
+      const inner = removeRow(candidate.children, key);
+      if (inner.removed !== undefined) {
+        const next = rows.slice();
+        next[i] = { ...candidate, children: inner.rows };
+        return { rows: next, removed: inner.removed };
+      }
+    }
+  }
+  return { rows: [...rows] };
+}
+
+/** Insert `row` at the target position; `placed` reports whether the payload
+ * contained the anchor/container (otherwise the refetch shows the move). */
+export function insertRow(
+  rows: readonly TreeNode[],
+  row: TreeNode,
+  target: InsertTarget,
+): { rows: TreeNode[]; placed: boolean } {
+  for (let i = 0; i < rows.length; i += 1) {
+    const candidate = rows[i];
+    if (candidate === undefined) {
+      continue;
+    }
+    if (
+      target.kind === 'sibling' &&
+      candidate.type === target.anchorType &&
+      candidate.id === target.anchorId
+    ) {
+      const next = rows.slice();
+      next.splice(target.position === 'before' ? i : i + 1, 0, row);
+      return { rows: next, placed: true };
+    }
+    if (
+      target.kind === 'inside' &&
+      candidate.type === target.containerType &&
+      candidate.id === target.containerId
+    ) {
+      const next = rows.slice();
+      next[i] = { ...candidate, children: [...(candidate.children ?? []), row] };
+      return { rows: next, placed: true };
+    }
+    if (candidate.children !== undefined) {
+      const inner = insertRow(candidate.children, row, target);
+      if (inner.placed) {
+        const next = rows.slice();
+        next[i] = { ...candidate, children: inner.rows };
+        return { rows: next, placed: true };
+      }
+    }
+  }
+  if (target.kind === 'root') {
+    const next = rows.slice();
+    next.push(row);
+    return { rows: next, placed: true };
+  }
+  return { rows: [...rows], placed: false };
+}
+
+/** Optimistically move the row in every cached tree payload; the returned
+ * closure rolls all payloads back to the pre-move snapshot. */
+export function applyOptimisticMove(
+  queryClient: QueryClient,
+  variables: MoveVariables,
+): () => void {
+  const snapshot = snapshotTrees(queryClient);
+  for (const [key, data] of snapshot) {
+    const removed = removeRow(data.nodes, variables.rowKey);
+    const inserted = insertRow(removed.rows, variables.row, variables.target);
+    if (removed.removed === undefined && !inserted.placed) {
+      continue; // the payload neither held the row nor its anchor: leave it
+    }
+    queryClient.setQueryData(key, { ...data, nodes: inserted.rows });
+  }
+  return () => restoreTrees(queryClient, snapshot);
+}
+
+export function useNodeMove(): UseMutationResult<NodeMoveResult, Error, MoveVariables> {
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidateContent();
+  return useMutation<NodeMoveResult, Error, MoveVariables, { rollback: () => void }>({
+    mutationFn: (vars) =>
+      api<NodeMoveResult>(`/api/nodes/${vars.type}/${vars.id}/${vars.endpoint}`, {
+        method: 'POST',
+        body: vars.body,
+      }),
+    onMutate: (vars) => ({ rollback: applyOptimisticMove(queryClient, vars) }),
+    onError: (_error, _vars, context) => {
+      context?.rollback();
+    },
+    onSuccess: () => {
+      invalidate();
+    },
+  });
 }

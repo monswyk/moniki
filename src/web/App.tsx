@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuthMe } from './auth';
 import { applyLanguage } from './i18n';
+import { ToastProvider } from './components/toast';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SelectTenantPage } from './pages/SelectTenantPage';
@@ -54,7 +55,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 /** Route table without a router — tests drive it through MemoryRouter. */
 export function AppRoutes() {
   return (
-    <>
+    <ToastProvider>
       <LanguageSync />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
@@ -84,7 +85,7 @@ export function AppRoutes() {
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-    </>
+    </ToastProvider>
   );
 }
 

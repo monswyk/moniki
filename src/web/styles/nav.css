@@ -50,6 +50,7 @@
   gap: var(--space-1);
   border-radius: var(--radius-sm);
   padding-right: var(--space-1);
+  position: relative; /* anchor for the drag & drop indicators (card 18) */
 }
 
 .tree-row:hover,
@@ -409,4 +410,54 @@
 .btn--icon[aria-pressed='true'] {
   color: var(--color-accent);
   border-color: var(--color-border-strong);
+}
+
+/* ------------------------------------------------------------------ */
+/* Drag & drop (card 18)                                               */
+/* ------------------------------------------------------------------ */
+
+/* The row being dragged stays in place (no sortable transforms) but dims;
+   its clone rides the DragOverlay above everything. */
+.tree-row.is-dragging {
+  opacity: 0.45;
+}
+
+/* Valid drop indicators only — planDrop shows nothing for invalid targets
+   (docs/spec/04: invalid targets are not offered). */
+.tree-row.drop-before::before,
+.tree-row.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--color-accent);
+  border-radius: 1px;
+}
+
+.tree-row.drop-before::before {
+  top: -1px;
+}
+
+.tree-row.drop-after::after {
+  bottom: -1px;
+}
+
+.tree-row.drop-inside {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  background: var(--color-selection);
+}
+
+/* DragOverlay clone (rendered in a portal — z-index above drawer/menu). */
+.drag-overlay {
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-lg);
+  cursor: grabbing;
+  z-index: var(--z-drag);
+}
+
+.drag-overlay .tree-title {
+  padding: var(--space-1) var(--space-2);
 }

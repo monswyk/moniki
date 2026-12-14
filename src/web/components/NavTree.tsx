@@ -1,15 +1,32 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
-import { api } from '../api/client';
 import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragMoveEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  type UniqueIdentifier,
+} from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { api, ApiError } from '../api/client';
+import {
+  nodeKey,
   rootChildren,
   treeKey,
   treeUrl,
+  useNodeMove,
   useOrganizations,
   useProjects,
   useTreeRoot,
+  type MoveVariables,
   type TreeRootType,
 } from '../api/queries';
 import type {
@@ -19,6 +36,9 @@ import type {
   TreeNode,
   TreeResponse,
 } from '../api/types';
+import type { MovePosition, NodeRef } from '../../shared/hierarchy/moveRules';
+import { dropZoneAt, planDrop, rowRatio, type DropRow } from './tree-drop';
+import { useToast } from './toast';
 import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import { IconChevron, IconPlus, TypeIcon, typeLabel } from './icons';
@@ -32,14 +52,13 @@ import {
 } from './create-dialogs';
 
 /**
- * Read-only navigation tree in the left sidebar (card 17; drag & drop comes
- * in card 18). It follows the current section like a wiki sidebar: the tree
- * is rooted at the object the route points at and loads via `tree.get`
- * (depth 2 from the server, one lazy `tree.get` per expanded node). The
- * root's own level is represented by the section label above the tree.
- * A non-tenant `tree.get` response wraps the root itself in `nodes` and
- * nests its children in `nodes[0].children`; `rootChildren` unwraps both
- * shapes everywhere this component consumes the API.
+ * Navigation tree in the left sidebar. It follows the current section like a
+ * wiki sidebar: the tree is rooted at the object the route points at and
+ * loads via `tree.get` (depth 2 from the server, one lazy `tree.get` per
+ * expanded node). The root's own level is represented by the section label
+ * above the tree. A non-tenant `tree.get` response wraps the root itself in
+ * `nodes` and nests its children in `nodes[0].children`; `rootChildren`
+ * unwraps both shapes everywhere this component consumes the API.
  *
  * Expand/collapse states are remembered per node id in localStorage
  * (try/catch via storage.ts); an explicit user choice always wins over the
@@ -47,7 +66,22 @@ import {
  * ArrowUp/ArrowDown and Home/End move through visible rows, ArrowRight/
  * ArrowLeft expand/collapse (ArrowRight steps into the first child when the
  * node is already open), Enter opens the node. ARIA tree roles are used.
+ *
+ * Drag & drop (card 18, docs/spec/04): rows are dnd-kit sortables. The
+ * pointer band inside the hovered row picks the position (top 25 % before /
+ * middle inside / bottom 25 % after); `planDrop` applies the shared spec-03
+ * rules, so invalid targets never show an indicator and never reach the API.
+ * A drop sends `nodes.move`/`nodes.reorder` optimistically (rollback + error
+ * toast on failure) and every accepted move fires the "Undo" toast. A
+ * collapsed container auto-expands after 700 ms of valid hover; dragging
+ * near the sidebar edges scrolls it via dnd-kit's built-in auto-scroller
+ * (enabled on `DndContext` by default); the drag overlay shows the node
+ * title. The context menu and keyboard moves follow in card 18b.
  */
+
+/** Card 18: hovering a collapsed valid `inside` target for this long expands
+ * it mid-drag. */
+const HOVER_EXPAND_MS = 700;
 
 interface Trail {
   orgKey?: string;
@@ -74,6 +108,11 @@ interface TreeActions {
   bookRole: (bookId: string | undefined) => string | undefined;
   orgRole: (orgId: string) => string | undefined;
   projectRole: (projectId: string) => string | undefined;
+  /** Drag & drop: structural context of every rendered row, refreshed on
+   * each render (tree.get payloads carry no parent fields, card 18). */
+  registerRow: (key: string, row: DropRow) => void;
+  /** The row currently showing a drop indicator, if any. */
+  hint: { key: string; zone: MovePosition } | null;
 }
 
 /** Matches the route sections below `/t/:tenantKey`. */
@@ -178,6 +217,30 @@ export function NavTree() {
   // organization list itself, for every other root the children nested
   // inside the wrapped root node (`rootChildren` knows both shapes).
   const rootKids = useMemo(() => rootChildren(root.data, rootType) ?? [], [root.data, rootType]);
+
+  // Drag & drop (card 18): structural context per rendered row, live drag
+  // state, and the optimistic move mutation with its result toasts.
+  const rowMap = useRef(new Map<string, DropRow>());
+  const hoverExpand = useRef<{ key: string; timer: number } | null>(null);
+  const [dragRow, setDragRow] = useState<DropRow | null>(null);
+  const [dropHint, setDropHint] = useState<{ key: string; zone: MovePosition } | null>(null);
+  const move = useNodeMove();
+  const pushToast = useToast();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  const rootParent: NodeRef | null =
+    rootType === 'tenant' || rootId === undefined ? null : { type: rootType, id: rootId };
+  const rootAncestors: readonly string[] =
+    rootType === 'tenant' || rootId === undefined ? [] : [rootId];
+
+  useEffect(
+    () => () => {
+      if (hoverExpand.current !== null) {
+        window.clearTimeout(hoverExpand.current.timer);
+      }
+    },
+    [],
+  );
 
   const currentId =
     match === null
@@ -372,6 +435,128 @@ export function NavTree() {
         : queryClient.getQueryData<BookWithRole>(['book', bookId])?.role,
     orgRole: (id) => queryClient.getQueryData<OrganizationWithRole>(['organization', id])?.role,
     projectRole: (id) => queryClient.getQueryData<ProjectWithRole>(['project', id])?.role,
+    registerRow: (key, row) => {
+      rowMap.current.set(key, row);
+    },
+    hint: dropHint,
+  };
+
+  // --- Drag & drop handlers (card 18). Drops are planned with the shared
+  // spec-03 rules (`planDrop`), so an invalid target neither shows an
+  // indicator nor reaches the API (docs/spec/04: invalid targets are not
+  // offered).
+
+  const rowById = (id: UniqueIdentifier): DropRow | null => rowMap.current.get(String(id)) ?? null;
+
+  interface DropResolution {
+    plan: MoveVariables;
+    key: string;
+    zone: MovePosition;
+  }
+
+  const resolveDrop = (
+    event: DragMoveEvent | DragOverEvent | DragEndEvent,
+  ): DropResolution | null => {
+    const over = event.over;
+    if (over === null) {
+      return null;
+    }
+    const activator: unknown = event.activatorEvent;
+    if (activator === null || typeof activator !== 'object' || !('clientY' in activator)) {
+      return null;
+    }
+    const rawY: unknown = (activator as { clientY: unknown }).clientY;
+    if (typeof rawY !== 'number') {
+      return null;
+    }
+    const activeRow = rowById(event.active.id);
+    const overRow = rowById(over.id);
+    if (activeRow === null || overRow === null) {
+      return null;
+    }
+    // dnd-kit rects are document-relative; the live pointer is client + scroll.
+    const pointerY = rawY + window.scrollY + event.delta.y;
+    const zone = dropZoneAt(rowRatio(pointerY, over.rect.top, over.rect.height));
+    const plan = planDrop(activeRow, overRow, zone);
+    return plan === null ? null : { plan, key: String(over.id), zone };
+  };
+
+  const clearHoverExpand = () => {
+    if (hoverExpand.current !== null) {
+      window.clearTimeout(hoverExpand.current.timer);
+      hoverExpand.current = null;
+    }
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setDragRow(rowById(event.active.id));
+  };
+
+  const handleDragMove = (event: DragMoveEvent | DragOverEvent) => {
+    const resolved = resolveDrop(event);
+    setDropHint(resolved === null ? null : { key: resolved.key, zone: resolved.zone });
+    // A collapsed container expands after 700 ms of hovering it as a valid
+    // `inside` target (card 18); leaving the row cancels the pending timer.
+    const overId = event.over !== null ? String(event.over.id) : '';
+    if (hoverExpand.current !== null && hoverExpand.current.key !== overId) {
+      clearHoverExpand();
+    }
+    const overRow = overId !== '' ? rowById(overId) : null;
+    const expandable =
+      resolved !== null &&
+      resolved.zone === 'inside' &&
+      overRow !== null &&
+      overRow.node.hasChildren &&
+      !isExpanded(overRow.node);
+    if (expandable && overRow !== null && hoverExpand.current === null) {
+      const key = overId;
+      const expandId = overRow.node.id; // expansion state keys on the plain node id
+      hoverExpand.current = {
+        key,
+        timer: window.setTimeout(() => {
+          hoverExpand.current = null;
+          toggle(expandId);
+        }, HOVER_EXPAND_MS),
+      };
+    }
+  };
+
+  const endDrag = (event: DragEndEvent) => {
+    clearHoverExpand();
+    const resolved = resolveDrop(event);
+    setDropHint(null);
+    setDragRow(null);
+    if (resolved === null) {
+      return; // invalid or cancelled drop: no request goes out
+    }
+    move.mutate(resolved.plan, {
+      onSuccess: (_result, vars) => {
+        const inverse = vars.undo;
+        pushToast({
+          text: t('tree:moved'),
+          ...(inverse !== undefined
+            ? {
+                action: {
+                  label: t('common:undo'),
+                  onClick: () => {
+                    move.mutate(inverse);
+                  },
+                },
+              }
+            : {}),
+        });
+      },
+      onError: (error) => {
+        // The optimistic patch already rolled back; server messages arrive
+        // translated (docs/spec/07).
+        pushToast({
+          text:
+            error instanceof ApiError && error.message !== ''
+              ? error.message
+              : t('tree:moveFailed'),
+        });
+      },
+    });
   };
 
   const initialTrail: Trail =
@@ -404,11 +589,52 @@ export function NavTree() {
           {t('tree:empty')}
         </p>
       ) : (
-        <ul className="tree" role="tree" aria-label={t('tree:title')}>
-          {rootKids.map((node) => (
-            <TreeRow key={node.id} node={node} depth={1} trail={initialTrail} actions={actions} />
-          ))}
-        </ul>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          // `over` resolves one render after the move event that caused it;
+          // onDragOver carries the final row/zone so the indicator and the
+          // hover-expand timer react to every combination, not just moves.
+          onDragOver={handleDragMove}
+          onDragEnd={endDrag}
+          onDragCancel={() => {
+            clearHoverExpand();
+            setDropHint(null);
+            setDragRow(null);
+          }}
+        >
+          <SortableContext
+            items={rootKids.map((node) => nodeKey(node))}
+            strategy={verticalListSortingStrategy}
+          >
+            <ul className="tree" role="tree" aria-label={t('tree:title')}>
+              {rootKids.map((node) => (
+                <TreeRow
+                  key={node.id}
+                  node={node}
+                  depth={1}
+                  trail={initialTrail}
+                  actions={actions}
+                  parent={rootParent}
+                  ancestorIds={rootAncestors}
+                  siblings={rootKids}
+                />
+              ))}
+            </ul>
+          </SortableContext>
+          <DragOverlay dropAnimation={null}>
+            {dragRow === null ? null : (
+              <div className="tree-row drag-overlay">
+                <span className="tree-icon">
+                  <TypeIcon type={dragRow.node.type} />
+                </span>
+                <span className="tree-title">{dragRow.node.title}</span>
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
       )}
       {dialogs !== null && <TreeDialog request={dialogs} onClose={() => setDialogs(null)} />}
     </div>
@@ -497,11 +723,13 @@ function TreeChildren({
   depth,
   trail,
   actions,
+  ancestorIds,
 }: {
   node: TreeNode;
   depth: number;
   trail: Trail;
   actions: TreeActions;
+  ancestorIds: readonly string[];
 }) {
   const { t } = useTranslation();
   const inline = node.children;
@@ -511,42 +739,58 @@ function TreeChildren({
     enabled: node.hasChildren && inline === undefined,
   });
   const children = inline ?? rootChildren(query.data, node.type);
+  // Status rows are list items too — they stay inside a `role=group` list so
+  // the DOM nesting (`li` only inside `ul`) stays valid.
   if (children === undefined) {
     if (query.isError) {
       return (
-        <li className="tree-status" role="none">
-          {t('tree:error')}{' '}
-          <button type="button" className="btn btn--icon" onClick={() => void query.refetch()}>
-            {t('tree:retry')}
-          </button>
-        </li>
+        <ul className="tree-group" role="group">
+          <li className="tree-status" role="none">
+            {t('tree:error')}{' '}
+            <button type="button" className="btn btn--icon" onClick={() => void query.refetch()}>
+              {t('tree:retry')}
+            </button>
+          </li>
+        </ul>
       );
     }
     return (
-      <li className="tree-status" role="none">
-        {t('tree:loading')}
-      </li>
+      <ul className="tree-group" role="group">
+        <li className="tree-status" role="none">
+          {t('tree:loading')}
+        </li>
+      </ul>
     );
   }
   if (children.length === 0) {
     return (
-      <li className="tree-status" role="none">
-        {t('tree:empty')}
-      </li>
+      <ul className="tree-group" role="group">
+        <li className="tree-status" role="none">
+          {t('tree:empty')}
+        </li>
+      </ul>
     );
   }
   return (
-    <ul className="tree-group" role="group">
-      {children.map((child) => (
-        <TreeRow
-          key={child.id}
-          node={child}
-          depth={depth}
-          trail={childTrail(trail, node)}
-          actions={actions}
-        />
-      ))}
-    </ul>
+    <SortableContext
+      items={children.map((child) => nodeKey(child))}
+      strategy={verticalListSortingStrategy}
+    >
+      <ul className="tree-group" role="group">
+        {children.map((child) => (
+          <TreeRow
+            key={child.id}
+            node={child}
+            depth={depth}
+            trail={childTrail(trail, node)}
+            actions={actions}
+            parent={{ type: node.type, id: node.id }}
+            ancestorIds={[...ancestorIds, node.id]}
+            siblings={children}
+          />
+        ))}
+      </ul>
+    </SortableContext>
   );
 }
 
@@ -568,17 +812,43 @@ function TreeRow({
   depth,
   trail,
   actions,
+  parent,
+  ancestorIds,
+  siblings,
 }: {
   node: TreeNode;
   depth: number;
   trail: Trail;
   actions: TreeActions;
+  parent: NodeRef | null;
+  ancestorIds: readonly string[];
+  siblings: readonly TreeNode[];
 }) {
   const { t } = useTranslation();
   const { tenantKey = '' } = useParams<{ tenantKey: string }>();
   const expanded = actions.isExpanded(node);
   const isCurrent = actions.currentId === node.id;
   const canOpenChildren = node.hasChildren;
+
+  // Drag & drop (card 18): one dnd-kit sortable per row (both draggable and
+  // droppable). The sortable `transform` is deliberately never applied —
+  // position comes from the pointer band, and the clone on the DragOverlay
+  // is the only thing that moves during the drag.
+  const rowKey = nodeKey(node);
+  const { setNodeRef, listeners, isDragging } = useSortable({ id: rowKey });
+  useEffect(() => {
+    actions.registerRow(rowKey, { node, parent, ancestorIds, siblings });
+  });
+  const hint = actions.hint;
+  const hintZone = hint !== null && hint.key === rowKey ? hint.zone : null;
+  const dropClass =
+    hintZone === 'before'
+      ? ' drop-before'
+      : hintZone === 'after'
+        ? ' drop-after'
+        : hintZone === 'inside'
+          ? ' drop-inside'
+          : '';
 
   const trailForChildren: Trail =
     node.type === 'organization'
@@ -592,7 +862,9 @@ function TreeRow({
   return (
     <li className="tree-node" role="none">
       <div
-        className={`tree-row${isCurrent ? ' is-current' : ''}`}
+        ref={setNodeRef}
+        {...listeners}
+        className={`tree-row${isCurrent ? ' is-current' : ''}${isDragging ? ' is-dragging' : ''}${dropClass}`}
         data-tree-row="1"
         data-node-id={node.id}
         data-depth={depth}
@@ -635,7 +907,13 @@ function TreeRow({
         <CreateButton node={node} trail={trailForChildren} actions={actions} />
       </div>
       {canOpenChildren && expanded && (
-        <TreeChildren node={node} depth={depth + 1} trail={trailForChildren} actions={actions} />
+        <TreeChildren
+          node={node}
+          depth={depth + 1}
+          trail={trailForChildren}
+          actions={actions}
+          ancestorIds={[...ancestorIds, node.id]}
+        />
       )}
     </li>
   );

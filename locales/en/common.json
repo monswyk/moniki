@@ -26,6 +26,7 @@
   "themeLabel": "Theme",
   "themeLight": "Light",
   "themeSystem": "System",
+  "undo": "Undo",
   "viewList": "List view",
   "viewTiles": "Tile view",
   "versionLine": "Version {{version}} · commit {{commit}}",

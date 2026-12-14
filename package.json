@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "MIT",
@@ -24,6 +24,8 @@
     "gate": "npm run format:check && npm run lint && npm run check-i18n && npm run typecheck && npm run test"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
     "@fastify/static": "^11.0.0",
     "@tanstack/react-query": "^5.108.7",
     "argon2": "^0.45.3",

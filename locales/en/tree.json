@@ -8,6 +8,8 @@
   "statusPublished": "Published",
   "expandNode": "Expand",
   "collapseNode": "Collapse",
+  "moved": "Moved.",
+  "moveFailed": "The move failed.",
   "rootTenant": "All organizations",
   "newOrganization": "New organization",
   "newProject": "New project",

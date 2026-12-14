@@ -287,3 +287,193 @@ describe('role-gated buttons', () => {
     expect(within(tree).getByLabelText('New in page')).toBeTruthy();
   });
 });
+
+// --- drag & drop (card 18) ---------------------------------------------------
+
+// dnd-kit's element monitor queries ResizeObserver, which jsdom does not ship;
+// an inert stub is enough because the tests drive every move by hand.
+class ResizeObserverStub {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+if (globalThis.ResizeObserver === undefined) {
+  globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
+}
+
+// Rows have no layout in jsdom, so the drag maths is fed a synthetic stack of
+// 40 px rows: chapter at 0-40, page at 40-80, deeper rows below.
+const rowLayout = new Map<string, { top: number; height: number }>();
+Element.prototype.getBoundingClientRect = function rect(this: Element): DOMRect {
+  const spec = rowLayout.get(this.getAttribute('data-node-id') ?? '') ?? { top: 0, height: 0 };
+  return {
+    x: 0,
+    y: spec.top,
+    left: 0,
+    right: 200,
+    top: spec.top,
+    bottom: spec.top + spec.height,
+    width: 200,
+    height: spec.height,
+    toJSON: () => ({}),
+  } as DOMRect;
+};
+
+const POINTER = { button: 0, pointerId: 1, isPrimary: true };
+
+function rowOf(id: string): HTMLElement {
+  const el = document.querySelector<HTMLElement>(`.tree-row[data-node-id="${id}"]`);
+  if (el === null) {
+    throw new Error(`row ${id} not rendered`);
+  }
+  return el;
+}
+
+/**
+ * One pointer drag. The first move only trips the 6 px activation
+ * constraint; the translation (and with it `over`) arrives with the move
+ * after activation — like a real mouse.
+ */
+function dragStart(from: HTMLElement, fromY: number, toY: number): void {
+  fireEvent.pointerDown(from, { ...POINTER, clientX: 10, clientY: fromY });
+  fireEvent.pointerMove(document.body, {
+    ...POINTER,
+    clientX: 10,
+    clientY: fromY + (toY - fromY) / 2,
+  });
+  fireEvent.pointerMove(document.body, { ...POINTER, clientX: 10, clientY: toY });
+}
+
+function dragRelease(y: number): void {
+  fireEvent.pointerUp(document.body, { ...POINTER, clientX: 10, clientY: y });
+}
+
+function postedBodies(
+  fetchMock: ReturnType<typeof mockFetch>,
+  method: string,
+  url: string,
+): unknown[] {
+  return fetchMock.mock.calls
+    .filter((call) => (call[1]?.method ?? 'GET') === method && String(call[0]) === url)
+    .map((call) => JSON.parse(String(call[1]?.body)));
+}
+
+describe('drag & drop (card 18)', () => {
+  const moveResult = {
+    type: 'page',
+    id: pg1,
+    parent: { type: 'chapter', id: ch1 },
+    position: 3072,
+  };
+
+  it('drops a page into a chapter, offers Undo and sends the inverse move', async () => {
+    const fetchMock = mockFetch({
+      ...bookStubs('editor'),
+      [`POST /api/nodes/page/${pg1}/move`]: { body: moveResult, status: 200 },
+    });
+    rowLayout.set(ch1, { top: 0, height: 40 });
+    rowLayout.set(pg1, { top: 40, height: 40 });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Release Notes');
+
+    dragStart(rowOf(pg1), 60, 20); // middle of pg1 onto the middle (inside) band of ch1
+    // Capture the in-drag state first: a failed assertion must never leave an
+    // unreleased drag behind — its sensors would leak into the next test.
+    const overlayText = document.querySelector('.drag-overlay')?.textContent ?? '';
+    const hintClass = rowOf(ch1).className;
+    dragRelease(20);
+    expect(overlayText).toContain('Release Notes');
+    expect(hintClass).toContain('drop-inside');
+
+    await screen.findByText('Moved.');
+    expect(document.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull();
+
+    // dnd-kit keeps a capture-phase click stopper up for 50 ms after the
+    // drop (suppresses the click a released drag would otherwise trigger);
+    // a real user reaches "Undo" later than that, the test has to wait too.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const undoBtn = screen.getByRole('button', { name: 'Undo' });
+    fireEvent.click(undoBtn);
+    await waitFor(() =>
+      expect(postedBodies(fetchMock, 'POST', `/api/nodes/page/${pg1}/move`)).toHaveLength(2),
+    );
+    const bodies = postedBodies(fetchMock, 'POST', `/api/nodes/page/${pg1}/move`);
+    expect(bodies[0]).toEqual({ targetType: 'chapter', targetId: ch1 });
+    expect(bodies[1]).toEqual({ targetType: 'book', targetId: book1, afterId: ch1 });
+  });
+
+  it('shows no indicator and sends no request for an invalid target', async () => {
+    const fetchMock = mockFetch(bookStubs('editor'));
+    rowLayout.set(ch1, { top: 0, height: 40 });
+    rowLayout.set(pg1, { top: 40, height: 40 });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+
+    dragStart(rowOf(ch1), 20, 60); // chapter into a page — no such container per spec 03
+    const indicator = document.querySelector('[class*="drop-"]')?.className ?? '';
+    dragRelease(60);
+    expect(indicator).toBe('');
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const methods = fetchMock.mock.calls.map((call) => call[1]?.method ?? 'GET');
+    expect(methods).not.toContain('POST');
+    expect(screen.queryByText('Moved.')).toBeNull();
+    expect(screen.queryByText('The move failed.')).toBeNull();
+  });
+
+  it('reorders beside a sibling and rolls back with the server message on failure', async () => {
+    const fetchMock = mockFetch({
+      ...bookStubs('editor'),
+      [`POST /api/nodes/page/${pg1}/reorder`]: {
+        body: { error: { code: 'conflict', message: 'Move rejected.' } },
+        status: 409,
+      },
+    });
+    rowLayout.set(ch1, { top: 0, height: 40 });
+    rowLayout.set(pg1, { top: 40, height: 40 });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Release Notes');
+
+    dragStart(rowOf(pg1), 60, 36); // bottom band of ch1: place page after the chapter
+    const hintClass = rowOf(ch1).className;
+    dragRelease(36);
+    expect(hintClass).toContain('drop-after');
+
+    await screen.findByText('Move rejected.');
+
+    // Rollback: the optimistic removal is undone, the row sits where it was.
+    expect(within(tree).getByText('Release Notes')).toBeTruthy();
+    expect(within(tree).getAllByRole('treeitem').length).toBe(2);
+    expect(postedBodies(fetchMock, 'POST', `/api/nodes/page/${pg1}/reorder`)).toEqual([
+      { afterId: ch1 },
+    ]);
+  });
+
+  it('expands a collapsed node after hovering 700 ms and drops nothing on cancel', async () => {
+    const fetchMock = mockFetch(bookStubs('editor'));
+    rowLayout.set(ch1, { top: 0, height: 40 });
+    rowLayout.set(pg1, { top: 40, height: 40 });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Chapter One');
+    expect(within(tree).queryByText('Child Page')).toBeNull();
+
+    dragStart(rowOf(pg1), 60, 20); // hover the collapsed chapter's inside band
+    let expanded = false;
+    try {
+      await waitFor(() => expect(within(tree).queryByText('Child Page')).not.toBeNull(), {
+        timeout: 2000,
+      });
+      expanded = true;
+    } finally {
+      fireEvent.keyDown(document.body, { key: 'Escape' }); // dnd-kit cancels the drag
+    }
+    expect(expanded).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const methods = fetchMock.mock.calls.map((call) => call[1]?.method ?? 'GET');
+    expect(methods).not.toContain('POST');
+  });
+});
