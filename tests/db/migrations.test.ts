@@ -63,7 +63,7 @@ describe('migrateToLatest', () => {
 
     const applied = await migrateToLatest(db, { kind: handle.kind });
     expect(applied).toEqual(['0001_identity', '0002_content', '0003_session_token']);
-    const names = await tableNames(db, handle.kind);
+    const names = await tableNames(db);
     for (const table of IDENTITY_TABLES) {
       expect(names).toContain(table);
     }
@@ -71,7 +71,7 @@ describe('migrateToLatest', () => {
     const down = await createMigrator(db).migrateTo(NO_MIGRATIONS);
     expect(down.error).toBeUndefined();
     expect(down.results?.map((r) => r.status)).toEqual(['Success', 'Success', 'Success']);
-    const afterDown = await tableNames(db, handle.kind);
+    const afterDown = await tableNames(db);
     for (const table of IDENTITY_TABLES) {
       expect(afterDown).not.toContain(table);
     }
@@ -132,7 +132,7 @@ describe('unique constraints of migration 0001', () => {
   it('rejects duplicate keys, emails, memberships and token hashes', async () => {
     const handle = await testDb();
     const db = handle.db;
-    const unique = uniqueViolation(handle.kind);
+    const unique = uniqueViolation();
 
     const tenant = await insertTenant(db, 'main');
     const user = await insertUser(db, 'a@example.com');
@@ -236,9 +236,7 @@ describe('foreign key cascade of migration 0001', () => {
     const db = handle.db;
     const tenant = await insertTenant(db, 'strict');
 
-    await expect(insertMember(db, tenant, newId())).rejects.toThrow(
-      foreignKeyViolation(handle.kind),
-    );
+    await expect(insertMember(db, tenant, newId())).rejects.toThrow(foreignKeyViolation());
 
     await handle.destroy();
   });

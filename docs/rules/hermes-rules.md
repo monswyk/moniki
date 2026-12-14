@@ -19,7 +19,7 @@ i. No secrets, internal host names, IP addresses or personal data in the reposit
 
 ## Tests and gate
 j. Every new behaviour has tests (Vitest). Existing tests stay green; change an existing test only if the card requires the changed behaviour, and say so in the report.
-k. Before committing run `npm run gate` (format, lint, typecheck, tests, i18n check). It must be green. If it is red after three correction rounds: commit nothing, comment the failing output (shortened) and request review.
+k. Before committing run `npm run gate` (format, lint, typecheck, tests, i18n check). It must be green. The gate loads no environment itself and the database tests need PostgreSQL, so run it as `set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate`; never print, log or commit the file contents. If it is red after three correction rounds: commit nothing, comment the failing output (shortened) and request review.
 
 ## Git
 l. Work on `main` in `/opt/data/projekte/moniki` unless the card says otherwise. Start with `git fetch && git pull --ff-only`.

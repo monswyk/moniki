@@ -19,7 +19,7 @@ function captureStream(): CaptureStream {
 
 function testConfig(logLevel = 'info') {
   return loadConfig({
-    DATABASE_URL: 'sqlite:/data/moniki.db',
+    DATABASE_URL: 'postgres://placeholder@127.0.0.1:1/placeholder',
     BASE_URL: 'https://wiki.example.com',
     SECRET_KEY: 'a'.repeat(32),
     LOG_LEVEL: logLevel,

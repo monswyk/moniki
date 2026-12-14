@@ -78,6 +78,9 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   // listen() and inject().
   if (deps.migrate !== false) {
     app.addHook('onReady', async () => {
+      // First start on PostgreSQL: create the configured database when it
+      // does not exist yet (idempotent; no-op for other kinds and servers).
+      await database.ensureDatabase?.(app.log);
       await migrateToLatest(database.db, { kind: database.kind, log: app.log });
       await bootstrapAdmin(database.db, config.admin, app.log);
     });

@@ -2,6 +2,16 @@
 
 One entry per card (rule p), newest last.
 
+## Running the gate
+
+`npm run gate` loads no environment itself, and the database tests require PostgreSQL
+(card 08d). Run it as:
+
+    set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate
+
+The secrets file (one line `DATABASE_URL` for the test server) lives outside the
+repository, is never committed, copied in or printed.
+
 ## 2026-12-12 — Moniki 01: Skeleton – package.json, TypeScript, oxlint, Prettier, Vitest, gate, /healthz
 
 - Added npm project (`fastify`; dev: typescript, @types/node, vitest, oxlint, prettier, tsx), tsconfig base/server/root, Prettier, oxlint, editorconfig, gitignore, README, `eol=lf` in .gitattributes.
@@ -243,3 +253,12 @@ One entry per card (rule p), newest last.
 - Language packs are no longer release assets (no asset step ever existed); `locales/` and `check-i18n` are untouched. Docs: Delivery section in `docs/spec/01-architecture.md` and two earlier entries in this file now describe the standard path; README badge removed.
 - Decisions: `MONIKI_COMMIT` carries the full `${{ github.sha }}` (standard form; the old release job passed the short SHA) — `src/server/version.ts` embeds whatever the image provides; `linux/amd64` only per the card, so the spec Delivery line "amd64 + arm64" is now stale (kept, out of this card's scope).
 - Gate green with these changes; version 0.1.26.
+
+## 2026-12-14 — Moniki 08d: PostgreSQL as test database, auto-create database on first start, SQL wording in spec
+
+- Version 0.1.27. The DB factory now ensures the target database before migrations (PostgreSQL adapter only): connects to the maintenance database `postgres`, runs `create database … with owner …` when the name is missing; idempotent (concurrent creators tolerated), clear English error when the role lacks CREATEDB. `app.ts` calls `ensureDatabase` in `onReady`. The adapter parses int8 as number so all dialects hand out the same value shapes.
+- `tests/db/helpers.ts`: every test file gets its own scratch DATABASE `moniki_test_<ts>_<random>` (created up front, dropped in `afterAll`). Disposal closes harness connections first and retries the plain drop until just-closed backends have left, so it neither kills live pools (57P01) nor routinely needs the `force` path. Scratch schemas in one shared database do not work: Kysely checks its migration bookkeeping tables by name across all schemas, so concurrent files collide. The target database keeps zero test rows.
+- `DATABASE_URL` is required for DB tests (clear message naming `/opt/data/secrets/moniki.env`, no silent skip); MySQL/MariaDB/SQLite targets removed from the test harness only — adapter code untouched.
+- Gate standard: `set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate` (now in rule k and a new section at the top of this file).
+- Spec wording (00-overview R7, 01-architecture new "Database" section, 02-data-model, docs/admin, .env.example): "Product-independent standard SQL … Operation and tests: PostgreSQL. Further databases via additional dialect adapters." plus the first-start auto-create sentence.
+- Open: cleanup of the MySQL/SQLite adapters (own card); `01-architecture.md` Delivery line still says "amd64 + arm64" (flagged by card 08c, still out of scope here).

@@ -55,10 +55,11 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
   };
 }
 
-/** Env for buildApp in HTTP tests: lazy SQLite placeholder, fatal logging. */
+/** Env for buildApp in HTTP tests: lazy PostgreSQL placeholder (never
+ * connected — the database handle is injected via deps), fatal logging. */
 export function testEnv(): Record<string, string> {
   return {
-    DATABASE_URL: 'sqlite:/data/moniki.db',
+    DATABASE_URL: 'postgres://placeholder@127.0.0.1:1/placeholder',
     BASE_URL: 'https://wiki.example.com',
     SECRET_KEY: 'a'.repeat(32),
     LOG_LEVEL: 'fatal',

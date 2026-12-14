@@ -7,7 +7,7 @@
 | Runtime | Node.js LTS (≥ 24), one process |
 | HTTP | Fastify; `@fastify/static`, `@fastify/cookie`, `@fastify/websocket` |
 | Validation | Zod (schemas shared by REST, MCP and web) |
-| DB | Kysely; dialects `pg`, `mysql2`, `better-sqlite3` |
+| DB | Kysely; product-independent standard SQL. Operation and tests: PostgreSQL (see Database below) |
 | Collaboration | Yjs + Hocuspocus server (MIT), mounted at `/collab` in the same process |
 | Web | React + Vite SPA, served by Fastify from `dist/web` |
 | Editor | TipTap (MIT core and MIT extensions only) on ProseMirror |
@@ -16,6 +16,10 @@
 | Tests | Vitest; Playwright for a few end-to-end smoke tests |
 | Lint/format | oxlint, Prettier |
 | Logging | pino, JSON to stdout |
+
+## Database
+- Product-independent standard SQL (portable SQL rules in `02-data-model.md`). Operation and tests: PostgreSQL. Further databases via additional dialect adapters (currently shipped: `pg`, `mysql2`, `better-sqlite3`).
+- On first start Moniki creates the database if it does not exist (role needs LOGIN CREATEDB), then runs migrations.
 
 ## Repository layout
 - `src/server/` Fastify app: `app.ts` (build app, used by tests), `main.ts` (start), `config.ts` (env, Zod), `version.ts` (version + commit), `db/` (dialect factory, `migrations/`, `repositories/`), `services/` (one folder per domain), `http/` (REST routes generated from services, auth middleware), `auth/`, `collab/`, `mcp/`, `search/` (adapters per dialect), `storage/` (fs, s3), `addons/` (language pack loader)

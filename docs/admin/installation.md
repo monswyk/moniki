@@ -38,9 +38,11 @@ The template file is `unraid/moniki.xml` (not listed in Community Applications y
    the first start grant that via the share's access settings or run
    `chown -R 1000:1000 /mnt/user/appdata/moniki` in the Unraid terminal. A folder uid 1000
    cannot write to makes the container crash-loop with `unable to open database file`.
-4. Fill in `BASE_URL` and `SECRET_KEY` (≥ 32 characters). For a single-container setup leave
-   `DATABASE_URL` at `sqlite:/data/moniki.db`; point it at your own PostgreSQL or
-   MySQL/MariaDB server for a database server setup.
+4. Fill in `BASE_URL` and `SECRET_KEY` (≥ 32 characters). Operation and tests use
+   PostgreSQL: point `DATABASE_URL` at your PostgreSQL server — the connecting role needs
+   LOGIN CREATEDB; on first start Moniki creates the database if it does not exist, then
+   runs migrations. A single-container setup can instead leave the template default
+   `sqlite:/data/moniki.db` (the SQLite adapter ships, but only PostgreSQL is tested).
 5. Optionally set `MONIKI_ADMIN_EMAIL` + `MONIKI_ADMIN_PASSWORD` to create the first admin
    while the database is still empty.
 
@@ -66,8 +68,8 @@ location / {
 A consistent backup has two parts; do both in one short maintenance window (stop the app
 container briefly) so database and files match:
 
-1. **Database dump** — `pg_dump` for PostgreSQL, `mysqldump` for MySQL/MariaDB. With the
+1. **Database dump** — `pg_dump`. With the
    compose setup: `docker compose exec postgres pg_dump -U moniki moniki > moniki.sql`.
-   For SQLite no separate dump is needed — the database file lives under `/data`.
+   With the `sqlite:/data/moniki.db` default no separate dump is needed — the database file lives under `/data`.
 2. **Copy of `/data`** — attachments and (for SQLite) the database, e.g.
    `rsync -a ./data/ /backup/moniki/` or the Unraid share behind the `/data` mapping.

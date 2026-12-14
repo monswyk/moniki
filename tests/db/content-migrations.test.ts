@@ -265,11 +265,11 @@ describe('migration 0002_content up/down', () => {
 
     const applied = await migrateToLatest(db, { kind: handle.kind });
     expect(applied).toEqual(['0001_identity', '0002_content', '0003_session_token']);
-    const tables = await tableNames(db, handle.kind);
+    const tables = await tableNames(db);
     for (const table of CONTENT_TABLES) {
       expect(tables).toContain(table);
     }
-    const indexes = await indexNames(db, handle.kind);
+    const indexes = await indexNames(db);
     for (const index of CONTENT_INDEXES) {
       expect(indexes).toContain(index);
     }
@@ -281,7 +281,7 @@ describe('migration 0002_content up/down', () => {
       '0003_session_token',
       '0002_content',
     ]);
-    const afterDown = await tableNames(db, handle.kind);
+    const afterDown = await tableNames(db);
     for (const table of CONTENT_TABLES) {
       expect(afterDown).not.toContain(table);
     }
@@ -291,7 +291,7 @@ describe('migration 0002_content up/down', () => {
     // Up again: idempotent re-creation.
     const again = await migrateToLatest(db, { kind: handle.kind });
     expect(again).toEqual(['0002_content', '0003_session_token']);
-    const afterUp = await tableNames(db, handle.kind);
+    const afterUp = await tableNames(db);
     for (const table of CONTENT_TABLES) {
       expect(afterUp).toContain(table);
     }
@@ -300,7 +300,7 @@ describe('migration 0002_content up/down', () => {
     // bookkeeping tables stay.
     const fullDown = await createMigrator(db).migrateTo(NO_MIGRATIONS);
     expect(fullDown.error).toBeUndefined();
-    const afterFullDown = await tableNames(db, handle.kind);
+    const afterFullDown = await tableNames(db);
     expect(afterFullDown.filter((name) => !name.startsWith('kysely_migration'))).toEqual([]);
 
     await handle.destroy();
@@ -346,7 +346,8 @@ describe('content hierarchy rows', () => {
       .select(['is_public'])
       .where('id', '=', bookId)
       .executeTakeFirstOrThrow();
-    // SQLite stores booleans as integers; the driver returns 0 for false.
+    // False on PostgreSQL (driver returns a boolean); toBeFalsy keeps the
+    // assertion dialect-independent.
     expect(book.is_public).toBeFalsy();
 
     // parent_page_id cascades: deleting the parent page takes the sub-page.
@@ -433,7 +434,7 @@ describe('unique constraints of migration 0002', () => {
   it('rejects duplicate keys, versions and addon codes but not tenant-local repeats', async () => {
     const handle = await testDb();
     const db = handle.db;
-    const unique = uniqueViolation(handle.kind);
+    const unique = uniqueViolation();
 
     const tenantId = await insertTenant(db, 'acme');
     const otherTenantId = await insertTenant(db, 'other');

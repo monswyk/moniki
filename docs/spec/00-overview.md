@@ -11,7 +11,7 @@ Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/m
 | R4 | Simple mouse use: drag & drop in tree, editor, tree → editor, file drop |
 | R5 | Full-text search across all levels, filters, quick search `Cmd+K` |
 | R6 | Structure: Tenant → Organization → Project → Book → Chapter → Page; pages in a chapter or directly in a book; sub-pages of any depth |
-| R7 | Portable SQL: PostgreSQL ≥ 15, MySQL 8 / MariaDB 11, SQLite |
+| R7 | Product-independent standard SQL (portable SQL rules in 02-data-model). Operation and tests: PostgreSQL ≥ 15. Further databases via additional dialect adapters |
 | R8 | Built-in MCP server exposing every function |
 | R9 | One Node process, target < 250 MB RSS, limit 512 MB under load (20 open editor sessions) |
 | R10 | Markdown export (page … project, ZIP with attachments) |

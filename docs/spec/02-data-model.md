@@ -1,6 +1,8 @@
 # Data model
 
 ## Portable SQL rules
+- Product-independent standard SQL (portable SQL rules below). Operation and tests: PostgreSQL. Further databases via additional dialect adapters.
+- On first start Moniki creates the database if it does not exist (role needs LOGIN CREATEDB), then runs migrations.
 - Types only: `varchar(n)`, `text`, `integer`, `bigint`, `boolean`, `blob` (`bytea` on PostgreSQL, `longblob` on MySQL).
 - IDs: UUIDv7 as `varchar(36)`. Time: epoch milliseconds as `bigint`. JSON: `text` (parse in code).
 - No DB-specific features in core code (no JSONB operators, arrays, enums, triggers, stored procedures). Exceptions only inside `src/server/search/` adapters.

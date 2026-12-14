@@ -39,18 +39,23 @@ describe('createDb', () => {
   it('reports the sqlite kind and destroys idempotently', async () => {
     const handle = createDb(makeConfig('sqlite::memory:'));
     expect(handle.kind).toBe('sqlite');
+    expect(handle.ensureDatabase).toBeUndefined();
 
     await handle.destroy();
     await handle.destroy();
   });
 
   it('builds postgres and mysql handles lazily', async () => {
-    const postgres = createDb(makeConfig('postgres://user:***@localhost:1/none'));
+    const postgres = createDb(makeConfig('postgres://user:password@localhost:1/none'));
     expect(postgres.kind).toBe('postgres');
+    // Card 08d: only the PostgreSQL handle offers the first-start hook;
+    // nothing is connected by createDb itself, so the URL stays untouched.
+    expect(typeof postgres.ensureDatabase).toBe('function');
     await postgres.destroy();
 
-    const mysql = createDb(makeConfig('mariadb://user:***@localhost:1/none'));
+    const mysql = createDb(makeConfig('mariadb://user:password@localhost:1/none'));
     expect(mysql.kind).toBe('mysql');
+    expect(mysql.ensureDatabase).toBeUndefined();
     await mysql.destroy();
   });
 });

@@ -6,7 +6,7 @@ stderr (variable name and reason, never the value itself) and the process exits 
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | yes | — | Database connection string: `postgres://…`, `mysql://…` or `sqlite:/data/moniki.db`. |
+| `DATABASE_URL` | yes | — | Database connection string. Operation and tests use PostgreSQL: `postgres://…` (or `postgresql://…`). On first start Moniki creates the database if it does not exist (role needs LOGIN CREATEDB), then runs migrations. The build also ships dialect adapters for `mysql://…`/`mariadb://…` and `sqlite:…`; they are not covered by the tests. |
 | `BASE_URL` | yes | — | Public URL of this instance, e.g. `https://wiki.example.com`. |
 | `SECRET_KEY` | yes | — | Signing secret for sessions and tokens; at least 32 characters. |
 | `STORAGE` | no | `fs` | Attachment storage: `fs` (files under `DATA_DIR/files`) or `s3`. `s3` is not implemented in this version — `STORAGE=s3` aborts startup with an error. |

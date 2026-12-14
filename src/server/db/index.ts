@@ -11,9 +11,10 @@ import {
   type ValueNode,
 } from 'kysely';
 import { createPool } from 'mysql2/promise';
-import { Pool } from 'pg';
+import { Pool, types as pgTypes } from 'pg';
 import type { AppConfig } from '../config.js';
 import { type ParsedDatabaseUrl, parseDatabaseUrl } from './dialect.js';
+import type { MigrationLog } from './migrate.js';
 import type { Database } from './schema.js';
 
 export type DatabaseKind = ParsedDatabaseUrl['kind'];
@@ -22,9 +23,18 @@ export type DatabaseKind = ParsedDatabaseUrl['kind'];
 export interface DatabaseHandle {
   readonly db: Kysely<Database>;
   readonly kind: DatabaseKind;
+  /**
+   * PostgreSQL handles only: creates the database named in the connection URL
+   * when it does not exist yet (first start), so migrations can run right
+   * after (see {@link ensurePostgresDatabase}). Undefined for other kinds.
+   */
+  readonly ensureDatabase?: (log?: MigrationLog) => Promise<void>;
   /** Ends the pool or closes the file; safe to call more than once. */
   destroy(): Promise<void>;
 }
+
+/** What the `open*` functions produce before `createDb` attaches `destroy`. */
+type OpenedDatabase = Omit<DatabaseHandle, 'destroy'>;
 
 type PostgresTarget = Extract<ParsedDatabaseUrl, { kind: 'postgres' }>;
 type MysqlTarget = Extract<ParsedDatabaseUrl, { kind: 'mysql' }>;
@@ -35,13 +45,14 @@ export type SqliteConnection = SqliteDatabase.Database;
 /**
  * Opens the database described by `config.databaseUrl`.
  * PostgreSQL and MySQL pools connect lazily; the SQLite file is opened with
- * its pragmas on the first query.
+ * its pragmas on the first query. PostgreSQL handles additionally offer
+ * `ensureDatabase()` for the first-start database creation.
  */
 export function createDb(config: AppConfig): DatabaseHandle {
   const target = parseDatabaseUrl(config.databaseUrl);
   let destroyed = false;
   const isDestroyed = () => destroyed;
-  const { db, kind } =
+  const opened: OpenedDatabase =
     target.kind === 'sqlite'
       ? openSqlite(target.path, isDestroyed)
       : target.kind === 'postgres'
@@ -49,14 +60,13 @@ export function createDb(config: AppConfig): DatabaseHandle {
         : openMysql(target, isDestroyed);
 
   return {
-    db,
-    kind,
+    ...opened,
     destroy: async () => {
       if (destroyed) {
         return;
       }
       destroyed = true;
-      await db.destroy();
+      await opened.db.destroy();
     },
   };
 }
@@ -87,19 +97,96 @@ function refuseAfterDestroy<T>(
   };
 }
 
+/**
+ * Doubles embedded quotes so the value is safe inside a "…" quoted identifier.
+ * The inputs are always parts of the operator-provided DATABASE_URL.
+ */
+function quotedIdentifier(identifier: string): string {
+  return `"${identifier.replaceAll('"', '""')}"`;
+}
+
+/**
+ * First-start step of the PostgreSQL adapter: creates the database named in
+ * `url` when it does not exist yet. Connects to the maintenance database
+ * `postgres` with the same credentials, checks `pg_database` and, when the
+ * database is missing, runs CREATE DATABASE with a quoted identifier — the
+ * owner is the connecting role. Idempotent: an existing database (or a
+ * concurrent creator) is left alone and the function returns silently.
+ * A clear English error names the missing CREATEDB privilege when the role
+ * cannot create databases. The caller continues with migrations on `url`.
+ */
+export async function ensurePostgresDatabase(url: string, log?: MigrationLog): Promise<void> {
+  const connection = new URL(url);
+  const dbName = decodeURIComponent(connection.pathname).replace(/^\/+/, '');
+  if (dbName === '') {
+    throw new Error(
+      'the PostgreSQL DATABASE_URL names no database; append /<dbname> to the connection string',
+    );
+  }
+
+  const maintenance = new URL(url);
+  maintenance.pathname = '/postgres';
+  const pool = new Pool({ connectionString: maintenance.toString(), max: 1 });
+  try {
+    const present = await pool.query('select 1 from pg_database where datname = $1', [dbName]);
+    if ((present.rowCount ?? 0) > 0) {
+      return;
+    }
+
+    const owner = decodeURIComponent(connection.username);
+    log?.info(`database "${dbName}" does not exist, creating it`);
+    // CREATE DATABASE has no parameter placeholders; identifiers are quoted
+    // and doubled, and the owner is always the connecting role itself.
+    const ownerClause = owner === '' ? '' : ` with owner ${quotedIdentifier(owner)}`;
+    try {
+      await pool.query(`create database ${quotedIdentifier(dbName)}${ownerClause}`);
+    } catch (err) {
+      // A concurrent creator wins the race often as a duplicate_database
+      // (42P04) and often as a unique violation of the catalog index (23505);
+      // the decisive question is only whether the database exists now.
+      const appeared = await pool.query('select 1 from pg_database where datname = $1', [dbName]);
+      if ((appeared.rowCount ?? 0) > 0) {
+        log?.info(`database "${dbName}" was created concurrently`);
+        return;
+      }
+      if ((err as { code?: string }).code === '42501') {
+        throw new Error(
+          `cannot create database "${dbName}": the connecting role "${owner}" lacks CREATEDB. ` +
+            'Grant it once (ALTER ROLE <role> CREATEDB) or create the database manually.',
+          { cause: err },
+        );
+      }
+      throw err;
+    }
+    log?.info(`created database "${dbName}"`);
+  } finally {
+    await pool.end();
+  }
+}
+
 function openPostgres(
   target: PostgresTarget,
   isDestroyed: () => boolean,
-): { db: Kysely<Database>; kind: 'postgres' } {
+): OpenedDatabase & { kind: 'postgres' } {
+  // node-postgres hands bigint (int8) values out as text by default. Every
+  // int8 column in Moniki holds epoch milliseconds or a small counter — far
+  // below Number.MAX_SAFE_INTEGER — so parse int8 as number here and keep the
+  // value shape identical to what the SQLite and MySQL adapters produce.
+  pgTypes.setTypeParser(20 /* pg_type oid of int8 */, (value: string) => Number(value));
+
   const pool = new Pool({ connectionString: target.url, max: target.maxConnections });
   const dialect = new PostgresDialect({ pool: refuseAfterDestroy(async () => pool, isDestroyed) });
-  return { kind: 'postgres', db: new Kysely<Database>({ dialect }) };
+  return {
+    kind: 'postgres',
+    db: new Kysely<Database>({ dialect }),
+    ensureDatabase: (log?: MigrationLog) => ensurePostgresDatabase(target.url, log),
+  };
 }
 
 function openMysql(
   target: MysqlTarget,
   isDestroyed: () => boolean,
-): { db: Kysely<Database>; kind: 'mysql' } {
+): OpenedDatabase & { kind: 'mysql' } {
   const pool = createPool({
     uri: target.url,
     connectionLimit: target.maxConnections,

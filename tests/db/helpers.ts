@@ -1,50 +1,67 @@
 /**
- * Database harness for `npm run test:db` (card 06).
+ * Database harness for `npm run gate` and `npm run test:db` (cards 06, 08d).
  *
- * `testDb()` opens the database under test:
- * - `TEST_DATABASE_URL` unset or blank (the `npm run gate` default):
- *   SQLite in memory, fresh per call.
- * - PostgreSQL: one scratch SCHEMA per test file with a random name inside
- *   the database the URL points at; MySQL/MariaDB: one scratch DATABASE.
- *   The location is created once per file, emptied again before every
- *   `testDb()` call, and dropped when the file finishes.
+ * Database-backed tests run against PostgreSQL only — operation and tests use
+ * PostgreSQL (decision of card 08d). `DATABASE_URL` is REQUIRED; without it
+ * every database test fails with a message naming /opt/data/secrets/moniki.env
+ * (no silent skips). Run the gate as:
+ *
+ *   set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate
+ *
+ * The first `testDb()` call of a test file creates a scratch DATABASE
+ * `moniki_test_<timestamp>_<random>` (through the maintenance database
+ * `postgres`, owned by the connecting role) and points every pooled
+ * connection of the code under test at it. A whole database per file is
+ * deliberate: Kysely's migrator looks for its bookkeeping tables by NAME
+ * across all schemas of the connected database, so scratch SCHEMAS inside one
+ * shared database would let concurrently running test files see each other's
+ * `kysely_migration` tables and skip creating their own.
+ *
+ * The scratch database is emptied before every further `testDb()` call (drop
+ * and recreate schema `public`) and dropped for good when the file finishes
+ * (`afterAll`, also on failure, via `drop database … with (force)`). The
+ * target database of `DATABASE_URL` never receives test data and stays empty
+ * for productive use.
  *
  * Migrations run by default so each test starts on the current schema;
  * `{ migrate: false }` hands the (still empty) database to tests that drive
  * the migration runner themselves. Handles are used one at a time per file —
- * the next call wipes the scratch location.
+ * the next call wipes the scratch database.
  */
 import { randomBytes } from 'node:crypto';
 import { afterAll } from 'vitest';
 import { sql, type Kysely } from 'kysely';
-import { createConnection, type Connection } from 'mysql2/promise';
 import { Pool } from 'pg';
 import { type AppConfig, loadConfig } from '../../src/server/config.js';
-import type { DatabaseKind } from '../../src/server/db/index.js';
-import { createDb, type DatabaseHandle } from '../../src/server/db/index.js';
-import { parseDatabaseUrl, type ParsedDatabaseUrl } from '../../src/server/db/dialect.js';
+import {
+  createDb,
+  ensurePostgresDatabase,
+  type DatabaseHandle,
+} from '../../src/server/db/index.js';
+import { parseDatabaseUrl } from '../../src/server/db/dialect.js';
 import { migrateToLatest } from '../../src/server/db/migrate.js';
 import type { Database } from '../../src/server/db/schema.js';
 
 export interface TestDbOptions {
-  /** Apply all migrations to the fresh database; default true. */
+  /** Apply all migrations to the fresh scratch database; default true. */
   migrate?: boolean;
 }
 
-type ServerTarget = Extract<ParsedDatabaseUrl, { kind: 'postgres' | 'mysql' }>;
-
-/** Scratch location shared by the test file that imported this module. */
+/** Scratch database shared by the test file that imported this module. */
 interface Scratch {
-  /** Connection URL for the code under test, pointing at the scratch location. */
+  /** Connection URL for the code under test, pointing at the scratch database. */
   appUrl: string;
-  /** Empties the scratch location so the next testDb() starts clean. */
+  /** Empties the scratch database so the next testDb() starts clean. */
   reset(): Promise<void>;
-  /** Drops it for good and closes the admin connection. */
+  /** Drops it for good and closes the harness connections. */
   dispose(): Promise<void>;
 }
 
 let scratch: Promise<Scratch> | undefined;
 
+// Disposing waits for the scratch database to be free of just-closed test
+// pool backends, which can take a few seconds over the network — well beyond
+// the default 10s hook timeout on big files. 60s is the hard ceiling.
 afterAll(async () => {
   if (scratch === undefined) {
     return;
@@ -52,22 +69,33 @@ afterAll(async () => {
   const active = await scratch;
   scratch = undefined;
   await active.dispose();
-});
+}, 60_000);
 
-/** Opens a fresh database and migrates it (see the module docstring). */
-export async function testDb(options: TestDbOptions = {}): Promise<DatabaseHandle> {
-  const configured = process.env.TEST_DATABASE_URL?.trim() ?? '';
-  const target = parseDatabaseUrl(configured === '' ? 'sqlite::memory:' : configured);
-
-  if (target.kind === 'sqlite') {
-    const handle = createDb(makeDbConfig(configured === '' ? 'sqlite::memory:' : configured));
-    if (options.migrate !== false) {
-      await migrateToLatest(handle.db, { kind: handle.kind });
-    }
-    return handle;
+/**
+ * The PostgreSQL `DATABASE_URL` every database-backed test needs. Missing or
+ * non-PostgreSQL values fail loudly with the file to load credentials from;
+ * the URL itself is never echoed.
+ */
+export function requiredDatabaseUrl(): string {
+  const configured = process.env.DATABASE_URL?.trim() ?? '';
+  if (configured === '') {
+    throw new Error(
+      'DATABASE_URL is not set, but database tests run against PostgreSQL only. ' +
+        'Load the credentials first: set -a; . /opt/data/secrets/moniki.env; set +a',
+    );
   }
+  if (parseDatabaseUrl(configured).kind !== 'postgres') {
+    throw new Error(
+      'DATABASE_URL must be a PostgreSQL connection string (postgres://… or postgresql://…); ' +
+        'operation and tests use PostgreSQL only (card 08d).',
+    );
+  }
+  return configured;
+}
 
-  scratch ??= openScratch(target);
+/** Opens a fresh scratch database and migrates it (see the module docstring). */
+export async function testDb(options: TestDbOptions = {}): Promise<DatabaseHandle> {
+  scratch ??= openScratch(requiredDatabaseUrl());
   const active = await scratch;
   await active.reset();
   const handle = createDb(makeDbConfig(active.appUrl));
@@ -78,60 +106,36 @@ export async function testDb(options: TestDbOptions = {}): Promise<DatabaseHandl
 }
 
 /**
- * Matches a unique-constraint violation in the given dialect. The tests all
- * assert "the second identical insert is rejected"; only the driver wording
- * differs ("UNIQUE constraint failed" / "duplicate key" / "Duplicate entry").
+ * Matches a unique-constraint violation. Tests run against PostgreSQL only
+ * (card 08d), so this is the PostgreSQL driver wording ("duplicate key").
  */
-export function uniqueViolation(kind: DatabaseKind): RegExp {
-  switch (kind) {
-    case 'postgres':
-      return /duplicate key/i;
-    case 'mysql':
-      return /duplicate entry|er_dup_entry/i;
-    default:
-      return /unique constraint failed/i;
-  }
+export function uniqueViolation(): RegExp {
+  return /duplicate key/i;
 }
 
-/** Matches a foreign-key violation in the given dialect. */
-export function foreignKeyViolation(kind: DatabaseKind): RegExp {
-  switch (kind) {
-    case 'postgres':
-      return /violates foreign key constraint/i;
-    case 'mysql':
-      return /foreign key constraint fails|er_foreign_key/i;
-    default:
-      return /foreign key constraint failed/i;
-  }
+/** Matches a foreign-key violation (PostgreSQL driver wording). */
+export function foreignKeyViolation(): RegExp {
+  return /violates foreign key constraint/i;
 }
 
-// Introspection per dialect, all returning the same `name` column the tests
-// assert on. These are constant queries over catalog views — no user input.
-const TABLE_QUERY: Record<DatabaseKind, string> = {
-  sqlite: "select name from sqlite_master where type = 'table' order by name",
-  postgres:
-    'select table_name as name from information_schema.tables where table_schema = current_schema() order by table_name',
-  mysql:
-    'select table_name as name from information_schema.tables where table_schema = database() order by table_name',
-};
+// Introspection over catalog views scoped to the connection's schema.
+// These are constant queries over catalog views — no user input.
+const TABLE_QUERY =
+  'select table_name as name from information_schema.tables ' +
+  'where table_schema = current_schema() order by table_name';
 
-const INDEX_QUERY: Record<DatabaseKind, string> = {
-  sqlite: "select name from sqlite_master where type = 'index' order by name",
-  postgres:
-    'select indexname as name from pg_indexes where schemaname = current_schema() order by indexname',
-  mysql:
-    'select distinct index_name as name from information_schema.statistics where table_schema = database() order by index_name',
-};
+const INDEX_QUERY =
+  'select indexname as name from pg_indexes where schemaname = current_schema() order by indexname';
 
-/** Names of all user tables of the database under test. */
-export async function tableNames(db: Kysely<Database>, kind: DatabaseKind): Promise<string[]> {
-  const rows = await sql<{ name: string }>` ${sql.raw(TABLE_QUERY[kind])} `.execute(db);
+/** Names of all user tables of the scratch database under test. */
+export async function tableNames(db: Kysely<Database>): Promise<string[]> {
+  const rows = await sql<{ name: string }>` ${sql.raw(TABLE_QUERY)} `.execute(db);
   return rows.rows.map((row) => row.name);
 }
 
-/** Names of all indexes of the database under test. */
-export async function indexNames(db: Kysely<Database>, kind: DatabaseKind): Promise<string[]> {
-  const rows = await sql<{ name: string }>` ${sql.raw(INDEX_QUERY[kind])} `.execute(db);
+/** Names of all indexes of the scratch database under test. */
+export async function indexNames(db: Kysely<Database>): Promise<string[]> {
+  const rows = await sql<{ name: string }>` ${sql.raw(INDEX_QUERY)} `.execute(db);
   return rows.rows.map((row) => row.name);
 }
 
@@ -153,65 +157,78 @@ function makeDbConfig(databaseUrl: string): AppConfig {
   });
 }
 
-/** hex-only, lowercase: a valid, collision-safe identifier in both dialects. */
+/** Lowercase letters, digits and underscores only: a valid, collision-safe name. */
 function scratchName(): string {
-  return `moniki_test_${randomBytes(4).toString('hex')}`;
+  return `moniki_test_${Date.now()}_${randomBytes(3).toString('hex')}`;
 }
 
-async function openScratch(target: ServerTarget): Promise<Scratch> {
-  return target.kind === 'postgres'
-    ? openPostgresScratch(target.url)
-    : openMysqlScratch(target.url);
+function quotedIdentifier(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
 }
 
-// The interpolated names are generated by scratchName() above (hex only),
-// never derived from input; dialects have no placeholders for identifiers
-// in CREATE/DROP statements.
-async function openPostgresScratch(adminUrl: string): Promise<Scratch> {
-  const admin = new Pool({ connectionString: adminUrl, max: 1 });
+/**
+ * Creates the scratch database. The target database of `DATABASE_URL` is
+ * ensured first through the production code path (ensurePostgresDatabase), so
+ * the first gate run against a fresh server works without manual setup.
+ */
+async function openScratch(adminUrl: string): Promise<Scratch> {
+  await ensurePostgresDatabase(adminUrl);
+
+  const maintenance = new URL(adminUrl);
+  maintenance.pathname = '/postgres';
+  const ddl = new Pool({ connectionString: maintenance.toString(), max: 1 });
+
+  const ownerRow = await ddl.query('select current_user as me');
+  const owner = String(ownerRow.rows[0]?.me ?? '');
   const name = scratchName();
-  await admin.query(`create schema ${name}`);
-
-  const app = new URL(adminUrl);
-  // options=-csearch_path=… makes every pooled connection use the schema.
-  app.searchParams.append('options', `-csearch_path=${name}`);
-
-  return {
-    appUrl: app.toString(),
-    reset: async () => {
-      await admin.query(`drop schema if exists ${name} cascade`);
-      await admin.query(`create schema ${name}`);
-    },
-    dispose: async () => {
-      try {
-        await admin.query(`drop schema if exists ${name} cascade`);
-      } finally {
-        await admin.end();
-      }
-    },
-  };
-}
-
-async function openMysqlScratch(adminUrl: string): Promise<Scratch> {
-  const admin: Connection = await createConnection({ uri: adminUrl });
-  const name = scratchName();
-  const create = () => admin.query(`create database \`${name}\` character set utf8mb4`);
-  await create();
+  try {
+    await ddl.query(
+      `create database ${quotedIdentifier(name)} with owner ${quotedIdentifier(owner)}`,
+    );
+  } catch (err) {
+    await ddl.end();
+    throw new Error(
+      `test harness could not create scratch database "${name}": ${(err as Error).message}`,
+    );
+  }
 
   const app = new URL(adminUrl);
   app.pathname = `/${name}`;
+  const appUrl = app.toString();
+
+  // A dedicated single connection inside the scratch database; a terminated
+  // backend (drop database … with (force)) must not crash the test process.
+  const work = new Pool({ connectionString: appUrl, max: 1 });
+  work.on('error', () => undefined);
 
   return {
-    appUrl: app.toString(),
+    appUrl,
     reset: async () => {
-      await admin.query(`drop database if exists \`${name}\``);
-      await create();
+      await work.query('drop schema if exists public cascade');
+      await work.query('create schema public');
     },
     dispose: async () => {
+      // Close the harness's own connection into the scratch database first.
+      await work.end().catch(() => undefined);
       try {
-        await admin.query(`drop database if exists \`${name}\``);
+        // Over the network the backends of just-destroyed test pools can
+        // linger for a moment; retry the plain drop until all have left and
+        // only force-drop on genuinely leaked handles after the retry budget.
+        for (let attempt = 1; ; attempt += 1) {
+          try {
+            await ddl.query(`drop database ${quotedIdentifier(name)}`);
+            break;
+          } catch (err) {
+            const inUse = (err as { code?: string }).code === '55006';
+            if (!inUse || attempt >= 60) {
+              await ddl.query(`drop database if exists ${quotedIdentifier(name)} with (force)`);
+              break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+        }
       } finally {
-        await admin.end();
+        await ddl.end().catch(() => undefined);
       }
     },
   };

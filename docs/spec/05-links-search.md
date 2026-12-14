@@ -12,7 +12,7 @@
 
 ## Search
 - Interface `SearchAdapter { index(doc), remove(id), query(q, filters, limit, offset) }` in `src/server/search/`.
-- Implementations: SQLite FTS5, PostgreSQL `tsvector` + GIN (config `simple`), MySQL/MariaDB `FULLTEXT` (InnoDB). Created by migrations per dialect.
+- Implementations: PostgreSQL `tsvector` + GIN (config `simple`); designed but not covered by tests: SQLite FTS5, MySQL/MariaDB `FULLTEXT` (InnoDB). Created by migrations per dialect. Operation and tests: PostgreSQL.
 - Indexed: titles and descriptions of all levels, page plain text (published state). Comments not indexed.
 - Updated on publish, rename, move, delete/restore.
 - Results only within the tenant and readable for the user (permission filter after query, over-fetch).
