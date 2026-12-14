@@ -374,3 +374,96 @@
 .toast__action:hover {
   text-decoration: underline;
 }
+
+/* Wordmark (docs/spec/design README §Brand): Julius Sans One is allowed for
+   the wordmark only; the 0.12em tracking is compensated on the last glyph. */
+.wordmark {
+  align-items: center;
+  color: var(--color-text);
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.wordmark__text {
+  font-family: 'Julius Sans One', Inter, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  margin-right: -0.12em;
+  text-transform: uppercase;
+}
+
+.wordmark--login .wordmark__text {
+  font-size: 16px;
+}
+
+.wordmark__tagline {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  margin-right: -0.16em;
+  text-transform: uppercase;
+}
+
+/* Centred brand lockup: the wordmark is exactly as wide as the tagline —
+   38.4 px over 10 px on light themes, 34.6 px over 9 px on dark ones
+   (README §Brand, Main.dc.html); the svg size attributes carry the header
+   size, so the lockup overrides them in CSS. Scheme selection mirrors
+   tokens.css: system dark unless an explicit theme is set. */
+.wordmark--tagline {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wordmark--tagline .wordmark__mark {
+  height: 104px;
+  width: 104px;
+}
+
+.wordmark--tagline .wordmark__text {
+  font-size: 38.4px;
+}
+
+.auth-shell .card > .wordmark {
+  justify-self: center;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .wordmark--tagline {
+    gap: 3px;
+  }
+
+  :root:not([data-theme='light']):not([data-theme='dark']) .wordmark--tagline .wordmark__mark {
+    height: 88px;
+    width: 88px;
+  }
+
+  :root:not([data-theme='light']):not([data-theme='dark']) .wordmark--tagline .wordmark__text {
+    font-size: 34.6px;
+  }
+
+  :root:not([data-theme='light']):not([data-theme='dark']) .wordmark--tagline .wordmark__tagline {
+    font-size: 9px;
+  }
+}
+
+[data-theme='dark'] .wordmark--tagline {
+  gap: 3px;
+}
+
+[data-theme='dark'] .wordmark--tagline .wordmark__mark {
+  height: 88px;
+  width: 88px;
+}
+
+[data-theme='dark'] .wordmark--tagline .wordmark__text {
+  font-size: 34.6px;
+}
+
+[data-theme='dark'] .wordmark--tagline .wordmark__tagline {
+  font-size: 9px;
+}

@@ -19,7 +19,7 @@ import { createRegistry } from './services/registry.js';
 import type { AnyServiceDefinition } from './services/define.js';
 import type { PermissionChecker } from './services/invoke.js';
 import { createStorage } from './storage/fs.js';
-import { registerWebStatic, resolveDefaultWebDist } from './web-static.js';
+import { registerPublicAssets, registerWebStatic, resolveDefaultWebDist } from './web-static.js';
 
 /** Optional dependencies; tests inject a database they control. */
 export interface AppDeps {
@@ -67,6 +67,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   // static registration must happen before i18n installs its 404 handler.
   const webDist = deps.webDist ?? resolveDefaultWebDist(packageRoot) ?? undefined;
   const web = webDist === undefined ? null : registerWebStatic(app, webDist);
+  registerPublicAssets(app, packageRoot);
   registerI18n(app, web === null ? undefined : { notFoundHandler: web.notFoundHandler });
   const database = deps.db ?? createDb(config);
 

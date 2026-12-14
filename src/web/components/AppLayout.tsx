@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Footer } from './Footer';
+import { Wordmark } from './Wordmark';
 import { useLogout } from '../auth';
 import { useTheme } from '../theme';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
@@ -191,6 +192,7 @@ export function AppLayout({
     >
       <header className="app-topbar">
         <div className="app-topbar__group">
+          <Wordmark size="header" />
           <button
             type="button"
             className="app-topbar__button"

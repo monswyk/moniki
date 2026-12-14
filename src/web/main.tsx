@@ -1,7 +1,8 @@
 // Self-hosted fonts, no external requests (docs/spec/09): Inter for UI text,
-// JetBrains Mono for code.
+// JetBrains Mono for code, Julius Sans One for the wordmark only (README §Brand).
 import '@fontsource-variable/inter';
 import '@fontsource/jetbrains-mono';
+import '@fontsource/julius-sans-one';
 
 // Style layers (docs/spec/09): tokens first, then base, then the layout shell.
 import './styles/tokens.css';

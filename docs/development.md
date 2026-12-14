@@ -331,3 +331,11 @@ repository, is never committed, copied in or printed.
 - `docs/spec/09-ui-design.md`: font, type scale, reading width, layout, light/dark + accent and footer statements replaced by a pointer to `docs/spec/design/README.md`; kept the design-token rule, the tiles/list choice, responsive 375 px, accessibility (WCAG AA) and performance lines.
 - `docs/spec/00-overview.md`: the spec-files table now lists `design/README.md`.
 - Decisions: rule text appended verbatim from the card ("s)" prefix); dropped the per-page "full width" toggle and the per-tenant accent colour — visual statements/elements the approved screens do not show, and the design wins on disagreement. Open points: none.
+
+## 2026-12-14 — Moniki U1: Brand assets – favicons, app icons, Unraid icon, Wordmark component
+
+- `scripts/build-icons.mjs` (devDep `@resvg/resvg-js`, MPL-2.0) renders `public/icon-512.png` (512 px), `apple-touch-icon.png` (180 px), `favicon-32.png` and `favicon-16.png` from the design assets and copies `favicon-32.svg` to `favicon.svg`; npm script `build:icons`, the generated files are committed.
+- `src/web/index.html` links the SVG favicon plus PNG 32/16 and the apple-touch icon; Vite `publicDir` copies `public/` into the bundle; a second `@fastify/static` registration (without the `sendFile` decorator) serves `public/` under `/public/` with `public, max-age=31536000, immutable`; the Dockerfile carries `public/` into both stages that need it.
+- `unraid/moniki.xml` gained an `<Icon>` pointing to `https://raw.githubusercontent.com/monswyk/moniki/main/public/icon-512.png`; Julius Sans One is self-hosted via `@fontsource/julius-sans-one` (OFL-1.1).
+- `src/web/components/Wordmark.tsx`: header 28 px mark + 14 px text, login 36 px + 16 px (Julius Sans One, 0.12em with `-0.12em` compensation); `withTagline` centres the lockup (38.4/10 light, 34.6/9 dark). Used in the top bar and the login card.
+- Decisions: the header had no Moniki brand before (only the tenant label — kept, removing it would be a layout change); the brand wording is design-fixed, so `MONIKI` and the tagline stay constants instead of i18n keys, and the fixed mark colours live in `src/shared/brand.ts` (literal colours in `src/web` are forbidden by the design-token test); the tagline variant has no consumer yet. Open points: none.

@@ -9,6 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/monswyk/moniki/issues</Support>
   <Project>https://github.com/monswyk/moniki</Project>
+  <Icon>https://raw.githubusercontent.com/monswyk/moniki/main/public/icon-512.png</Icon>
   <Overview>Moniki is a self-hosted wiki that behaves like Confluence: page hierarchy, rich editor, live collaboration, search, REST API and MCP server in one container. By default it stores everything (database and attachments) under the mapped /data folder using SQLite; set DATABASE_URL to use an external PostgreSQL or MySQL/MariaDB database instead. The container runs as uid 1000: the mapped /data folder must be writable by uid 1000 before the first start (e.g. run chown -R 1000:1000 /mnt/user/appdata/moniki in the Unraid terminal), otherwise the container cannot start and logs 'unable to open database file'. BASE_URL (public URL) and SECRET_KEY (at least 32 characters) are required. Optional: set MONIKI_ADMIN_EMAIL and MONIKI_ADMIN_PASSWORD together to create the first admin on an empty database. Live collaboration uses WebSockets under /collab on the same port; a reverse proxy must forward them. Documentation: https://github.com/monswyk/moniki/tree/main/docs/admin</Overview>
   <Category>Productivity</Category>
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>

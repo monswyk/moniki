@@ -79,3 +79,30 @@ export function registerWebStatic<Logger extends FastifyBaseLogger>(
 
   return { notFoundHandler };
 }
+
+/**
+ * Serves the committed brand files from `<package root>/public/` under the
+ * `/public/` URL prefix (docs/spec/design README §Brand: icon-512.png and
+ * apple-touch-icon.png are "served under /public/"). Registered independently
+ * of the web dist so the icons answer in development too; the files only
+ * change with `npm run build:icons`, so they get a year-long immutable cache.
+ */
+export function registerPublicAssets<Logger extends FastifyBaseLogger>(
+  app: FastifyInstance<RawServerDefault, IncomingMessage, ServerResponse<IncomingMessage>, Logger>,
+  packageRoot: string,
+): void {
+  const root = join(packageRoot, 'public');
+  if (!existsSync(root)) {
+    return;
+  }
+  app.register(fastifyStatic, {
+    root,
+    prefix: '/public/',
+    // The web-dist registration already added the reply.sendFile decorator;
+    // a second one would throw, and plain prefix serving needs no decorator.
+    decorateReply: false,
+    setHeaders: (reply) => {
+      reply.header('cache-control', 'public, max-age=31536000, immutable');
+    },
+  });
+}

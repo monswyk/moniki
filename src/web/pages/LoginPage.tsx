@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import { meQueryKey, useAuthMe, type AuthUser } from '../auth';
+import { Wordmark } from '../components/Wordmark';
 
 /** Where a signed-in user belongs: a safe ?next= target, else the tenant
  * home, else the tenant picker when the session has no tenant selected yet. */
@@ -57,6 +58,7 @@ export function LoginPage() {
   return (
     <main className="auth-shell">
       <div className="card">
+        <Wordmark size="login" />
         <h1>{t('auth:signIn')}</h1>
         <form
           onSubmit={(event) => {

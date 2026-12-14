@@ -19,6 +19,8 @@ COPY tsconfig.base.json tsconfig.server.json vite.config.ts ./
 COPY src ./src
 # The web bundle inlines locales/en/*.json at build time (src/web/i18n.ts).
 COPY locales ./locales
+# Vite's publicDir (brand icons, see vite.config.ts) is copied into dist/web.
+COPY public ./public
 
 RUN npm run build
 
@@ -73,6 +75,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY locales ./locales
 COPY package.json ./package.json
+# Brand files under /public/ (src/server/web-static.ts) come straight from
+# the repo; they are committed build artifacts of `npm run build:icons`.
+COPY public ./public
 
 # The node user (uid 1000) owns the writable data volume.
 RUN mkdir -p /data && chown node:node /data
