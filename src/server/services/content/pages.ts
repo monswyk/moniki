@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { Kysely } from 'kysely';
+import { emptyDoc, validateDoc } from '../../../shared/editor/schema.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import type { Database } from '../../db/schema.js';
 import { newId } from '../../db/util.js';
 import { effectiveRole } from '../../permissions/engine.js';
 import { defineService } from '../define.js';
-import { NotFoundError } from '../errors.js';
+import { NotFoundError, ValidationError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/organizations.js';
 import { nextPosition } from '../hierarchy/position.js';
 
@@ -45,7 +46,7 @@ const idSchema = z.string().min(1).max(ID_MAX);
 /** What a brand-new draft page carries as published content when the caller
  * supplies none (spec 04: readers see `content_json`; the editor card will
  * replace it through the first publish). */
-const EMPTY_CONTENT_DOC = '{"type":"doc","content":[]}';
+const EMPTY_CONTENT_DOC = JSON.stringify(emptyDoc());
 
 /**
  * URL slug from a title (card 14): lower-case, only `a-z0-9-`, max 80
@@ -177,8 +178,9 @@ export const pagesCreateService = defineService({
       chapterId: idSchema.optional(),
       parentPageId: idSchema.optional(),
       title: titleSchema,
-      // Stored verbatim as JSON text when given; any JSON value is accepted
-      // (editor-schema validation belongs to the later editor/publish card).
+      // Card 19: content given here is validated against the shared editor
+      // schema (`validateDoc`) before it is stored — invalid documents
+      // answer 400 and never reach a row.
       contentJson: z.unknown().optional(),
     })
     .refine(
@@ -206,6 +208,21 @@ export const pagesCreateService = defineService({
   mcp: { tool: 'create_page' },
   handler: async (ctx, input) => {
     const { tenantId } = requireTenantContext(ctx, 'Page administration');
+    // Card 19: content must parse against the shared editor schema before
+    // anything is written (docs/spec/04 "Editor schema"). Checked first so
+    // an invalid document cannot hide behind an unrelated placement error.
+    if (input.contentJson !== undefined && input.contentJson !== null) {
+      try {
+        validateDoc(input.contentJson);
+      } catch (error) {
+        throw new ValidationError([
+          {
+            path: 'contentJson',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        ]);
+      }
+    }
     const db = scoped(ctx.db, tenantId);
     // Resolve the placement. The engine already accepted `edit` on the book
     // behind the given target, so the target exists with a fully live

@@ -1,0 +1,84 @@
+import type { Extensions } from '@tiptap/core';
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import Heading, { type Level } from '@tiptap/extension-heading';
+import Highlight from '@tiptap/extension-highlight';
+import StarterKit from '@tiptap/starter-kit';
+import TaskItem from '@tiptap/extension-task-item';
+import TaskList from '@tiptap/extension-task-list';
+import { common, createLowlight } from 'lowlight';
+import { BlockId } from './blockId.js';
+
+/**
+ * The shared editor schema (docs/spec/04 "Editor schema", card 19): one
+ * extension list used by the web editor (card 20), the server (validation,
+ * later collaboration and conversion) and the tests. Built exclusively from
+ * MIT-licensed free packages — no TipTap Pro extensions. Tables, images,
+ * panels and the other custom blocks join with their own cards (22, 25–26).
+ */
+
+/** Heading levels 1–4 (docs/spec/04). */
+export const HEADING_LEVELS: Level[] = [1, 2, 3, 4];
+
+/** Only external http(s) links for now; internal page links arrive with the
+ * link-pick card and will widen this gate. */
+const EXTERNAL_PROTOCOLS = ['http', 'https'];
+
+/** One lowlight instance for every schema consumer — grammar registration is
+ * module-global anyway, and `common` is the standard language set. */
+const lowlight = createLowlight(common);
+
+export interface CoreExtensionsOptions {
+  /** `false` leaves undo/redo out of the schema — the collaboration view
+   * replaces it with Yjs history (docs/spec/04, later card). Default: on. */
+  history?: boolean;
+  /** `true` renders headings with `id="<blockId>"` so read-only views get
+   * stable anchor targets (card 19, `PageContent`). Default: off — the
+   * editing surface keeps plain headings. */
+  headingAnchorIds?: boolean;
+}
+
+function headingExtension(options: CoreExtensionsOptions): Extensions[number] {
+  const heading = Heading.configure({ levels: HEADING_LEVELS });
+  if (options.headingAnchorIds !== true) {
+    return heading;
+  }
+  // renderHTML only affects serialization, not the schema: blockId is
+  // already rendered as data-block-id by the blockId extension, so the same
+  // value becomes the anchor id for free.
+  return heading.extend({
+    renderHTML({ node, HTMLAttributes }) {
+      const level = typeof node.attrs['level'] === 'number' ? node.attrs['level'] : 1;
+      const blockId: unknown = HTMLAttributes['data-block-id'];
+      const attributes =
+        typeof blockId === 'string' && blockId !== ''
+          ? { ...HTMLAttributes, id: blockId }
+          : HTMLAttributes;
+      return [`h${level}`, attributes, 0];
+    },
+  });
+}
+
+/** The single source of the Moniki editor schema. */
+export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions {
+  return [
+    StarterKit.configure({
+      // Heading is configured separately so the anchor-id rendering can be
+      // switched on per consumer; codeBlock is replaced by the lowlight
+      // variant below. Both StarterKit keys are therefore off here.
+      heading: false,
+      codeBlock: false,
+      // Underline, strike, code, link, lists, blockquote, horizontalRule,
+      // hardBreak, bold/italic, paragraph, text and document all ride the
+      // StarterKit defaults; v3's StarterKit already contains Underline and
+      // Link, so those need no extra package.
+      undoRedo: options.history === false ? false : {},
+      link: { protocols: EXTERNAL_PROTOCOLS },
+    }),
+    headingExtension(options),
+    Highlight,
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    BlockId,
+  ];
+}

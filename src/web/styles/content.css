@@ -1,0 +1,176 @@
+/* Rendered page content (card 19): the read-only view of pages.content_json.
+   The editor surface reuses these rules once card 20 mounts the editable
+   instance in the same wrapper. */
+
+.page-content {
+  max-width: var(--reading-width);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
+}
+
+.page-content .ProseMirror {
+  outline: none;
+  word-break: break-word;
+}
+
+.page-content .ProseMirror > * + * {
+  margin-top: 0.75em;
+}
+
+.page-content h1,
+.page-content h2,
+.page-content h3,
+.page-content h4 {
+  line-height: var(--line-height-heading);
+  font-weight: 650;
+  scroll-margin-top: var(--font-size-xl);
+}
+
+.page-content h1 {
+  font-size: var(--font-size-xl);
+}
+
+.page-content h2 {
+  font-size: var(--font-size-lg);
+}
+
+.page-content h3 {
+  font-size: var(--font-size-base);
+}
+
+.page-content h4 {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.page-content ul,
+.page-content ol {
+  padding-left: 1.5em;
+}
+
+.page-content ul {
+  list-style: disc;
+}
+
+.page-content ul ul {
+  list-style: circle;
+}
+
+.page-content ol {
+  list-style: decimal;
+}
+
+.page-content li > ul,
+.page-content li > ol {
+  margin-top: 0.25em;
+}
+
+.page-content ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.25em;
+}
+
+.page-content ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.5em;
+}
+
+.page-content ul[data-type='taskList'] li > label {
+  flex: 0 0 auto;
+  margin-top: 0.35em;
+}
+
+.page-content ul[data-type='taskList'] li[data-checked='true'] > div > p {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.page-content blockquote {
+  border-left: 3px solid var(--color-border-strong);
+  padding-left: 1em;
+  color: var(--color-text-muted);
+}
+
+.page-content hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 1.5em 0;
+}
+
+.page-content a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.page-content mark {
+  background: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  padding: 0.05em 0.15em;
+  border-radius: var(--radius-sm);
+}
+
+.page-content code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0.1em 0.3em;
+}
+
+.page-content pre {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.75em 1em;
+  overflow-x: auto;
+}
+
+.page-content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* lowlight token colors (card 19: "code highlighted"); mapped onto the
+   design tokens so light and dark themes both read well. */
+.page-content .hljs-keyword,
+.page-content .hljs-built_in,
+.page-content .hljs-doctag {
+  color: var(--color-accent);
+}
+
+.page-content .hljs-string,
+.page-content .hljs-regexp {
+  color: var(--color-success);
+}
+
+.page-content .hljs-number,
+.page-content .hljs-literal,
+.page-content .hljs-symbol {
+  color: var(--color-warning);
+}
+
+.page-content .hljs-title,
+.page-content .hljs-title.function_,
+.page-content .hljs-title.class_ {
+  color: var(--color-info);
+}
+
+.page-content .hljs-comment,
+.page-content .hljs-meta,
+.page-content .hljs-quote {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.page-content .hljs-attr,
+.page-content .hljs-property,
+.page-content .hljs-variable,
+.page-content .hljs-type {
+  color: var(--color-text);
+  font-weight: 550;
+}

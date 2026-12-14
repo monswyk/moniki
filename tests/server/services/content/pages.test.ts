@@ -354,6 +354,52 @@ describe('Page services over HTTP', () => {
     expect(nullRow.content_json).toBe('{"type":"doc","content":[]}');
   });
 
+  it('rejects content that fails the shared editor schema with 400 (card 19)', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+
+    const create = async (payload: object) =>
+      await app.inject({ method: 'POST', url: '/api/pages', payload, headers: { cookie } });
+
+    // A node type of a later card is refused before anything is written.
+    const bad = await create({
+      bookId,
+      title: 'Bad Content',
+      contentJson: { type: 'doc', content: [{ type: 'mermaid' }] },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(errorCode(bad)).toBe('validation_error');
+    const rows = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select('id')
+      .where('title', '=', 'Bad Content')
+      .execute();
+    expect(rows).toHaveLength(0);
+
+    // A schema-valid document — including blockId attributes — still passes.
+    const good = await create({
+      bookId,
+      title: 'Good Content',
+      contentJson: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: '01987abc-0000-7000-8000-000000000020' },
+            content: [{ type: 'text', text: 'hi' }],
+          },
+        ],
+      },
+    });
+    expect(good.statusCode).toBe(200);
+  });
+
   it('appends book-top pages and chapters strictly past each other on the shared grid', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');

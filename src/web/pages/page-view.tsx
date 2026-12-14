@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { rootChildren, usePage, useTreeRoot } from '../api/queries';
 import { isPageContentEmpty } from '../api/types';
 import { pageHref, parsePageParam } from '../routes';
+import { PageContent } from '../components/PageContent';
 import { OverviewList, type OverviewItem } from '../components/OverviewList';
 import { PageDialog } from '../components/create-dialogs';
 import {
@@ -16,10 +17,10 @@ import {
 } from './shared';
 
 /**
- * `/page/:pageId-:slug?` — the page view of this card: title, breadcrumb,
- * status. An empty document shows the i18n hint "No content yet"; rendering
- * real documents comes with the editor card (19). Existing sub-pages are
- * listed under the hint; "New" adds a sub-page for editors.
+ * `/page/:pageId-:slug?` — the page view: title, breadcrumb, status. An
+ * empty document shows the i18n hint "No content yet"; real published
+ * documents render through `PageContent` read-only (card 19). Existing
+ * sub-pages are listed under the content; "New" adds a sub-page for editors.
  */
 export function PageView() {
   const { t } = useTranslation();
@@ -29,6 +30,7 @@ export function PageView() {
   const tenantCrumb = useTenantCrumb(tenantKey);
   const page = usePage(pageId);
   const tree = useTreeRoot('page', pageId);
+  const contentJson = page.data?.contentJson ?? null;
 
   const crumbs = (() => {
     if (page.data === undefined) {
@@ -88,10 +90,10 @@ export function PageView() {
         <ErrorNote error={page.error} />
       ) : (
         <>
-          {isPageContentEmpty(page.data?.contentJson ?? null) ? (
-            <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
+          {contentJson !== null && !isPageContentEmpty(contentJson) ? (
+            <PageContent contentJson={contentJson} />
           ) : (
-            <p>{t('tree:contentPending')}</p>
+            <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
           )}
           {subpages.length > 0 && (
             <OverviewList

@@ -116,7 +116,8 @@ export interface PageWithContent extends Page {
 }
 
 /** True when a page document carries no blocks yet (card 17: the page view
- * shows the i18n "No content yet" hint until the editor card lands). */
+ * shows the i18n "No content yet" hint for these; documents with blocks
+ * render through `PageContent` — card 19). */
 export function isPageContentEmpty(contentJson: string | null): boolean {
   if (contentJson === null) {
     return true;
