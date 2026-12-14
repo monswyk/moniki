@@ -5,6 +5,7 @@ import Highlight from '@tiptap/extension-highlight';
 import StarterKit from '@tiptap/starter-kit';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { common, createLowlight } from 'lowlight';
 import { BlockId } from './blockId.js';
 
@@ -12,8 +13,9 @@ import { BlockId } from './blockId.js';
  * The shared editor schema (docs/spec/04 "Editor schema", card 19): one
  * extension list used by the web editor (card 20), the server (validation,
  * later collaboration and conversion) and the tests. Built exclusively from
- * MIT-licensed free packages — no TipTap Pro extensions. Tables, images,
- * panels and the other custom blocks join with their own cards (22, 25–26).
+ * MIT-licensed free packages — no TipTap Pro extensions. Tables joined with
+ * card 22; images, panels and the other custom blocks follow with their own
+ * cards (22b, 25–26).
  */
 
 /** Heading levels 1–4 (docs/spec/04). */
@@ -79,6 +81,16 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     TaskList,
     TaskItem.configure({ nested: true }),
     CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    // Tables (card 22, docs/spec/04): header rows are plain tableHeader
+    // cells, column widths live in the cells' `colwidth` attr and the
+    // column-resize plugin only runs while the editor is editable, so the
+    // read-only view renders the stored widths without the interaction.
+    // `renderWrapper` puts every table into a `div.tableWrapper` that the
+    // styles turn into the horizontal scroll container of the spec.
+    Table.configure({ resizable: true, renderWrapper: true }),
+    TableRow,
+    TableHeader,
+    TableCell,
     BlockId,
   ];
 }

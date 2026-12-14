@@ -112,3 +112,59 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* Table menu over the cursor's table (card 22); same shell as the bubble
+   toolbar, plus a disabled state for commands that cannot apply at the
+   current position (merge without a multi-cell selection, split on a plain
+   cell). */
+.table-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.table-menu__button {
+  padding: 2px var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.table-menu__button:hover:not(:disabled) {
+  background: var(--color-surface-raised);
+}
+
+.table-menu__button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Table editing affordances (card 22): the multi-cell selection painted by
+   the tableEditing plugin and the drag bar of the column-resize plugin. */
+.page-editor .tiptap th,
+.page-editor .tiptap td {
+  position: relative;
+}
+
+.page-editor .tiptap .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.page-editor .tiptap .column-resize-bar {
+  background: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}

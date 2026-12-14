@@ -175,7 +175,7 @@ describe('PageEditor (card 20)', () => {
     await waitFor(() => expect(nodeNames(rule.getJSON())).toContain('horizontalRule'));
   });
 
-  it('every block of card 20 is offered by the slash menu', () => {
+  it('every block of card 20 plus the card 22 table is offered by the slash menu', () => {
     const ids = slashItems(t).map((item) => item.id);
     expect(ids).toEqual([
       'heading1',
@@ -188,6 +188,7 @@ describe('PageEditor (card 20)', () => {
       'quote',
       'codeBlock',
       'divider',
+      'table',
     ]);
     expect(filterSlashItems(slashItems(t), 'div').map((i) => i.id)).toEqual(['divider']);
   });

@@ -10,6 +10,7 @@ import { coreExtensions } from '../../shared/editor/extensions';
 import { ensureBlockIds } from '../../shared/editor/blockId';
 import { SlashMenu } from './slash-menu';
 import { BubbleToolbar, applyLinkPrompt } from './toolbar';
+import { TableMenu, shouldShowTableMenu } from './table-menu';
 
 /**
  * The editable page editor (card 20, docs/spec/04). It composes the SHARED
@@ -23,7 +24,9 @@ import { BubbleToolbar, applyLinkPrompt } from './toolbar';
  * document lifecycle beyond the component.
  */
 
-/** The toolbar only shows for a real text selection outside code blocks. */
+/** The toolbar only shows for a real text selection outside code blocks and
+ * outside tables — inside a table the floating table menu owns that slot
+ * (card 22), so one anchor never carries two popups. */
 function shouldShowToolbar({
   editor,
   from,
@@ -33,7 +36,9 @@ function shouldShowToolbar({
   from: number;
   to: number;
 }): boolean {
-  return editor.isEditable && from !== to && !editor.isActive('codeBlock');
+  return (
+    editor.isEditable && from !== to && !editor.isActive('codeBlock') && !editor.isActive('table')
+  );
 }
 
 /**
@@ -158,6 +163,9 @@ export function PageEditor({ content, extensions, onChange, onReady }: PageEdito
       <EditorContent editor={editor} />
       <BubbleMenu editor={editor} shouldShow={shouldShowToolbar}>
         <BubbleToolbar editor={editor} />
+      </BubbleMenu>
+      <BubbleMenu editor={editor} shouldShow={shouldShowTableMenu}>
+        <TableMenu editor={editor} />
       </BubbleMenu>
     </div>
   );

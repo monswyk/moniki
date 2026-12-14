@@ -30,5 +30,17 @@
   "taskList": "Task list",
   "quote": "Quote",
   "codeBlock": "Code block",
-  "divider": "Divider"
+  "divider": "Divider",
+  "table": "Table",
+  "tableMenuLabel": "Table",
+  "addRowAbove": "Add row above",
+  "addRowBelow": "Add row below",
+  "deleteRow": "Delete row",
+  "addColumnLeft": "Add column left",
+  "addColumnRight": "Add column right",
+  "deleteColumn": "Delete column",
+  "toggleHeaderRow": "Toggle header row",
+  "mergeCells": "Merge cells",
+  "splitCell": "Split cell",
+  "deleteTable": "Delete table"
 }

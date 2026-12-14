@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { HEADING_LEVELS } from '../../src/shared/editor/extensions.js';
 import { emptyDoc, getEditorSchema, validateDoc } from '../../src/shared/editor/schema.js';
 
-/** A document that touches every core block (card 19) and every core mark.
- * `code` is a separate run because it excludes the other marks by schema. */
+/** A document that touches every core block (card 19, table added by card
+ * 22) and every core mark. `code` is a separate run because it excludes the
+ * other marks by schema. */
 function kitchenSink(): unknown {
   return {
     type: 'doc',
@@ -67,6 +68,48 @@ function kitchenSink(): unknown {
         content: [{ type: 'text', text: 'const x = 1;' }],
       },
       { type: 'horizontalRule' },
+      {
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableHeader',
+                attrs: { colwidth: [120] },
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A' }] }],
+              },
+              {
+                type: 'tableHeader',
+                attrs: { colwidth: [180] },
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'B' }] }],
+              },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              // Merged across both columns, widths kept per spanned column.
+              {
+                type: 'tableCell',
+                attrs: { colspan: 2, colwidth: [120, 180] },
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'merged' }] }],
+              },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                attrs: { rowspan: 1 },
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }],
+              },
+              { type: 'tableCell', content: [{ type: 'paragraph' }] },
+            ],
+          },
+        ],
+      },
     ],
   };
 }
@@ -88,6 +131,10 @@ describe('editor schema (card 19)', () => {
       'codeBlock',
       'horizontalRule',
       'hardBreak',
+      'table',
+      'tableRow',
+      'tableHeader',
+      'tableCell',
     ]) {
       expect(schema.nodes, `node ${node}`).toHaveProperty(node);
     }
@@ -103,6 +150,42 @@ describe('editor schema (card 19)', () => {
     expect(() => validateDoc(kitchenSink())).not.toThrow();
   });
 
+  it('validateDoc accepts a table with merged cells and colwidth (card 22)', () => {
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              {
+                type: 'tableRow',
+                content: [
+                  {
+                    type: 'tableHeader',
+                    attrs: { colwidth: [200] },
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'h' }] }],
+                  },
+                  { type: 'tableHeader', content: [{ type: 'paragraph' }] },
+                ],
+              },
+              {
+                type: 'tableRow',
+                content: [
+                  {
+                    type: 'tableCell',
+                    attrs: { colspan: 2, rowspan: 1, colwidth: [200, null] },
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'wide' }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ).not.toThrow();
+  });
+
   it('validateDoc accepts the canonical empty document', () => {
     expect(() => validateDoc(emptyDoc())).not.toThrow();
     expect(emptyDoc()).toEqual({ type: 'doc', content: [] });
@@ -110,9 +193,9 @@ describe('editor schema (card 19)', () => {
 
   it('validateDoc rejects unknown nodes, unknown marks and malformed content', () => {
     const rejects: unknown[] = [
-      // Node types of later cards (tables, images, panels, mermaid).
+      // Node types of later cards (images, panels, mermaid). Tables became
+      // part of the schema with card 22 and are covered by `kitchenSink`.
       { type: 'doc', content: [{ type: 'mermaid' }] },
-      { type: 'doc', content: [{ type: 'table' }] },
       // The comment mark belongs to card 24.
       {
         type: 'doc',

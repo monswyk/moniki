@@ -174,3 +174,35 @@
   color: var(--color-text);
   font-weight: 550;
 }
+
+/* Tables (card 22, docs/spec/04 "Editor schema"): the schema renders every
+   table inside the div.tableWrapper produced by the Table extension; the
+   wrapper is the horizontal scroll container, the colgroup built from the
+   cells' colwidth attrs carries the column widths. */
+.page-content .tableWrapper {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.page-content table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.page-content table p {
+  margin: 0;
+}
+
+.page-content th,
+.page-content td {
+  border: 1px solid var(--color-border);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.page-content th {
+  background: var(--color-surface-raised);
+  font-weight: 650;
+}

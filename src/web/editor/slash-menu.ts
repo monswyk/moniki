@@ -83,6 +83,19 @@ export function slashItems(t: TFunction): SlashItem[] {
       title: t('editor:divider'),
       run: (editor, range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
     },
+    {
+      // Card 22: the 3×3 starting table with a header row, exactly what the
+      // insertTable command's defaults describe.
+      id: 'table',
+      title: t('editor:table'),
+      run: (editor, range) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+          .run(),
+    },
   ];
 }
 
