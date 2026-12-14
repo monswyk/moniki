@@ -1,0 +1,763 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { ApiError, api } from '../api/client';
+import {
+  nodeKey,
+  organizationsKey,
+  rootChildren,
+  treeUrl,
+  useInvalidateContent,
+  useNodeMove,
+  type MoveVariables,
+} from '../api/queries';
+import type {
+  BookWithRole,
+  Chapter,
+  NodeType,
+  ObjectRole,
+  Organization,
+  OrganizationWithRole,
+  PageWithContent,
+  ProjectWithRole,
+  TreeResponse,
+  TreeNode,
+} from '../api/types';
+import type { QueryClient } from '@tanstack/react-query';
+import { nodeHref } from '../routes';
+import { useAuthMe } from '../auth';
+import {
+  BookDialog,
+  ChapterDialog,
+  OrganizationDialog,
+  PageDialog,
+  ProjectDialog,
+  type PagePlacement,
+} from './create-dialogs';
+import { FormDialog } from './Dialog';
+import { ContextMenu, type MenuEntry } from './context-menu';
+import { TypeIcon } from './icons';
+import { useToast } from './toast';
+import { planDrop, type DropRow } from './tree-drop';
+import type { NodeRef } from '../../shared/hierarchy/moveRules';
+
+/**
+ * Node actions (card 18b): the context menu, inline rename, the move
+ * dialog and the delete confirm shared by the navigation tree and the
+ * overview tiles. A single provider owns the menu, the dialogs and the
+ * mutations; rows and tiles only describe their node via `NodeCtx` and
+ * hand it to `openMenu`.
+ */
+
+/** Which create dialog the "New" submenu opens (the card-17 dialogs). */
+export type DialogRequest =
+  | { kind: 'organization' }
+  | { kind: 'project'; orgId: string; orgKey: string }
+  | { kind: 'book'; projectId: string }
+  | { kind: 'chapter'; bookId: string }
+  | { kind: 'page'; placement: PagePlacement };
+
+/** Everything the provider needs to know about one node to act on it. */
+export interface NodeCtx {
+  node: TreeNode;
+  /** Containing node; null for the tenant root, `undefined` when unknown. */
+  parent: NodeRef | null;
+  /** Parent of `parent` when the renderer knows it (outdent evidence). */
+  grandparent?: NodeRef | null;
+  ancestorIds: readonly string[];
+  siblings: readonly TreeNode[];
+  /** Role of the acting user on this node (unknown until a probe lands). */
+  role: ObjectRole | undefined;
+  tenantAdmin: boolean;
+  /** Create dialogs this node offers, already filtered by role. */
+  create: DialogRequest[];
+  /** True when this node is the page currently shown in the content area. */
+  isCurrent: boolean;
+  orgKey?: string;
+  projectKey?: string;
+}
+
+export interface NodeActionsApi {
+  openMenu: (x: number, y: number, ctx: NodeCtx, opener: HTMLElement | null) => void;
+  renameId: string | null;
+  renamePending: boolean;
+  startRename: (ctx: NodeCtx) => void;
+  commitRename: (ctx: NodeCtx, title: string) => void;
+  cancelRename: () => void;
+  openMove: (ctx: NodeCtx) => void;
+  openDelete: (ctx: NodeCtx) => void;
+  requestDialog: (request: DialogRequest) => void;
+  runMove: (vars: MoveVariables) => void;
+}
+
+const NodeActionsContext = createContext<NodeActionsApi | null>(null);
+
+export function useNodeActions(): NodeActionsApi {
+  const apiValue = useContext(NodeActionsContext);
+  if (apiValue === null) {
+    throw new Error('useNodeActions must be used below NodeActionsProvider');
+  }
+  return apiValue;
+}
+
+/** `manage` covers organization/project/book, `edit` chapter/page (card 14b). */
+export function canManageType(type: TreeNode['type']): boolean {
+  return type !== 'chapter' && type !== 'page';
+}
+
+/** Structural scope of the overview a tile belongs to (card 18b). */
+export interface TileScope {
+  /** Containing node of the listed children. */
+  parent: NodeRef | null;
+  /** Book id when the overview sits inside one (book page tiles). */
+  bookId?: string;
+  orgKey?: string;
+  projectKey?: string;
+}
+
+/** Cache probes against the shared react-query cache — the same sources the
+ * tree rows' role probes read (a role stays unknown until a `get`-shaped
+ * response for the node landed there). */
+function cacheProbes(queryClient: QueryClient) {
+  return {
+    orgKeyFor: (orgId: string) =>
+      queryClient.getQueryData<Organization[]>(organizationsKey)?.find((row) => row.id === orgId)
+        ?.key ?? orgId,
+    orgRole: (orgId: string) =>
+      queryClient.getQueryData<OrganizationWithRole>(['organization', orgId])?.role,
+    projectRole: (projectId: string) =>
+      queryClient.getQueryData<ProjectWithRole>(['project', projectId])?.role,
+    bookRole: (bookId: string | undefined) =>
+      bookId === undefined
+        ? undefined
+        : queryClient.getQueryData<BookWithRole>(['book', bookId])?.role,
+    bookIdFor: (row: Pick<TreeNode, 'type' | 'id'>) =>
+      row.type === 'chapter'
+        ? queryClient.getQueryData<Chapter>(['chapter', row.id])?.bookId
+        : row.type === 'page'
+          ? queryClient.getQueryData<PageWithContent>(['page', row.id])?.bookId
+          : undefined,
+  };
+}
+
+/**
+ * Menu context for one overview tile. Roles come from the caches the pages
+ * already fill; an unknown role hides the tile's menu exactly like the tree
+ * row's "+" button stays hidden (card 17 convention). Siblings stay empty —
+ * tiles give no sibling evidence, so the move dialog plans against the
+ * target's position ("at end") instead of a sibling anchor.
+ */
+export function tileCtx(
+  queryClient: QueryClient,
+  item: { kind: NodeType; id: string; title: string },
+  scope: TileScope,
+  tenantAdmin: boolean,
+): NodeCtx {
+  const probes = cacheProbes(queryClient);
+  const node: TreeNode = {
+    type: item.kind,
+    id: item.id,
+    title: item.title,
+    position: 0,
+    hasChildren: true,
+  };
+  const bookId =
+    item.kind === 'book'
+      ? item.id
+      : (scope.bookId ??
+        (item.kind === 'chapter' || item.kind === 'page'
+          ? probes.bookIdFor({ type: item.kind, id: item.id })
+          : undefined));
+  const role =
+    item.kind === 'organization'
+      ? probes.orgRole(item.id)
+      : item.kind === 'project'
+        ? probes.projectRole(item.id)
+        : probes.bookRole(bookId);
+  return {
+    node,
+    parent: scope.parent,
+    ancestorIds: [],
+    siblings: [],
+    role,
+    tenantAdmin,
+    create: childCreateRequests(node, probes),
+    isCurrent: false,
+    orgKey: scope.orgKey,
+    projectKey: scope.projectKey,
+  };
+}
+
+/** True when `ctx` yields at least one menu entry — triggers stay hidden
+ * otherwise (no dead "…" buttons). */
+export function menuAvailable(ctx: NodeCtx): boolean {
+  if (ctx.create.length > 0) {
+    return true;
+  }
+  return (
+    ctx.role !== undefined &&
+    (canManageType(ctx.node.type)
+      ? ctx.role === 'admin'
+      : ctx.role === 'editor' || ctx.role === 'admin')
+  );
+}
+
+/** Create requests the node offers, mirroring the row "+" button rules. */
+export function childCreateRequests(
+  node: Pick<TreeNode, 'type' | 'id'>,
+  probes: {
+    orgKeyFor: (id: string) => string;
+    orgRole: (id: string) => ObjectRole | undefined;
+    projectRole: (id: string) => ObjectRole | undefined;
+    bookRole: (id: string | undefined) => ObjectRole | undefined;
+    bookIdFor: (node: Pick<TreeNode, 'type' | 'id'>) => string | undefined;
+  },
+): DialogRequest[] {
+  const edit = (role: ObjectRole | undefined) => role === 'editor' || role === 'admin';
+  switch (node.type) {
+    case 'organization':
+      return probes.orgRole(node.id) === 'admin'
+        ? [{ kind: 'project', orgId: node.id, orgKey: probes.orgKeyFor(node.id) }]
+        : [];
+    case 'project':
+      return probes.projectRole(node.id) === 'admin' ? [{ kind: 'book', projectId: node.id }] : [];
+    case 'book':
+      return edit(probes.bookRole(node.id))
+        ? [
+            { kind: 'chapter', bookId: node.id },
+            { kind: 'page', placement: { bookId: node.id } },
+          ]
+        : [];
+    case 'chapter':
+      return edit(probes.bookRole(probes.bookIdFor(node)))
+        ? [{ kind: 'page', placement: { chapterId: node.id } }]
+        : [];
+    case 'page':
+      return edit(probes.bookRole(probes.bookIdFor(node)))
+        ? [{ kind: 'page', placement: { parentPageId: node.id } }]
+        : [];
+  }
+}
+
+/** Inline rename editor replacing the row label (card 18b, point 1). */
+export function RenameField({
+  initial,
+  pending,
+  onCommit,
+  onCancel,
+}: {
+  initial: string;
+  pending: boolean;
+  onCommit: (title: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+
+  return (
+    <input
+      ref={ref}
+      type="text"
+      className="rename-input"
+      value={value}
+      disabled={pending}
+      aria-label={t('common:rename')}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={onCancel}
+      onKeyDown={(event) => {
+        // Keep the editor out of the tree navigation and the Alt+arrow moves.
+        event.stopPropagation();
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          const title = value.trim();
+          if (title !== '') {
+            onCommit(title);
+          }
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
+    />
+  );
+}
+
+function countDescendants(nodes: readonly TreeNode[]): number {
+  let total = 0;
+  for (const node of nodes) {
+    total += 1 + countDescendants(node.children ?? []);
+  }
+  return total;
+}
+
+/** Delete confirm stating how many nested items go with the node (point 1). */
+function DeleteDialog({
+  ctx,
+  onClose,
+  onDeleted,
+}: {
+  ctx: NodeCtx;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const { t } = useTranslation();
+  const subtree = useQuery({
+    queryKey: ['tree', ctx.node.type, ctx.node.id, 'subtree'],
+    queryFn: () => api<TreeResponse>(treeUrl(ctx.node.type, ctx.node.id, 10)),
+  });
+  const mutation = useMutation({
+    mutationFn: () =>
+      api<unknown>(`/api/nodes/${ctx.node.type}/${ctx.node.id}`, { method: 'DELETE' }),
+    onSuccess: onDeleted,
+  });
+  const count =
+    subtree.data === undefined
+      ? null
+      : countDescendants(rootChildren(subtree.data, ctx.node.type) ?? []);
+  const error = mutation.error !== null ? mutation.error.message : null;
+  return (
+    <FormDialog
+      title={t('tree:deleteTitle', { title: ctx.node.title })}
+      submitLabel={t('common:delete')}
+      canSubmit={count !== null}
+      pending={mutation.isPending}
+      error={error}
+      onClose={onClose}
+      onSubmit={() => mutation.mutate()}
+    >
+      <p>
+        {count === null
+          ? t('tree:loading')
+          : count === 0
+            ? t('tree:deleteNoDescendants')
+            : count === 1
+              ? t('tree:deleteWithOne')
+              : t('tree:deleteWithMany', { count })}
+      </p>
+    </FormDialog>
+  );
+}
+
+interface PickerRow {
+  row: DropRow;
+  depth: number;
+}
+
+interface MoveSelection {
+  key: string;
+  title: string;
+  options: { zone: 'inside' | 'before' | 'after'; plan: MoveVariables }[];
+  index: number;
+}
+
+/** Move dialog: a full-tree picker where only move-rule-valid targets —
+ * and only their valid zones — can be selected (card 18b, point 1). */
+function MoveDialog({
+  ctx,
+  onClose,
+  onMove,
+}: {
+  ctx: NodeCtx;
+  onClose: () => void;
+  onMove: (vars: MoveVariables) => void;
+}) {
+  const { t } = useTranslation();
+  const tree = useQuery({
+    queryKey: ['tree', 'move-picker'],
+    queryFn: () => api<TreeResponse>(treeUrl('tenant', undefined, 10)),
+  });
+  const [selection, setSelection] = useState<MoveSelection | null>(null);
+
+  const rows: PickerRow[] = [];
+  const walk = (
+    nodes: readonly TreeNode[],
+    parent: NodeRef | null,
+    ancestors: readonly string[],
+    depth: number,
+  ) => {
+    for (const node of nodes) {
+      rows.push({
+        row: { node, parent, ancestorIds: ancestors, siblings: nodes },
+        depth,
+      });
+      if (node.children !== undefined) {
+        walk(node.children, { type: node.type, id: node.id }, [...ancestors, node.id], depth + 1);
+      }
+    }
+  };
+  if (tree.data !== undefined) {
+    walk(rootChildren(tree.data, 'tenant') ?? [], null, [], 1);
+  }
+
+  const sourceRow: DropRow = {
+    node: ctx.node,
+    parent: ctx.parent,
+    ancestorIds: ctx.ancestorIds,
+    siblings: ctx.siblings,
+  };
+
+  const zonesFor = (row: DropRow) => {
+    const options: { zone: 'inside' | 'before' | 'after'; plan: MoveVariables }[] = [];
+    for (const zone of ['inside', 'before', 'after'] as const) {
+      const plan = planDrop(sourceRow, row, zone);
+      if (plan !== null) {
+        options.push({ zone, plan });
+      }
+    }
+    return options;
+  };
+
+  const zoneLabel = (zone: 'inside' | 'before' | 'after', title: string) =>
+    zone === 'inside'
+      ? t('tree:positionEnd', { title })
+      : zone === 'before'
+        ? t('tree:positionBefore', { title })
+        : t('tree:positionAfter', { title });
+
+  const submit = () => {
+    if (selection === null) {
+      return;
+    }
+    const option = selection.options[selection.index];
+    if (option !== undefined) {
+      onMove(option.plan);
+    }
+    onClose();
+  };
+
+  return (
+    <FormDialog
+      title={t('tree:moveTitle', { title: ctx.node.title })}
+      submitLabel={t('common:move')}
+      canSubmit={selection !== null}
+      pending={false}
+      error={tree.error !== null ? tree.error.message : null}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <p id="move-target-help">{t('tree:moveTarget')}</p>
+      {tree.isPending ? (
+        <p>{t('tree:loading')}</p>
+      ) : (
+        <ul className="move-picker" role="tree" aria-labelledby="move-target-help">
+          {rows.map(({ row, depth }) => {
+            const key = nodeKey(row.node);
+            const options = zonesFor(row);
+            const selectable = options.length > 0;
+            const selected = selection !== null && selection.key === key;
+            return (
+              <li role="none" key={key}>
+                <div
+                  role="treeitem"
+                  tabIndex={selectable ? 0 : -1}
+                  aria-level={depth}
+                  aria-selected={selected}
+                  aria-disabled={!selectable}
+                  data-move-option={key}
+                  className={`move-picker__row${selected ? ' is-selected' : ''}${
+                    selectable ? '' : ' is-disabled'
+                  }`}
+                  style={{ paddingLeft: `${(depth - 1) * 14}px` }}
+                  onClick={() => {
+                    if (selectable) {
+                      setSelection({ key, title: row.node.title, options, index: 0 });
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if ((event.key === 'Enter' || event.key === ' ') && selectable) {
+                      event.preventDefault();
+                      setSelection({ key, title: row.node.title, options, index: 0 });
+                    }
+                  }}
+                >
+                  <TypeIcon type={row.node.type} />
+                  <span className="move-picker__title">{row.node.title}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {selection !== null && (
+        <fieldset className="move-picker__zones">
+          <legend>{t('tree:position')}</legend>
+          {selection.options.map((option, index) => (
+            <label key={option.zone} className="move-picker__zone">
+              <input
+                type="radio"
+                name="move-zone"
+                checked={index === selection.index}
+                onChange={() => setSelection({ ...selection, index })}
+              />
+              {zoneLabel(option.zone, selection.title)}
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </FormDialog>
+  );
+}
+
+function TreeDialog({ request, onClose }: { request: DialogRequest; onClose: () => void }) {
+  switch (request.kind) {
+    case 'organization':
+      return <OrganizationDialog onClose={onClose} />;
+    case 'project':
+      return <ProjectDialog orgId={request.orgId} orgKey={request.orgKey} onClose={onClose} />;
+    case 'book':
+      return <BookDialog projectId={request.projectId} onClose={onClose} />;
+    case 'chapter':
+      return <ChapterDialog bookId={request.bookId} onClose={onClose} />;
+    case 'page':
+      return <PageDialog placement={request.placement} onClose={onClose} />;
+  }
+}
+
+interface OpenMenuState {
+  entries: MenuEntry[];
+  x: number;
+  y: number;
+  label: string;
+  opener: HTMLElement | null;
+}
+
+export function NodeActionsProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { tenantKey } = useParams<{ tenantKey: string }>();
+  const toast = useToast();
+  const me = useAuthMe();
+  const invalidate = useInvalidateContent();
+  const move = useNodeMove();
+
+  const [menu, setMenu] = useState<OpenMenuState | null>(null);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [moveCtx, setMoveCtx] = useState<NodeCtx | null>(null);
+  const [deleteCtx, setDeleteCtx] = useState<NodeCtx | null>(null);
+  const [dialog, setDialog] = useState<DialogRequest | null>(null);
+
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  const startRename = useCallback(
+    (ctx: NodeCtx) => {
+      closeMenu();
+      setRenameId(nodeKey(ctx.node));
+    },
+    [closeMenu],
+  );
+
+  const cancelRename = useCallback(() => setRenameId(null), []);
+
+  const renameMutation = useMutation<
+    void,
+    Error,
+    { type: TreeNode['type']; id: string; title: string }
+  >({
+    mutationFn: async (vars) => {
+      await api<Record<string, unknown>>(`/api/nodes/${vars.type}/${vars.id}/title`, {
+        method: 'PATCH',
+        body: { title: vars.title },
+      });
+    },
+    onSuccess: () => {
+      setRenameId(null);
+      invalidate();
+    },
+    onError: (error) => {
+      toast({
+        text:
+          error instanceof ApiError && error.message !== ''
+            ? error.message
+            : t('tree:renameFailed'),
+      });
+    },
+  });
+
+  const commitRename = (ctx: NodeCtx, title: string) => {
+    renameMutation.mutate({ type: ctx.node.type, id: ctx.node.id, title });
+  };
+
+  const runMove = (vars: MoveVariables) => {
+    move.mutate(vars, {
+      onSuccess: (_result, variables) => {
+        const undo = variables.undo;
+        toast({
+          text: t('tree:moved'),
+          ...(undo !== undefined
+            ? { action: { label: t('common:undo'), onClick: () => move.mutate(undo) } }
+            : {}),
+        });
+      },
+      onError: (error) => {
+        toast({
+          text:
+            error instanceof ApiError && error.message !== ''
+              ? error.message
+              : t('tree:moveFailed'),
+        });
+      },
+    });
+  };
+
+  const openMenu = useCallback(
+    (x: number, y: number, ctx: NodeCtx, opener: HTMLElement | null) => {
+      const manage = canManageType(ctx.node.type);
+      const writable =
+        ctx.role !== undefined &&
+        (manage ? ctx.role === 'admin' : ctx.role === 'editor' || ctx.role === 'admin');
+      const entries: MenuEntry[] = [];
+      if (ctx.create.length > 0) {
+        entries.push({
+          id: 'new',
+          label: t('common:new'),
+          children: ctx.create.map((request, index) => ({
+            id: `create-${index}`,
+            label:
+              request.kind === 'project'
+                ? t('tree:newProject')
+                : request.kind === 'book'
+                  ? t('tree:newBook')
+                  : request.kind === 'chapter'
+                    ? t('tree:newChapter')
+                    : request.kind === 'page'
+                      ? 'parentPageId' in request.placement
+                        ? t('tree:newSubpage')
+                        : t('tree:newPage')
+                      : t('tree:newOrganization'),
+            onSelect: () => {
+              closeMenu();
+              setDialog(request);
+            },
+          })),
+        });
+      }
+      if (writable) {
+        entries.push({
+          id: 'rename',
+          label: t('common:rename'),
+          onSelect: () => startRename(ctx),
+        });
+        if (ctx.node.type !== 'organization') {
+          entries.push({
+            id: 'move',
+            label: t('common:move'),
+            onSelect: () => {
+              closeMenu();
+              setMoveCtx(ctx);
+            },
+          });
+        }
+        const deletable = ctx.node.type !== 'organization' || ctx.tenantAdmin;
+        if (deletable) {
+          entries.push({
+            id: 'delete',
+            label: t('common:delete'),
+            danger: true,
+            onSelect: () => {
+              closeMenu();
+              setDeleteCtx(ctx);
+            },
+          });
+        }
+      }
+      if (entries.length === 0) {
+        return;
+      }
+      setMenu({ entries, x, y, label: t('tree:actionsFor', { title: ctx.node.title }), opener });
+    },
+    [closeMenu, startRename, t],
+  );
+
+  const openMove = useCallback(
+    (ctx: NodeCtx) => {
+      closeMenu();
+      setMoveCtx(ctx);
+    },
+    [closeMenu],
+  );
+
+  const openDelete = useCallback(
+    (ctx: NodeCtx) => {
+      closeMenu();
+      setDeleteCtx(ctx);
+    },
+    [closeMenu],
+  );
+
+  const onDeleted = useCallback(() => {
+    const ctx = deleteCtx;
+    setDeleteCtx(null);
+    invalidate();
+    // The trash card will add restore; for now the toast carries no undo.
+    toast({ text: t('tree:deleted') });
+    if (ctx !== null && ctx.isCurrent) {
+      const path =
+        ctx.parent === null || tenantKey === undefined
+          ? `/t/${tenantKey ?? ''}`
+          : nodeHref(tenantKey, ctx.parent, { orgKey: ctx.orgKey, projectKey: ctx.projectKey });
+      navigate(path);
+    }
+  }, [deleteCtx, invalidate, navigate, t, tenantKey, toast]);
+
+  const requestDialog = useCallback((request: DialogRequest) => setDialog(request), []);
+
+  const apiValue: NodeActionsApi = {
+    openMenu,
+    renameId,
+    renamePending: renameMutation.isPending,
+    startRename,
+    commitRename,
+    cancelRename,
+    openMove,
+    openDelete,
+    requestDialog,
+    runMove,
+  };
+
+  return (
+    <NodeActionsContext.Provider value={apiValue}>
+      {children}
+      {menu !== null &&
+        // Portal to the document body: the sidebar uses transforms on
+        // narrow screens, which would capture fixed positioning.
+        createPortal(
+          <ContextMenu
+            entries={menu.entries}
+            x={menu.x}
+            y={menu.y}
+            label={menu.label}
+            opener={menu.opener}
+            onClose={closeMenu}
+          />,
+          document.body,
+        )}
+      {moveCtx !== null && (
+        <MoveDialog
+          ctx={moveCtx}
+          onClose={() => setMoveCtx(null)}
+          onMove={(vars) => runMove(vars)}
+        />
+      )}
+      {deleteCtx !== null && (
+        <DeleteDialog ctx={deleteCtx} onClose={() => setDeleteCtx(null)} onDeleted={onDeleted} />
+      )}
+      {dialog !== null && <TreeDialog request={dialog} onClose={() => setDialog(null)} />}
+    </NodeActionsContext.Provider>
+  );
+}

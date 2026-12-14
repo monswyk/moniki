@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import type { NodeType } from '../api/types';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
-import { IconList, IconTiles, TypeIcon } from './icons';
+import { useAuthMe } from '../auth';
+import { IconList, IconMore, IconTiles, TypeIcon } from './icons';
+import { menuAvailable, tileCtx, useNodeActions, type TileScope } from './node-actions';
 
 /**
  * Overview of the children of an organization/project/book: tiles or list,
  * the user's choice remembered in localStorage (docs/spec/09 "Overview
  * pages"). Each entry shows title, description (clamped to two lines) and
  * the counts the services expose; pages carry no description by design.
+ * With a `scope` every entry also carries the node context menu (card 18b):
+ * right-click or the "…" button open the same menu the tree rows use.
  */
 
 export interface OverviewItem {
@@ -26,9 +31,13 @@ function initialViewMode(): 'tiles' | 'list' {
   return readItem(STORAGE_KEYS.viewMode) === 'list' ? 'list' : 'tiles';
 }
 
-export function OverviewList({ items }: { items: OverviewItem[] }) {
+export function OverviewList({ items, scope }: { items: OverviewItem[]; scope?: TileScope }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<'tiles' | 'list'>(initialViewMode);
+  const queryClient = useQueryClient();
+  const me = useAuthMe();
+  const tenantAdmin = me.data?.tenant?.role === 'admin';
+  const nodeActions = useNodeActions();
 
   const switchTo = (next: 'tiles' | 'list') => {
     setMode(next);
@@ -61,27 +70,59 @@ export function OverviewList({ items }: { items: OverviewItem[] }) {
         <p className="overview__empty">{t('common:emptyOverview')}</p>
       ) : (
         <ul className={mode === 'tiles' ? 'tiles' : 'rows'}>
-          {items.map((item) => (
-            <li key={`${item.kind}:${item.id}`}>
-              <Link to={item.to} className="item-link">
-                <span className={`item-icon item-icon--${item.kind}`}>
-                  <TypeIcon type={item.kind} />
-                </span>
-                <span className="item-main">
-                  <span className="item-title">
-                    {item.title}
-                    {item.status === 'draft' && (
-                      <span className="tree-draft">{t('tree:draft')}</span>
-                    )}
+          {items.map((item) => {
+            const ctx = scope === undefined ? null : tileCtx(queryClient, item, scope, tenantAdmin);
+            return (
+              <li
+                key={`${item.kind}:${item.id}`}
+                onContextMenu={(event) => {
+                  if (ctx === null) {
+                    return;
+                  }
+                  event.preventDefault();
+                  const anchor = event.currentTarget.querySelector<HTMLElement>('.item-link');
+                  nodeActions.openMenu(
+                    event.clientX,
+                    event.clientY,
+                    ctx,
+                    anchor ?? event.currentTarget,
+                  );
+                }}
+              >
+                <Link to={item.to} className="item-link">
+                  <span className={`item-icon item-icon--${item.kind}`}>
+                    <TypeIcon type={item.kind} />
                   </span>
-                  {item.description !== null && item.description.length > 0 && (
-                    <span className="item-desc">{item.description}</span>
-                  )}
-                  <ItemCountCounts item={item} />
-                </span>
-              </Link>
-            </li>
-          ))}
+                  <span className="item-main">
+                    <span className="item-title">
+                      {item.title}
+                      {item.status === 'draft' && (
+                        <span className="tree-draft">{t('tree:draft')}</span>
+                      )}
+                    </span>
+                    {item.description !== null && item.description.length > 0 && (
+                      <span className="item-desc">{item.description}</span>
+                    )}
+                    <ItemCountCounts item={item} />
+                  </span>
+                </Link>
+                {ctx !== null && menuAvailable(ctx) && (
+                  <button
+                    type="button"
+                    className="tree-more"
+                    aria-label={t('tree:actionsFor', { title: item.title })}
+                    aria-haspopup="menu"
+                    onClick={(event) => {
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      nodeActions.openMenu(rect.left, rect.bottom + 2, ctx, event.currentTarget);
+                    }}
+                  >
+                    <IconMore />
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

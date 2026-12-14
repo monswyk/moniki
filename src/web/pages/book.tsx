@@ -119,7 +119,7 @@ export function BookPage() {
       ) : tree.isError ? (
         <ErrorNote error={tree.error} />
       ) : (
-        <OverviewList items={items} />
+        <OverviewList items={items} scope={{ parent: { type: 'book', id: bookId }, bookId }} />
       )}
       {dialog === 'page' && <PageDialog placement={{ bookId }} onClose={() => setDialog(null)} />}
       {dialog === 'chapter' && <ChapterDialog bookId={bookId} onClose={() => setDialog(null)} />}
@@ -176,7 +176,10 @@ export function ChapterPage() {
       ) : tree.isError ? (
         <ErrorNote error={tree.error} />
       ) : (
-        <OverviewList items={items} />
+        <OverviewList
+          items={items}
+          scope={{ parent: { type: 'chapter', id: chapterId }, bookId: chapter.data?.bookId }}
+        />
       )}
       {showNew && <PageDialog placement={{ chapterId }} onClose={() => setShowNew(false)} />}
     </>

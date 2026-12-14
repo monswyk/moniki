@@ -461,3 +461,136 @@
 .drag-overlay .tree-title {
   padding: var(--space-1) var(--space-2);
 }
+
+/* ------------------------------------------------------------------ */
+/* Node actions (card 18b): "…" trigger, inline rename, context menu   */
+/* ------------------------------------------------------------------ */
+
+/* Section label row: the label shares the line with the section's "…". */
+.nav-tree__section-host {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+}
+
+.nav-tree__section-host > .nav-tree__section {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--space-3);
+}
+
+/* The "…" button mirrors the "+" button: revealed on row hover/focus.
+ * In overviews (tiles/list) it sits in the card corner and is always
+ * visible as the only per-item affordance. */
+.tree-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: 0;
+  visibility: hidden;
+}
+
+.tree-more svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.tree-more:hover,
+.tree-more:focus-visible {
+  color: var(--color-text);
+  background: var(--color-selection);
+}
+
+.tree-row:hover .tree-more,
+.tree-row:focus-within .tree-more,
+.nav-tree__section-host:hover .tree-more,
+.nav-tree__section-host:focus-within .tree-more {
+  visibility: visible;
+}
+
+.tiles > li,
+.rows > li {
+  position: relative;
+}
+
+.tiles .tree-more,
+.rows .tree-more {
+  visibility: visible;
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+/* Inline rename editor replacing the row link (Enter saves, Esc cancels). */
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+}
+
+/* Context menu (rendered in a portal on document.body). */
+.context-menu {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: var(--space-1);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.context-menu__group {
+  position: relative;
+}
+
+.context-menu__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.context-menu__item:hover,
+.context-menu__item:focus-visible {
+  background: var(--color-selection);
+}
+
+.context-menu__item--danger {
+  color: var(--color-danger);
+}
+
+.context-menu__item--nested {
+  padding-left: var(--space-4);
+}
+
+.context-menu--sub {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  left: 100%;
+  margin-left: var(--space-1);
+}

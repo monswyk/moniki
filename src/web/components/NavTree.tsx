@@ -16,13 +16,12 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { api, ApiError } from '../api/client';
+import { api } from '../api/client';
 import {
   nodeKey,
   rootChildren,
   treeKey,
   treeUrl,
-  useNodeMove,
   useOrganizations,
   useProjects,
   useTreeRoot,
@@ -30,26 +29,39 @@ import {
   type TreeRootType,
 } from '../api/queries';
 import type {
+  Book,
   BookWithRole,
+  Chapter,
+  ObjectRole,
   OrganizationWithRole,
+  Page,
+  PageWithContent,
+  Project,
   ProjectWithRole,
   TreeNode,
   TreeResponse,
 } from '../api/types';
 import type { MovePosition, NodeRef } from '../../shared/hierarchy/moveRules';
-import { dropZoneAt, planDrop, rowRatio, type DropRow } from './tree-drop';
-import { useToast } from './toast';
+import {
+  dropZoneAt,
+  keyboardMove,
+  planDrop,
+  rowRatio,
+  type DropRow,
+  type KeyboardMove,
+} from './tree-drop';
 import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
-import { IconChevron, IconPlus, TypeIcon, typeLabel } from './icons';
-import type { PagePlacement } from './create-dialogs';
+import { IconChevron, IconMore, IconPlus, TypeIcon, typeLabel } from './icons';
+import { useAuthMe } from '../auth';
 import {
-  BookDialog,
-  ChapterDialog,
-  OrganizationDialog,
-  PageDialog,
-  ProjectDialog,
-} from './create-dialogs';
+  childCreateRequests,
+  menuAvailable,
+  RenameField,
+  useNodeActions,
+  type DialogRequest,
+  type NodeCtx,
+} from './node-actions';
 
 /**
  * Navigation tree in the left sidebar. It follows the current section like a
@@ -89,13 +101,6 @@ interface Trail {
   bookId?: string;
 }
 
-type DialogRequest =
-  | { kind: 'organization' }
-  | { kind: 'project'; orgId: string; orgKey: string }
-  | { kind: 'book'; projectId: string }
-  | { kind: 'chapter'; bookId: string }
-  | { kind: 'page'; placement: PagePlacement };
-
 interface TreeActions {
   requestDialog: (dialog: DialogRequest) => void;
   isExpanded: (node: TreeNode) => boolean;
@@ -105,12 +110,18 @@ interface TreeActions {
   focusId: string | undefined;
   firstRowId: string | undefined;
   orgKeyFor: (orgId: string) => string;
-  bookRole: (bookId: string | undefined) => string | undefined;
-  orgRole: (orgId: string) => string | undefined;
-  projectRole: (projectId: string) => string | undefined;
+  bookRole: (bookId: string | undefined) => ObjectRole | undefined;
+  orgRole: (orgId: string) => ObjectRole | undefined;
+  projectRole: (projectId: string) => ObjectRole | undefined;
+  /** FK lookup for chapter/page rows outside a book trail (root routes). */
+  bookIdFor: (node: Pick<TreeNode, 'type' | 'id'>) => string | undefined;
+  tenantAdmin: boolean;
   /** Drag & drop: structural context of every rendered row, refreshed on
    * each render (tree.get payloads carry no parent fields, card 18). */
   registerRow: (key: string, row: DropRow) => void;
+  /** Node-action context of every rendered row, keyed by node id (card 18b:
+   * the container-level keydown handler needs to recover a row's ctx). */
+  registerCtx: (id: string, ctx: NodeCtx) => void;
   /** The row currently showing a drop indicator, if any. */
   hint: { key: string; zone: MovePosition } | null;
 }
@@ -221,17 +232,51 @@ export function NavTree() {
   // Drag & drop (card 18): structural context per rendered row, live drag
   // state, and the optimistic move mutation with its result toasts.
   const rowMap = useRef(new Map<string, DropRow>());
+  const ctxById = useRef(new Map<string, NodeCtx>());
   const hoverExpand = useRef<{ key: string; timer: number } | null>(null);
   const [dragRow, setDragRow] = useState<DropRow | null>(null);
   const [dropHint, setDropHint] = useState<{ key: string; zone: MovePosition } | null>(null);
-  const move = useNodeMove();
-  const pushToast = useToast();
+  const nodeActions = useNodeActions();
+  const me = useAuthMe();
+  const tenantAdmin = me.data?.tenant?.role === 'admin';
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const rootParent: NodeRef | null =
     rootType === 'tenant' || rootId === undefined ? null : { type: rootType, id: rootId };
   const rootAncestors: readonly string[] =
     rootType === 'tenant' || rootId === undefined ? [] : [rootId];
+
+  // Parent of the root node for the keyboard outdent and the delete
+  // navigation: FK lookup in the entity cache the pages already fill;
+  // `undefined` while the row is not cached yet (move stays withheld).
+  const rootAnchor: NodeRef | null | undefined = useMemo(() => {
+    if (rootType === 'tenant' || rootType === 'organization' || rootId === undefined) {
+      return null;
+    }
+    if (rootType === 'project') {
+      const row = queryClient.getQueryData<Project>(['project', rootId]);
+      return row === undefined ? undefined : { type: 'organization', id: row.organizationId };
+    }
+    if (rootType === 'book') {
+      const row = queryClient.getQueryData<Book>(['book', rootId]);
+      return row === undefined ? undefined : { type: 'project', id: row.projectId };
+    }
+    if (rootType === 'chapter') {
+      const row = queryClient.getQueryData<Chapter>(['chapter', rootId]);
+      return row === undefined ? undefined : { type: 'book', id: row.bookId };
+    }
+    const row = queryClient.getQueryData<PageWithContent>(['page', rootId]);
+    if (row === undefined) {
+      return undefined;
+    }
+    return row.parentPageId !== null
+      ? { type: 'page', id: row.parentPageId }
+      : row.chapterId !== null
+        ? { type: 'chapter', id: row.chapterId }
+        : { type: 'book', id: row.bookId };
+    // `root.data` re-runs the lookup after every tree refresh, by which time
+    // the page fetches have typically landed in the cache.
+  }, [rootType, rootId, queryClient, root.data]);
 
   useEffect(
     () => () => {
@@ -348,7 +393,61 @@ export function NavTree() {
     row.el.querySelector<HTMLElement>('[role="treeitem"]')?.focus();
   };
 
+  /** Opens the context menu for a rendered row at (x, y) (card 18b). */
+  const openMenuFor = (row: RowInfo, x: number, y: number) => {
+    const ctx = ctxById.current.get(row.id);
+    if (ctx === undefined) {
+      return;
+    }
+    const anchor = row.el.querySelector<HTMLElement>('[role="treeitem"]');
+    nodeActions.openMenu(x, y, ctx, anchor ?? row.el);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Card 18b: the context menu keyboard triggers and the Alt+arrow moves
+    // run before the plain arrow navigation.
+    if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
+      const rows = visibleRows();
+      const targetRow = rows.find((row) => row.el.contains(document.activeElement));
+      if (targetRow !== undefined) {
+        event.preventDefault();
+        const rect = targetRow.el.getBoundingClientRect();
+        openMenuFor(targetRow, rect.left + 16, rect.bottom);
+      }
+      return;
+    }
+    if (event.altKey && ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(event.key)) {
+      event.preventDefault();
+      const rows = visibleRows();
+      const targetRow = rows.find((row) => row.el.contains(document.activeElement));
+      if (targetRow === undefined) {
+        return;
+      }
+      const ctx = ctxById.current.get(targetRow.id);
+      if (ctx === undefined) {
+        return;
+      }
+      const action: KeyboardMove =
+        event.key === 'ArrowUp'
+          ? 'up'
+          : event.key === 'ArrowDown'
+            ? 'down'
+            : event.key === 'ArrowRight'
+              ? 'indent'
+              : 'outdent';
+      const source: DropRow = {
+        node: ctx.node,
+        parent: ctx.parent,
+        ancestorIds: ctx.ancestorIds,
+        siblings: ctx.siblings,
+      };
+      const plan = keyboardMove(source, ctx.grandparent, action);
+      if (plan !== null) {
+        setActiveId(targetRow.id);
+        nodeActions.runMove(plan);
+      }
+      return;
+    }
     const keys = ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'];
     if (!keys.includes(event.key)) {
       return;
@@ -420,9 +519,8 @@ export function NavTree() {
   };
 
   // Shared role probes (all served from the cache the pages already fill).
-  const [dialogs, setDialogs] = useState<DialogRequest | null>(null);
   const actions: TreeActions = {
-    requestDialog: setDialogs,
+    requestDialog: nodeActions.requestDialog,
     isExpanded,
     toggle,
     currentId,
@@ -435,8 +533,18 @@ export function NavTree() {
         : queryClient.getQueryData<BookWithRole>(['book', bookId])?.role,
     orgRole: (id) => queryClient.getQueryData<OrganizationWithRole>(['organization', id])?.role,
     projectRole: (id) => queryClient.getQueryData<ProjectWithRole>(['project', id])?.role,
+    bookIdFor: (row) =>
+      row.type === 'chapter'
+        ? queryClient.getQueryData<Chapter>(['chapter', row.id])?.bookId
+        : row.type === 'page'
+          ? queryClient.getQueryData<PageWithContent>(['page', row.id])?.bookId
+          : undefined,
+    tenantAdmin,
     registerRow: (key, row) => {
       rowMap.current.set(key, row);
+    },
+    registerCtx: (id, ctx) => {
+      ctxById.current.set(id, ctx);
     },
     hint: dropHint,
   };
@@ -529,34 +637,10 @@ export function NavTree() {
     if (resolved === null) {
       return; // invalid or cancelled drop: no request goes out
     }
-    move.mutate(resolved.plan, {
-      onSuccess: (_result, vars) => {
-        const inverse = vars.undo;
-        pushToast({
-          text: t('tree:moved'),
-          ...(inverse !== undefined
-            ? {
-                action: {
-                  label: t('common:undo'),
-                  onClick: () => {
-                    move.mutate(inverse);
-                  },
-                },
-              }
-            : {}),
-        });
-      },
-      onError: (error) => {
-        // The optimistic patch already rolled back; server messages arrive
-        // translated (docs/spec/07).
-        pushToast({
-          text:
-            error instanceof ApiError && error.message !== ''
-              ? error.message
-              : t('tree:moveFailed'),
-        });
-      },
-    });
+    // The optimistic patch rolls back itself on error; the provider fires the
+    // same "Undo" toast the keyboard moves get (server messages arrive
+    // translated, docs/spec/07).
+    nodeActions.runMove(resolved.plan);
   };
 
   const initialTrail: Trail =
@@ -569,6 +653,68 @@ export function NavTree() {
           : match.section === 'book'
             ? { bookId: match.id }
             : {};
+
+  // Menu context for the root node itself — the section label is its only
+  // menu host, and deleting the node currently on screen navigates to its
+  // parent afterwards. FK and role probes hit the caches the pages fill.
+  const labelBookId =
+    rootType === 'chapter'
+      ? queryClient.getQueryData<Chapter>(['chapter', rootId ?? ''])?.bookId
+      : rootType === 'page'
+        ? queryClient.getQueryData<PageWithContent>(['page', rootId ?? ''])?.bookId
+        : undefined;
+  const labelTitle =
+    rootType === 'organization'
+      ? (orgRow?.name ?? '')
+      : rootType === 'project'
+        ? (projects.data?.find((row) => row.id === rootId)?.name ?? '')
+        : rootType === 'book'
+          ? (queryClient.getQueryData<BookWithRole>(['book', rootId ?? ''])?.name ?? '')
+          : rootType === 'chapter'
+            ? (queryClient.getQueryData<Chapter>(['chapter', rootId ?? ''])?.title ?? '')
+            : rootType === 'page'
+              ? (queryClient.getQueryData<PageWithContent>(['page', rootId ?? ''])?.title ?? '')
+              : '';
+  const labelRole: ObjectRole | undefined =
+    rootType === 'organization'
+      ? rootId !== undefined
+        ? actions.orgRole(rootId)
+        : undefined
+      : rootType === 'project'
+        ? rootId !== undefined
+          ? actions.projectRole(rootId)
+          : undefined
+        : rootType === 'book'
+          ? actions.bookRole(rootId)
+          : rootType === 'chapter'
+            ? actions.bookRole(labelBookId)
+            : rootType === 'page'
+              ? queryClient.getQueryData<PageWithContent>(['page', rootId ?? ''])?.role
+              : undefined;
+  const labelCtx: NodeCtx | null =
+    rootId === undefined || rootType === 'tenant'
+      ? null
+      : {
+          node: { type: rootType, id: rootId, title: labelTitle, position: 0, hasChildren: true },
+          parent: rootAnchor ?? null,
+          ancestorIds: [],
+          siblings: [],
+          role: labelRole,
+          tenantAdmin,
+          create: childCreateRequests(
+            { type: rootType, id: rootId },
+            {
+              orgKeyFor: actions.orgKeyFor,
+              orgRole: actions.orgRole,
+              projectRole: actions.projectRole,
+              bookRole: actions.bookRole,
+              bookIdFor: () => labelBookId,
+            },
+          ),
+          isCurrent: true,
+          orgKey: initialTrail.orgKey,
+          projectKey: initialTrail.projectKey,
+        };
 
   return (
     <div className="nav-tree" ref={treeRef} onKeyDown={onKeyDown}>
@@ -618,6 +764,7 @@ export function NavTree() {
                   trail={initialTrail}
                   actions={actions}
                   parent={rootParent}
+                  grandparent={rootAnchor}
                   ancestorIds={rootAncestors}
                   siblings={rootKids}
                 />
@@ -636,7 +783,6 @@ export function NavTree() {
           </DragOverlay>
         </DndContext>
       )}
-      {dialogs !== null && <TreeDialog request={dialogs} onClose={() => setDialogs(null)} />}
     </div>
   );
 
@@ -651,6 +797,7 @@ export function NavTree() {
         orgName={orgRow?.name}
         projectName={projects.data?.find((row) => row.id === currentProjectId)?.name}
         queryClient={queryClient}
+        ctx={labelCtx}
       />
     );
   }
@@ -659,19 +806,24 @@ export function NavTree() {
 type SectionMatch = NonNullable<ReturnType<typeof pathMatch>>;
 
 /** Best-effort section title; the names come from the queries the pages
- * already run (shared react-query cache). */
+ * already run (shared react-query cache). The label doubles as the only
+ * reachable menu host for the root node itself — deleting the page
+ * currently on screen starts here (card 18b). */
 function SectionLabel({
   match,
   orgName,
   projectName,
   queryClient,
+  ctx,
 }: {
   match: SectionMatch;
   orgName: string | undefined;
   projectName: string | undefined;
   queryClient: QueryClient;
+  ctx: NodeCtx | null;
 }) {
   const { t } = useTranslation();
+  const nodeActions = useNodeActions();
   let label = t('tree:loading');
   switch (match.section) {
     case 'tenant':
@@ -694,24 +846,35 @@ function SectionLabel({
     case 'page':
       label =
         queryClient.getQueryData<{ title: string }>(['page', match.id])?.title ?? t('tree:loading');
-      break;
   }
-  return <p className="nav-tree__section">{label}</p>;
-}
-
-function TreeDialog({ request, onClose }: { request: DialogRequest; onClose: () => void }) {
-  switch (request.kind) {
-    case 'organization':
-      return <OrganizationDialog onClose={onClose} />;
-    case 'project':
-      return <ProjectDialog orgId={request.orgId} orgKey={request.orgKey} onClose={onClose} />;
-    case 'book':
-      return <BookDialog projectId={request.projectId} onClose={onClose} />;
-    case 'chapter':
-      return <ChapterDialog bookId={request.bookId} onClose={onClose} />;
-    case 'page':
-      return <PageDialog placement={request.placement} onClose={onClose} />;
+  if (ctx === null) {
+    return <p className="nav-tree__section">{label}</p>;
   }
+  return (
+    <div
+      className="nav-tree__section-host"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        nodeActions.openMenu(event.clientX, event.clientY, ctx, null);
+      }}
+    >
+      <p className="nav-tree__section">{label}</p>
+      {menuAvailable(ctx) && (
+        <button
+          type="button"
+          className="tree-more"
+          aria-label={t('tree:actionsFor', { title: ctx.node.title })}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            nodeActions.openMenu(rect.left, rect.bottom + 2, ctx, event.currentTarget);
+          }}
+        >
+          <IconMore />
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** Lazy children loader for one expanded node. Children that the parent's
@@ -724,12 +887,15 @@ function TreeChildren({
   trail,
   actions,
   ancestorIds,
+  grandparentOfChildren,
 }: {
   node: TreeNode;
   depth: number;
   trail: Trail;
   actions: TreeActions;
   ancestorIds: readonly string[];
+  /** Parent of the children rendered here (the owning row's parent). */
+  grandparentOfChildren: NodeRef | null;
 }) {
   const { t } = useTranslation();
   const inline = node.children;
@@ -785,6 +951,7 @@ function TreeChildren({
             trail={childTrail(trail, node)}
             actions={actions}
             parent={{ type: node.type, id: node.id }}
+            grandparent={grandparentOfChildren}
             ancestorIds={[...ancestorIds, node.id]}
             siblings={children}
           />
@@ -813,6 +980,7 @@ function TreeRow({
   trail,
   actions,
   parent,
+  grandparent,
   ancestorIds,
   siblings,
 }: {
@@ -821,11 +989,13 @@ function TreeRow({
   trail: Trail;
   actions: TreeActions;
   parent: NodeRef | null;
+  grandparent: NodeRef | null | undefined;
   ancestorIds: readonly string[];
   siblings: readonly TreeNode[];
 }) {
   const { t } = useTranslation();
   const { tenantKey = '' } = useParams<{ tenantKey: string }>();
+  const nodeActions = useNodeActions();
   const expanded = actions.isExpanded(node);
   const isCurrent = actions.currentId === node.id;
   const canOpenChildren = node.hasChildren;
@@ -859,6 +1029,39 @@ function TreeRow({
           ? { ...trail, bookId: node.id }
           : trail;
 
+  // Node-action context (card 18b): role probe mirrors CreateButton —
+  // organizations/projects read their own `get`-role, book/chapter/page
+  // rows inherit the book role through the trail.
+  const role: ObjectRole | undefined =
+    node.type === 'organization'
+      ? actions.orgRole(node.id)
+      : node.type === 'project'
+        ? actions.projectRole(node.id)
+        : actions.bookRole(trail.bookId);
+  const ctx: NodeCtx = {
+    node,
+    parent,
+    grandparent,
+    ancestorIds,
+    siblings,
+    role,
+    tenantAdmin: actions.tenantAdmin,
+    create: childCreateRequests(node, {
+      orgKeyFor: actions.orgKeyFor,
+      orgRole: actions.orgRole,
+      projectRole: actions.projectRole,
+      bookRole: actions.bookRole,
+      bookIdFor: (row) => trail.bookId ?? actions.bookIdFor(row),
+    }),
+    isCurrent,
+    orgKey: trail.orgKey,
+    projectKey: trail.projectKey,
+  };
+  useEffect(() => {
+    actions.registerCtx(node.id, ctx);
+  });
+  const renaming = nodeActions.renameId === rowKey;
+
   return (
     <li className="tree-node" role="none">
       <div
@@ -870,6 +1073,11 @@ function TreeRow({
         data-depth={depth}
         data-has-children={node.hasChildren ? '1' : '0'}
         style={{ paddingLeft: `${(depth - 1) * 14}px` }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const anchor = event.currentTarget.querySelector<HTMLElement>('[role="treeitem"]');
+          nodeActions.openMenu(event.clientX, event.clientY, ctx, anchor ?? event.currentTarget);
+        }}
       >
         {canOpenChildren ? (
           <button
@@ -884,27 +1092,50 @@ function TreeRow({
         ) : (
           <span className="tree-twirl tree-twirl--leaf" aria-hidden="true" />
         )}
-        <Link
-          to={nodeHref(tenantKey, node, trail)}
-          className="tree-link"
-          role="treeitem"
-          aria-level={depth}
-          aria-expanded={canOpenChildren ? expanded : undefined}
-          aria-selected={isCurrent}
-          tabIndex={
-            actions.focusId === node.id ||
-            (actions.focusId === undefined && actions.firstRowId === node.id)
-              ? 0
-              : -1
-          }
-        >
-          <span className="tree-icon">
-            <TypeIcon type={node.type} />
-          </span>
-          <span className="tree-title">{node.title}</span>
-          {node.status === 'draft' && <span className="tree-draft">{t('tree:draft')}</span>}
-        </Link>
+        {renaming ? (
+          <RenameField
+            initial={node.title}
+            pending={nodeActions.renamePending}
+            onCommit={(title) => nodeActions.commitRename(ctx, title)}
+            onCancel={nodeActions.cancelRename}
+          />
+        ) : (
+          <Link
+            to={nodeHref(tenantKey, node, trail)}
+            className="tree-link"
+            role="treeitem"
+            aria-level={depth}
+            aria-expanded={canOpenChildren ? expanded : undefined}
+            aria-selected={isCurrent}
+            tabIndex={
+              actions.focusId === node.id ||
+              (actions.focusId === undefined && actions.firstRowId === node.id)
+                ? 0
+                : -1
+            }
+          >
+            <span className="tree-icon">
+              <TypeIcon type={node.type} />
+            </span>
+            <span className="tree-title">{node.title}</span>
+            {node.status === 'draft' && <span className="tree-draft">{t('tree:draft')}</span>}
+          </Link>
+        )}
         <CreateButton node={node} trail={trailForChildren} actions={actions} />
+        {menuAvailable(ctx) && (
+          <button
+            type="button"
+            className="tree-more"
+            aria-label={t('tree:actionsFor', { title: node.title })}
+            aria-haspopup="menu"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              nodeActions.openMenu(rect.left, rect.bottom + 2, ctx, event.currentTarget);
+            }}
+          >
+            <IconMore />
+          </button>
+        )}
       </div>
       {canOpenChildren && expanded && (
         <TreeChildren
@@ -913,6 +1144,7 @@ function TreeRow({
           trail={trailForChildren}
           actions={actions}
           ancestorIds={[...ancestorIds, node.id]}
+          grandparentOfChildren={parent}
         />
       )}
     </li>

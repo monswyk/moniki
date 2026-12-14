@@ -68,7 +68,7 @@ export function TenantRootPage() {
       ) : orgs.isError ? (
         <ErrorNote error={orgs.error} />
       ) : (
-        <OverviewList items={items} />
+        <OverviewList items={items} scope={{ parent: null }} />
       )}
     </>
   );
@@ -129,7 +129,13 @@ export function OrganizationPage() {
       ) : tree.isError ? (
         <ErrorNote error={tree.error} />
       ) : (
-        <OverviewList items={items} />
+        <OverviewList
+          items={items}
+          scope={{
+            parent: orgId !== undefined ? { type: 'organization', id: orgId } : null,
+            orgKey: resolvedKey,
+          }}
+        />
       )}
       {showNew && orgId !== undefined && (
         <ProjectDialog orgId={orgId} orgKey={resolvedKey} onClose={() => setShowNew(false)} />

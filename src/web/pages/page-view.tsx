@@ -93,7 +93,15 @@ export function PageView() {
           ) : (
             <p>{t('tree:contentPending')}</p>
           )}
-          {subpages.length > 0 && <OverviewList items={subpages} />}
+          {subpages.length > 0 && (
+            <OverviewList
+              items={subpages}
+              scope={{
+                parent: page.data !== undefined ? { type: 'page', id: page.data.id } : null,
+                bookId: page.data?.bookId,
+              }}
+            />
+          )}
         </>
       )}
       {showNew && (

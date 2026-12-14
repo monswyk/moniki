@@ -82,3 +82,80 @@ export function planDrop(active: DropRow, over: DropRow, zone: MovePosition): Mo
     undo: buildUndo(active.node, active.siblings, active.parent, plan.endpoint),
   };
 }
+
+/** Keyboard moves on the focused row (card 18b, docs/spec/04: "Every drag
+ * action has a keyboard alternative"): Alt+Up/Down reorder among siblings,
+ * Alt+Right makes a page the sub-page of its previous sibling page, Alt+Left
+ * moves a page up one level (out of a page/chapter container, anchored right
+ * after that container). `grandparent` is the parent of the source's parent
+ * whenever the renderer knows it — an unknown container is never guessed,
+ * the move is simply withheld (the UI may withhold an allowed move, but
+ * must never offer one the server would reject). */
+export type KeyboardMove = 'up' | 'down' | 'indent' | 'outdent';
+
+function siblingRow(source: DropRow, sibling: TreeNode): DropRow {
+  return {
+    node: sibling,
+    parent: source.parent,
+    ancestorIds: source.ancestorIds,
+    siblings: source.siblings,
+  };
+}
+
+export function keyboardMove(
+  source: DropRow,
+  grandparent: NodeRef | null | undefined,
+  action: KeyboardMove,
+): MoveVariables | null {
+  const key = nodeKey(source.node);
+  const at = source.siblings.findIndex((row) => nodeKey(row) === key);
+  if (at < 0) {
+    return null;
+  }
+  switch (action) {
+    case 'up': {
+      const prev = source.siblings[at - 1];
+      return prev === undefined ? null : planDrop(source, siblingRow(source, prev), 'before');
+    }
+    case 'down': {
+      const next = source.siblings[at + 1];
+      return next === undefined ? null : planDrop(source, siblingRow(source, next), 'after');
+    }
+    case 'indent': {
+      if (source.node.type !== 'page') {
+        return null;
+      }
+      const prev = source.siblings[at - 1];
+      if (prev === undefined || prev.type !== 'page') {
+        return null;
+      }
+      return planDrop(source, siblingRow(source, prev), 'inside');
+    }
+    case 'outdent': {
+      if (source.node.type !== 'page') {
+        return null;
+      }
+      const parent = source.parent;
+      if (parent === null || (parent.type !== 'page' && parent.type !== 'chapter')) {
+        return null;
+      }
+      if (grandparent === undefined || grandparent === null) {
+        return null;
+      }
+      // The container itself becomes the anchor: the page lands right after
+      // it in the container's own child list.
+      const anchor: TreeNode = {
+        type: parent.type,
+        id: parent.id,
+        title: '',
+        position: 0,
+        hasChildren: false,
+      };
+      return planDrop(
+        source,
+        { node: anchor, parent: grandparent, ancestorIds: [], siblings: [] },
+        'after',
+      );
+    }
+  }
+}

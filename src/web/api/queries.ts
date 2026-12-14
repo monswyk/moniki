@@ -59,11 +59,11 @@ export function rootChildren(
   return rootType === 'tenant' ? resp.nodes : resp.nodes[0]?.children;
 }
 
-export function treeUrl(rootType: TreeRootType, rootId?: string): string {
+export function treeUrl(rootType: TreeRootType, rootId?: string, depth = TREE_DEPTH): string {
   const params =
     rootId === undefined
-      ? `rootType=${rootType}&depth=${TREE_DEPTH}`
-      : `rootType=${rootType}&rootId=${rootId}&depth=${TREE_DEPTH}`;
+      ? `rootType=${rootType}&depth=${depth}`
+      : `rootType=${rootType}&rootId=${rootId}&depth=${depth}`;
   return `/api/tree?${params}`;
 }
 

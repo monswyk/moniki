@@ -96,6 +96,17 @@ export function IconPlus() {
   );
 }
 
+/** Horizontal ellipsis for the row/tile "more actions" button (card 18b). */
+export function IconMore() {
+  return (
+    <Svg>
+      <circle cx="5" cy="12" r="1.2" />
+      <circle cx="12" cy="12" r="1.2" />
+      <circle cx="19" cy="12" r="1.2" />
+    </Svg>
+  );
+}
+
 export function IconTiles() {
   return (
     <Svg>

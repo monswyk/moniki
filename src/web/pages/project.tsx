@@ -92,7 +92,14 @@ export function ProjectPage() {
       ) : tree.isError ? (
         <ErrorNote error={tree.error} />
       ) : (
-        <OverviewList items={items} />
+        <OverviewList
+          items={items}
+          scope={{
+            parent: projectId !== undefined ? { type: 'project', id: projectId } : null,
+            orgKey: resolvedOrgKey,
+            projectKey: resolvedProjectKey,
+          }}
+        />
       )}
       {showNew && projectId !== undefined && (
         <BookDialog projectId={projectId} onClose={() => setShowNew(false)} />
