@@ -1,12 +1,19 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { nodeKey } from '../api/queries';
 import type { NodeType } from '../api/types';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import { useAuthMe } from '../auth';
 import { IconList, IconMore, IconTiles, TypeIcon } from './icons';
-import { menuAvailable, tileCtx, useNodeActions, type TileScope } from './node-actions';
+import {
+  menuAvailable,
+  RenameField,
+  tileCtx,
+  useNodeActions,
+  type TileScope,
+} from './node-actions';
 
 /**
  * Overview of the children of an organization/project/book: tiles or list,
@@ -72,6 +79,10 @@ export function OverviewList({ items, scope }: { items: OverviewItem[]; scope?: 
         <ul className={mode === 'tiles' ? 'tiles' : 'rows'}>
           {items.map((item) => {
             const ctx = scope === undefined ? null : tileCtx(queryClient, item, scope, tenantAdmin);
+            // While this tile's node is being renamed the link wrapper gives
+            // way to a plain element — an editor inside the link would
+            // navigate on the first click, same as in a tree row.
+            const renaming = ctx !== null && nodeActions.renameId === `tile:${nodeKey(ctx.node)}`;
             return (
               <li
                 key={`${item.kind}:${item.id}`}
@@ -89,23 +100,22 @@ export function OverviewList({ items, scope }: { items: OverviewItem[]; scope?: 
                   );
                 }}
               >
-                <Link to={item.to} className="item-link">
-                  <span className={`item-icon item-icon--${item.kind}`}>
-                    <TypeIcon type={item.kind} />
-                  </span>
-                  <span className="item-main">
-                    <span className="item-title">
+                {renaming && ctx !== null ? (
+                  <TileBody item={item} editing>
+                    <RenameField
+                      initial={item.title}
+                      pending={nodeActions.renamePending}
+                      onCommit={(title) => nodeActions.commitRename(ctx, title)}
+                      onCancel={nodeActions.cancelRename}
+                    />
+                  </TileBody>
+                ) : (
+                  <Link to={item.to} className="item-link">
+                    <TileBody item={item} editing={false}>
                       {item.title}
-                      {item.status === 'draft' && (
-                        <span className="tree-draft">{t('tree:draft')}</span>
-                      )}
-                    </span>
-                    {item.description !== null && item.description.length > 0 && (
-                      <span className="item-desc">{item.description}</span>
-                    )}
-                    <ItemCountCounts item={item} />
-                  </span>
-                </Link>
+                    </TileBody>
+                  </Link>
+                )}
                 {ctx !== null && menuAvailable(ctx) && (
                   <button
                     type="button"
@@ -126,6 +136,40 @@ export function OverviewList({ items, scope }: { items: OverviewItem[]; scope?: 
         </ul>
       )}
     </div>
+  );
+}
+
+/** Tile contents shared by the link and the rename-editor variant; the
+ * title slot carries either the plain title (plus draft badge) or the
+ * inline editor. */
+function TileBody({
+  item,
+  editing,
+  children,
+}: {
+  item: OverviewItem;
+  editing: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span className={`item-icon item-icon--${item.kind}`}>
+        <TypeIcon type={item.kind} />
+      </span>
+      <span className="item-main">
+        <span className="item-title">
+          {children}
+          {!editing && item.status === 'draft' && (
+            <span className="tree-draft">{t('tree:draft')}</span>
+          )}
+        </span>
+        {item.description !== null && item.description.length > 0 && (
+          <span className="item-desc">{item.description}</span>
+        )}
+        <ItemCountCounts item={item} />
+      </span>
+    </>
   );
 }
 

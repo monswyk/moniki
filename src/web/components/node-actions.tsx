@@ -83,12 +83,17 @@ export interface NodeCtx {
   create: DialogRequest[];
   /** True when this node is the page currently shown in the content area. */
   isCurrent: boolean;
+  /** Surface rendering this context. The inline rename editor opens only on
+   * the surface that started it — the same node can be a tree row and a
+   * tile at once, and two autofocus editors would cancel each other. */
+  host: 'row' | 'tile' | 'label';
   orgKey?: string;
   projectKey?: string;
 }
 
 export interface NodeActionsApi {
   openMenu: (x: number, y: number, ctx: NodeCtx, opener: HTMLElement | null) => void;
+  /** `"<host>:<nodeKey>"` of the node whose rename editor is open. */
   renameId: string | null;
   renamePending: boolean;
   startRename: (ctx: NodeCtx) => void;
@@ -193,6 +198,7 @@ export function tileCtx(
     tenantAdmin,
     create: childCreateRequests(node, probes),
     isCurrent: false,
+    host: 'tile',
     orgKey: scope.orgKey,
     projectKey: scope.projectKey,
   };
@@ -557,7 +563,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
   const startRename = useCallback(
     (ctx: NodeCtx) => {
       closeMenu();
-      setRenameId(nodeKey(ctx.node));
+      setRenameId(`${ctx.host}:${nodeKey(ctx.node)}`);
     },
     [closeMenu],
   );

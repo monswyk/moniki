@@ -225,6 +225,17 @@ function postedBodies(
     .map((call) => JSON.parse(String(call[1]?.body)));
 }
 
+/** One overview tile of the content area (not the sidebar row). */
+function tileOf(title: string): HTMLElement {
+  const tile = [...document.querySelectorAll<HTMLElement>('.overview li')].find(
+    (el) => el.querySelector('.item-title')?.textContent === title,
+  );
+  if (tile === undefined) {
+    throw new Error(`tile "${title}" not rendered`);
+  }
+  return tile;
+}
+
 function countCalls(fetchMock: ReturnType<typeof mockFetch>, method: string): number {
   return fetchMock.mock.calls.filter((call) => (call[1]?.method ?? 'GET') === method).length;
 }
@@ -295,6 +306,20 @@ describe('context menu (card 18b)', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     expect(document.activeElement).toBe(rowOf(pg2).querySelector('.tree-link'));
   });
+
+  it('moves focus onto the first submenu item on ArrowRight over New', async () => {
+    mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Beta Page');
+
+    const menu = await openRowMenu(pg2);
+    within(menu).getByRole('menuitem', { name: 'New' }).focus();
+    fireEvent.keyDown(menu, { key: 'ArrowRight' });
+    // The submenu mounts with the state update; focus must land on its
+    // first item in the same interaction (ARIA APG submenu behaviour).
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('New sub-page'));
+  });
 });
 
 describe('inline rename (card 18b)', () => {
@@ -345,6 +370,62 @@ describe('inline rename (card 18b)', () => {
     fireEvent.keyDown(input2, { key: 'Enter' });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(countCalls(fetchMock, 'PATCH')).toBe(0);
+  });
+
+  it('renames the root node from the section label menu', async () => {
+    const fetchMock = mockFetch({
+      ...bookStubs('admin'),
+      [`PATCH /api/nodes/book/${book1}/title`]: { body: { ok: true } },
+    });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Beta Page');
+
+    // The root node has no tree row — the section label hosts its menu and
+    // its inline editor.
+    const host = tree.querySelector<HTMLElement>('.nav-tree__section-host');
+    if (host === null) {
+      throw new Error('section label host missing');
+    }
+    expect(host.textContent).toContain('Handbuch');
+    fireEvent.contextMenu(host, { clientX: 60, clientY: 80 });
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Rename' }));
+    const input = await within(host).findByRole('textbox');
+    fireEvent.change(input, { target: { value: '  Handbuch neu  ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(postedBodies(fetchMock, 'PATCH', `/api/nodes/book/${book1}/title`)).toEqual([
+        { title: 'Handbuch neu' },
+      ]),
+    );
+    await waitFor(() => expect(host.querySelector('.rename-input')).toBeNull());
+  });
+
+  it('renames a node from its overview tile without the sidebar row', async () => {
+    const fetchMock = mockFetch({
+      ...bookStubs('editor'),
+      [`PATCH /api/nodes/page/${pg1}/title`]: { body: { ok: true } },
+    });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Alpha Page');
+
+    const tile = await waitFor(() => tileOf('Alpha Page'));
+    fireEvent.contextMenu(tile, { clientX: 300, clientY: 200 });
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Rename' }));
+    // The editor belongs to the tile itself, not to a sidebar row.
+    const input = await within(tile).findByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Tile Renamed' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(postedBodies(fetchMock, 'PATCH', `/api/nodes/page/${pg1}/title`)).toEqual([
+        { title: 'Tile Renamed' },
+      ]),
+    );
   });
 });
 

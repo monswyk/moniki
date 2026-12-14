@@ -712,13 +712,25 @@ export function NavTree() {
             },
           ),
           isCurrent: true,
+          host: 'label',
           orgKey: initialTrail.orgKey,
           projectKey: initialTrail.projectKey,
         };
 
   return (
     <div className="nav-tree" ref={treeRef} onKeyDown={onKeyDown}>
-      <TreeSectionLabel />
+      {/* `match` narrows here; SectionLabel is module-scope on purpose — an
+       * inline component would get a fresh identity per render and remount
+       * the label (killing the open rename editor). */}
+      {match === null ? null : (
+        <SectionLabel
+          match={match}
+          orgName={orgRow?.name}
+          projectName={projects.data?.find((row) => row.id === currentProjectId)?.name}
+          queryClient={queryClient}
+          ctx={labelCtx}
+        />
+      )}
       {root.isPending && (rootId !== undefined || rootType === 'tenant') ? (
         <p className="tree-status" data-testid="tree-status">
           {t('tree:loading')}
@@ -785,22 +797,6 @@ export function NavTree() {
       )}
     </div>
   );
-
-  /** Header row naming the section the tree is rooted at. */
-  function TreeSectionLabel() {
-    if (match === null) {
-      return null;
-    }
-    return (
-      <SectionLabel
-        match={match}
-        orgName={orgRow?.name}
-        projectName={projects.data?.find((row) => row.id === currentProjectId)?.name}
-        queryClient={queryClient}
-        ctx={labelCtx}
-      />
-    );
-  }
 }
 
 type SectionMatch = NonNullable<ReturnType<typeof pathMatch>>;
@@ -850,6 +846,9 @@ function SectionLabel({
   if (ctx === null) {
     return <p className="nav-tree__section">{label}</p>;
   }
+  // The root node has no tree row, so the label is where its inline rename
+  // editor lives — without it the menu's Rename entry would do nothing here.
+  const renaming = nodeActions.renameId === `label:${nodeKey(ctx.node)}`;
   return (
     <div
       className="nav-tree__section-host"
@@ -858,7 +857,16 @@ function SectionLabel({
         nodeActions.openMenu(event.clientX, event.clientY, ctx, null);
       }}
     >
-      <p className="nav-tree__section">{label}</p>
+      {renaming ? (
+        <RenameField
+          initial={ctx.node.title}
+          pending={nodeActions.renamePending}
+          onCommit={(title) => nodeActions.commitRename(ctx, title)}
+          onCancel={nodeActions.cancelRename}
+        />
+      ) : (
+        <p className="nav-tree__section">{label}</p>
+      )}
       {menuAvailable(ctx) && (
         <button
           type="button"
@@ -1054,13 +1062,14 @@ function TreeRow({
       bookIdFor: (row) => trail.bookId ?? actions.bookIdFor(row),
     }),
     isCurrent,
+    host: 'row',
     orgKey: trail.orgKey,
     projectKey: trail.projectKey,
   };
   useEffect(() => {
     actions.registerCtx(node.id, ctx);
   });
-  const renaming = nodeActions.renameId === rowKey;
+  const renaming = nodeActions.renameId === `row:${rowKey}`;
 
   return (
     <li className="tree-node" role="none">

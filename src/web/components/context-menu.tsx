@@ -70,11 +70,25 @@ export function ContextMenu({
   const rootRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const [openSub, setOpenSub] = useState<string | null>(null);
+  // Focus that must land after the next render: a submenu's buttons only
+  // mount with the `openSub` state update, so focusing inside the key
+  // handler would find no element yet (ARIA APG: ArrowRight puts focus on
+  // the first submenu item).
+  const pendingFocus = useRef<string | null>(null);
   const keys = visibleKeys(entries, openSub);
 
   const focusKey = (key: string) => {
     itemRefs.current.get(key)?.focus();
   };
+
+  useEffect(() => {
+    const key = pendingFocus.current;
+    if (key !== null) {
+      pendingFocus.current = null;
+      focusKey(key);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSub]);
 
   // Focus the first item on open; return focus to the opener on close.
   useEffect(() => {
@@ -163,11 +177,11 @@ export function ContextMenu({
         const entry = entries.find((candidate) => candidate.id === current);
         if (entry !== undefined && isMenuSub(entry) && openSub !== entry.id) {
           event.preventDefault();
-          setOpenSub(entry.id);
           const first = entry.children[0];
           if (first !== undefined) {
-            focusKey(first.id);
+            pendingFocus.current = first.id;
           }
+          setOpenSub(entry.id);
         }
         break;
       }
