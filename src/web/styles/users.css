@@ -1,7 +1,11 @@
 /* Page "Users and groups" (card U12) — metrics from Admin.dc.html: content
- * column 720 px, tables in one 12 px panel, 30 px soft avatars, 22 px status
- * pills, 34 px tab row. The active tab and the row menu reuse the theme
- * tokens (--soft, --shadow-md, --z-menu) instead of screen literals. */
+ * column 720 px, segmented tab row (30 px tabs in a 3 px padded container,
+ * 7 px radius, white selected tab), 260 px borderless search, 14 px table
+ * with 12 px/600 --side head cells, 12 px td padding and a 12 px radius
+ * panel with horizontal overflow, 30 px soft avatars, 22 px status pills.
+ * The screen's light literals map to their value-identical theme tokens
+ * (--card, --side, --panel, --border, --muted, --soft, see tokens.css);
+ * the row menu reuses the shared --shadow-md/--z-menu tokens. */
 
 .settings-main--users {
   flex: 999 1 720px;
@@ -11,45 +15,51 @@
 
 .users-header {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
+  gap: 16px;
 }
 
 .users-primary {
   flex: none;
   height: 36px;
   padding: 0 14px;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: 9px;
   background: var(--text);
   color: var(--on-primary);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .users-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 
 .users-tabs {
   display: flex;
-  gap: 6px;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--card);
 }
 
 .users-tab {
-  height: 34px;
+  height: 30px;
   padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: var(--muted);
   font-size: 13px;
 }
 
 .users-tab[aria-selected='true'] {
   background: var(--panel);
-  border-color: var(--border);
   color: var(--text);
   font-weight: 600;
 }
@@ -58,17 +68,13 @@
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  width: 320px;
+  width: 260px;
   height: 34px;
   margin-left: auto;
-  padding: 0 10px;
-  border: 1px solid var(--muted);
+  padding: 0 12px;
   border-radius: var(--radius-sm);
-  background: var(--panel);
-}
-
-.users-search:focus-within {
-  border-color: var(--accent);
+  background: var(--card);
+  color: var(--muted);
 }
 
 .users-search__icon {
@@ -83,32 +89,35 @@
   padding: 0;
   border: none;
   background: transparent;
+  font-size: 14px;
 }
 
 .users-table-card {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 12px;
+  overflow-x: auto;
   background: var(--panel);
 }
 
 .users-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .users-table th {
   padding: 11px 16px;
   border-bottom: 1px solid var(--border);
+  background: var(--side);
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
   text-align: left;
 }
 
 .users-table td {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--card);
   vertical-align: middle;
 }
 
@@ -268,6 +277,24 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
+}
+
+/* Dialog recipe per README "Dialogs" (top-aligned 120 px on the scrim,
+ * width 480 px, radius 14) and Tenants.dc.html (28 px panel padding, 18 px
+ * gap): applied only through the dialog-scrim--users modifier this page
+ * passes via FormDialog's scrimClassName — the double-class selectors raise
+ * specificity over nav.css, and the other areas' dialogs keep their look. */
+.dialog-scrim.dialog-scrim--users {
+  align-items: flex-start;
+  padding-top: 120px;
+}
+
+.dialog-scrim.dialog-scrim--users .dialog {
+  padding: 28px;
+}
+
+.dialog-scrim.dialog-scrim--users .dialog form {
+  gap: 18px;
 }
 
 /* Member management inside the group dialog — the list card and the add row

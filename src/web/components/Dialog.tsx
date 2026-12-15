@@ -25,6 +25,11 @@ export interface FormDialogProps {
   onClose: () => void;
   onSubmit: () => void;
   children: ReactNode;
+  /** Optional extra class on the scrim for area-scoped dialog styling —
+   * card U12 passes dialog-scrim--users so only its dialogs follow the
+   * Tenants.dc.html dialog recipe, the shared centered look elsewhere
+   * stays untouched. */
+  scrimClassName?: string;
 }
 
 export function FormDialog({
@@ -37,6 +42,7 @@ export function FormDialog({
   onClose,
   onSubmit,
   children,
+  scrimClassName,
 }: FormDialogProps) {
   const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -64,7 +70,7 @@ export function FormDialog({
 
   return (
     <div
-      className="dialog-scrim"
+      className={scrimClassName === undefined ? 'dialog-scrim' : `dialog-scrim ${scrimClassName}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();

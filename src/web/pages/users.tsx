@@ -215,6 +215,7 @@ function InviteDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   return (
     <FormDialog
       title={t('settings:inviteUserAction')}
+      scrimClassName="dialog-scrim--users"
       submitLabel={link === null ? t('settings:inviteSend') : t('settings:done')}
       busyLabel={t('settings:inviting')}
       canSubmit={link !== null || email.trim() !== ''}
@@ -281,6 +282,7 @@ function RoleDialog({
   return (
     <FormDialog
       title={t('settings:changeRole')}
+      scrimClassName="dialog-scrim--users"
       submitLabel={t('settings:save')}
       canSubmit
       pending={save.isPending}
@@ -345,6 +347,7 @@ function GroupsDialog({
   return (
     <FormDialog
       title={t('settings:colGroups')}
+      scrimClassName="dialog-scrim--users"
       submitLabel={t('settings:save')}
       canSubmit
       pending={busy}
@@ -405,6 +408,7 @@ function GroupFormDialog({
   return (
     <FormDialog
       title={group === null ? t('settings:createGroup') : t('settings:renameGroup')}
+      scrimClassName="dialog-scrim--users"
       submitLabel={group === null ? t('common:create') : t('settings:save')}
       busyLabel={t('common:creating')}
       canSubmit={name.trim() !== ''}
@@ -442,6 +446,7 @@ function GroupDeleteDialog({
   return (
     <FormDialog
       title={t('settings:deleteGroup')}
+      scrimClassName="dialog-scrim--users"
       submitLabel={t('common:delete')}
       canSubmit
       pending={remove.isPending}
@@ -482,6 +487,7 @@ function GroupMembersDialog({
   return (
     <FormDialog
       title={t('settings:membersOf', { name: group.name })}
+      scrimClassName="dialog-scrim--users"
       submitLabel={t('settings:done')}
       canSubmit
       pending={false}
