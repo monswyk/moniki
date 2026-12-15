@@ -186,6 +186,34 @@ describe('editor schema (card 19)', () => {
     ).not.toThrow();
   });
 
+  it('validateDoc accepts the panel block in every kind (card U6)', () => {
+    const panelDoc = (kind: string | undefined): unknown => ({
+      type: 'doc',
+      content: [
+        {
+          type: 'panel',
+          attrs: kind === undefined ? undefined : { kind },
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }],
+        },
+      ],
+    });
+    for (const kind of ['info', 'note', 'warning', 'success']) {
+      expect(() => validateDoc(panelDoc(kind))).not.toThrow();
+    }
+    // No kind at all: the node default is `info`.
+    expect(() => validateDoc(panelDoc(undefined))).not.toThrow();
+    // An unknown kind stores unchanged and falls back to `info` on render
+    // (readPanelKind) — validation stays tolerant like for blockId attrs.
+    expect(() => validateDoc(panelDoc('danger'))).not.toThrow();
+    // A panel needs block content; bare text children fail.
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [{ type: 'panel', content: [{ type: 'text', text: 'x' }] }],
+      }),
+    ).toThrow();
+  });
+
   it('validateDoc accepts the canonical empty document', () => {
     expect(() => validateDoc(emptyDoc())).not.toThrow();
     expect(emptyDoc()).toEqual({ type: 'doc', content: [] });

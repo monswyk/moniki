@@ -42,6 +42,55 @@ const sampleDoc: JSONContent = {
         },
       ],
     },
+    // Card U6 fixture additions (Page.dc.html): the info panel and the
+    // variable table of the screen, in the screen's own wording.
+    {
+      type: 'panel',
+      attrs: { kind: 'info' },
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'The role needs ' },
+            { type: 'text', marks: [{ type: 'bold' }], text: 'LOGIN CREATEDB' },
+            { type: 'text', text: '. Superuser rights are not needed.' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'table',
+      content: [
+        {
+          type: 'tableRow',
+          content: [
+            {
+              type: 'tableHeader',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Variable' }] }],
+            },
+            {
+              type: 'tableHeader',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Purpose' }] }],
+            },
+          ],
+        },
+        {
+          type: 'tableRow',
+          content: [
+            {
+              type: 'tableCell',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'DATABASE_URL' }] }],
+            },
+            {
+              type: 'tableCell',
+              content: [
+                { type: 'paragraph', content: [{ type: 'text', text: 'Database connection' }] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
   ],
 };
 
@@ -75,6 +124,29 @@ describe('PageContent (card 19)', () => {
   it('renders nothing for a document outside the schema (legacy rows)', () => {
     const { container } = render(<PageContent contentJson='{"type":"doc","content":[1]}' />);
     expect(container.innerHTML).toBe('');
+  });
+
+  it('renders the Page.dc.html fixture: panel, table, code and heading', () => {
+    const { container } = render(<PageContent contentJson={JSON.stringify(sampleDoc)} />);
+    // The info panel of the screen: kind-styled box, icon tile, rich body.
+    const panel = container.querySelector('div.editor-panel');
+    expect(panel?.getAttribute('data-kind')).toBe('info');
+    expect(panel?.querySelector('span.editor-panel__icon')).not.toBeNull();
+    expect(panel?.querySelector('div.editor-panel__body strong')?.textContent).toBe(
+      'LOGIN CREATEDB',
+    );
+    // The variable table inside its bordered horizontal-scroll wrapper.
+    // TipTap renders header cells as th inside the first tr (no thead).
+    const wrapper = container.querySelector('div.tableWrapper');
+    expect(wrapper?.querySelector('table')).not.toBeNull();
+    expect([...(wrapper?.querySelectorAll('th') ?? [])].map((el) => el.textContent)).toEqual([
+      'Variable',
+      'Purpose',
+    ]);
+    expect(wrapper?.querySelector('tbody td')?.textContent).toBe('DATABASE_URL');
+    // Code and heading stay part of the same fixture assertion.
+    expect(container.querySelector('pre code')?.className).toContain('language-javascript');
+    expect(container.querySelector('h2')?.textContent).toBe('Anchored heading');
   });
 });
 

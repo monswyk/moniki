@@ -14,24 +14,37 @@
 }
 
 .page-content .ProseMirror > * + * {
-  margin-top: 0.75em;
+  /* Page.dc.html: the article column is a flex stack with 20 px gaps. */
+  margin-top: var(--space-5);
 }
 
+/* Page.dc.html: content headings are 700 with tightened tracking and keep
+   the body line-height (1.65) — the screen declares no separate heading
+   line-height. h2 measures 24 px with 12 px above; the document h1 sits one
+   step above it (README §Type scale is silent about in-document h1). */
 .page-content h1,
 .page-content h2,
 .page-content h3,
 .page-content h4 {
-  line-height: var(--line-height-heading);
-  font-weight: 650;
+  line-height: inherit;
+  font-weight: 700;
   scroll-margin-top: var(--font-size-xl);
 }
 
 .page-content h1 {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-2xl);
+  letter-spacing: -0.02em;
 }
 
 .page-content h2 {
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-xl);
+  letter-spacing: -0.02em;
+}
+
+.page-content .ProseMirror > * + h2 {
+  /* Screen: the h2's own 12 px above sit on top of the article's 20 px
+     flex gap (margin 12 px 0 0 inside a gap-20 column) — 32 px total. */
+  margin-top: calc(var(--space-5) + var(--space-3));
 }
 
 .page-content h3 {
@@ -98,9 +111,14 @@
 }
 
 .page-content a {
+  /* Page.dc.html: links are the link colour without underline; only the
+     hover state adds one. */
   color: var(--link);
+  text-decoration: none;
+}
+
+.page-content a:hover {
   text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .page-content mark {
@@ -110,21 +128,23 @@
 }
 
 .page-content code {
+  /* Page.dc.html (the variable table): inline code is plain JetBrains Mono
+     13 px — no chip, no border. */
   font-family: var(--font-mono);
-  font-size: 0.9em;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 0.1em 0.3em;
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
 }
 
 .page-content pre {
+  /* Page.dc.html: code sits on the fixed dark ground token --code-bg,
+     JetBrains Mono 13 px on 1.7, radius 10, horizontal scroll. */
   font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  background: var(--card);
-  border: 1px solid var(--border);
+  font-size: var(--font-size-xs);
+  line-height: 1.7;
+  background: var(--code-bg);
+  color: var(--code-ink);
   border-radius: var(--radius-md);
-  padding: 0.75em 1em;
+  padding: 16px 18px;
   overflow-x: auto;
 }
 
@@ -133,37 +153,37 @@
   border: none;
   padding: 0;
   font-size: inherit;
+  color: inherit;
 }
 
-/* lowlight token colors (card 19: "code highlighted"); mapped onto the
-   design tokens so light and dark themes both read well. */
+/* lowlight token colors (card 19: "code highlighted"). The ground is fixed
+   dark in every theme, so the tones are the fixed bright tokens as well —
+   the theme-reactive --link/--success-text/--warning-text mapping was
+   unreadable on the dark code ground in the light themes. */
 .page-content .hljs-keyword,
 .page-content .hljs-built_in,
-.page-content .hljs-doctag {
-  color: var(--link);
+.page-content .hljs-doctag,
+.page-content .hljs-title,
+.page-content .hljs-title.function_,
+.page-content .hljs-title.class_ {
+  color: var(--code-keyword);
 }
 
 .page-content .hljs-string,
 .page-content .hljs-regexp {
-  color: var(--success-text);
+  color: var(--code-string);
 }
 
 .page-content .hljs-number,
 .page-content .hljs-literal,
 .page-content .hljs-symbol {
-  color: var(--warning-text);
-}
-
-.page-content .hljs-title,
-.page-content .hljs-title.function_,
-.page-content .hljs-title.class_ {
-  color: var(--link);
+  color: var(--code-dim);
 }
 
 .page-content .hljs-comment,
 .page-content .hljs-meta,
 .page-content .hljs-quote {
-  color: var(--muted);
+  color: var(--code-dim);
   font-style: italic;
 }
 
@@ -171,15 +191,20 @@
 .page-content .hljs-property,
 .page-content .hljs-variable,
 .page-content .hljs-type {
-  color: var(--text);
+  color: var(--code-ink);
   font-weight: 550;
 }
 
 /* Tables (card 22, docs/spec/04 "Editor schema"): the schema renders every
    table inside the div.tableWrapper produced by the Table extension; the
    wrapper is the horizontal scroll container, the colgroup built from the
-   cells' colwidth attrs carries the column widths. */
+   cells' colwidth attrs carries the column widths.
+   Page.dc.html: 1 px bordered box, radius 10, header row on var(--side)
+   with muted 600 labels; rows separated by a single bottom hairline —
+   no vertical rules. */
 .page-content .tableWrapper {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   overflow-x: auto;
   max-width: 100%;
 }
@@ -188,6 +213,7 @@
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
+  font-size: var(--font-size-sm);
 }
 
 .page-content table p {
@@ -196,15 +222,58 @@
 
 .page-content th,
 .page-content td {
-  border: 1px solid var(--border);
-  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-bottom: 1px solid var(--card);
+  padding: 10px 14px;
   text-align: left;
   vertical-align: top;
 }
 
 .page-content th {
-  background: var(--card);
-  font-weight: 650;
+  background: var(--side);
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.page-content tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Panel block (Page.dc.html info panel): soft-tinted box with a leading
+   icon. The masked icon follows the link colour like the attachment chip,
+   so themes need no second asset. The approved screens define only the
+   info panel; note/warning/success keep this look until card 25 styles
+   their own states. */
+.page-content .editor-panel {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--soft);
+  color: var(--text);
+}
+
+.page-content .editor-panel__icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  background: var(--link);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+.page-content .editor-panel__body {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.page-content .editor-panel__body > * + * {
+  margin-top: var(--space-2);
 }
 
 /* Images (card 22b, docs/spec/04): the stored figure carries the alignment

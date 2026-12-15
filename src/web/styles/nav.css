@@ -843,3 +843,129 @@
   color: var(--accent);
   font-weight: 500;
 }
+
+/* ---------------------------------------------------------------------------
+ * Read view header (Page.dc.html <main>, card U6)
+ * ------------------------------------------------------------------------ */
+
+/* Status pill: the screen shows «Freigegeben» as a 24 px filled chip; the
+   published teal pair is the screen's (token comment), draft reuses the
+   fixed warning pair from tokens.css. */
+.page-status {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: var(--space-1);
+  height: 24px;
+  padding: 0 10px;
+}
+
+.page-status--published {
+  background: var(--published-bg);
+  color: var(--published-ink);
+}
+
+.page-status--draft {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+/* The article column of Page.dc.html starts with the action row, then the
+   36 px title, then the muted meta line — all in the 72ch reading column. */
+.page-read {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-block-end: var(--space-5);
+}
+
+.page-read__top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+/* With the badge absent (page still loading) the actions stay right-aligned. */
+.page-read__top .page-actions {
+  margin-inline-start: auto;
+}
+
+.page-read .btn {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 500;
+  height: 34px;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.page-read .btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* Primary «Bearbeiten»: inverted chip exactly as the screen button
+   (34 px, radius 8); overrides the overview's 36 px variant. */
+.page-read .btn--primary {
+  background: var(--text);
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--on-primary);
+  font-weight: 600;
+  padding: 0 14px;
+}
+
+.page-read__title {
+  color: var(--text);
+  font-size: var(--font-size-3xl);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+/* «Version n · zuletzt geändert … von …» — the screen pulls it 8 px toward
+   the title (margin -8 0 4 inside a 20 px flex gap). */
+.page-read__meta {
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-1);
+}
+
+/* Sub-pages below the article: section label in the screen's small-caps
+   style, the create action right-aligned next to it. */
+.subpages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-block-start: var(--space-8);
+}
+
+.subpages__head {
+  align-items: center;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.subpages__label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 0;
+  text-transform: uppercase;
+}

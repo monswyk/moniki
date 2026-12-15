@@ -37,6 +37,23 @@
   --brand-panel-muted: #9fb0c8;
   --brand-panel-line: #dce2ec;
 
+  /* Code blocks (Page.dc.html pre): the ground and ink are fixed dark so
+     code reads identically in every theme. The three syntax tones are fixed
+     bright values from this design system (dark-theme link #6aa1ff, brand
+     green, brand-panel muted) — they stay readable on #0b1020 in every
+     theme, which the theme-reactive hljs mapping was not. */
+  --code-bg: #0b1020;
+  --code-ink: #dce2ec;
+  --code-keyword: #6aa1ff;
+  --code-string: #7ac943;
+  --code-dim: #9fb0c8;
+
+  /* Published status badge (Page.dc.html): the screen's teal pair. The
+     README fixed-success row (#e6f4ea/#1f6b3a) disagrees with the screen;
+     per README §Files the screen wins. */
+  --published-bg: #e6f6f1;
+  --published-ink: #0f766e;
+
   /* Overview tile tints (Overview.dc.html renderVals): six fixed bg/ink
      pairs; a tile picks one deterministically from its item id. */
   --tint-1-bg: #e8eeff;

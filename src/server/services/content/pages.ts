@@ -341,6 +341,10 @@ export const pagesGetService = defineService({
     contentJson: z.string().nullable(),
     role: objectRoleSchema,
     breadcrumb: breadcrumbSchema,
+    // Card U6 read-view meta line: last change time plus the updater's
+    // display name (null when the account left).
+    updatedAt: z.number().int(),
+    updatedByName: z.string().nullable(),
   }),
   // The engine resolves pages through their book and 404s deleted pages or
   // deleted-ancestor chains; `read` maps to reader-or-above (spec 03).
@@ -424,14 +428,28 @@ export const pagesGetService = defineService({
       ancestors.push({ id: ancestor.id, title: ancestor.title });
       cursor = ancestor.parent_page_id;
     }
+    // Published content (spec 01): pages.content_json holds the last
+    // published version. The same read carries the read-view meta line
+    // (card U6): updated_at plus the updater's display name. users is a
+    // global table and left-joins like in the versions service — a departed
+    // account yields a null name, never a lost row.
     const contentRow = await db
       .selectFrom('pages')
-      .select('content_json')
-      .where('id', '=', id)
+      .leftJoin('users', 'users.id', 'pages.updated_by')
+      .select([
+        'pages.content_json',
+        'pages.updated_at',
+        'pages.updated_by',
+        'users.name as updated_by_name',
+      ])
+      .where('pages.id', '=', id)
       .executeTakeFirst();
     return {
       ...page,
       contentJson: contentRow?.content_json ?? null,
+      updatedAt: Number(contentRow?.updated_at ?? 0),
+      updatedByName:
+        (contentRow?.updated_by ?? null) === null ? null : (contentRow?.updated_by_name ?? null),
       role,
       breadcrumb: {
         organization: { id: organization.id, title: organization.name },

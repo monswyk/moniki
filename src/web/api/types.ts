@@ -123,6 +123,9 @@ export interface PageWithContent extends Page {
   contentJson: string | null;
   role: ObjectRole;
   breadcrumb: PageBreadcrumb;
+  // Read-view meta line (card U6): last change time and updater name.
+  updatedAt: number;
+  updatedByName: string | null;
 }
 
 /** True when a page document carries no blocks yet (card 17: the page view

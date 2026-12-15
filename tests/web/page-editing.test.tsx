@@ -49,6 +49,9 @@ function stubs(extra: Record<string, { body: unknown }> = {}): Record<string, { 
         status: 'published',
         version: 3,
         position: 'a0000',
+        // Meta line data of card U6: the page changed "today" by Ann.
+        updatedAt: new Date().getTime(),
+        updatedByName: 'Ann',
       },
     },
     'GET /api/tree?rootType=page&rootId=01927abf-0000-7000-8000-000000000020&depth=2': {

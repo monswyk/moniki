@@ -8,17 +8,10 @@ import { pageHref, parsePageParam } from '../routes';
 import { PageContent } from '../components/PageContent';
 import { PageEditor } from '../editor/PageEditor';
 import { useUnsavedChangesGuard } from '../editor/unsaved-guard';
-import { OverviewList, type OverviewItem } from '../components/OverviewList';
+import { lastChangeLabel, OverviewList, type OverviewItem } from '../components/OverviewList';
 import { PageDialog } from '../components/create-dialogs';
 import { useToast } from '../components/toast';
-import {
-  BreadcrumbTrail,
-  ErrorNote,
-  LoadingNote,
-  NewButton,
-  SectionHeader,
-  useTenantCrumb,
-} from './shared';
+import { BreadcrumbTrail, ErrorNote, LoadingNote, NewButton, useTenantCrumb } from './shared';
 
 /** The stored JSON becomes the editor's starting document; anything that is
  * not a doc (legacy rows) starts with an empty paragraph. */
@@ -218,6 +211,29 @@ export function PageView() {
       </span>
     );
 
+  // Meta line of Page.dc.html: "Version n · last changed <relative> by
+  // <name>". It degrades to the bare version line when the updater is
+  // unknown (departed account) or an older response lacks the meta fields.
+  const metaText = (() => {
+    const data = page.data;
+    if (data === undefined) {
+      return '';
+    }
+    const versionOnly = t('tree:versionLine', { version: data.version });
+    if (
+      typeof data.updatedAt !== 'number' ||
+      data.updatedByName === null ||
+      data.updatedByName === ''
+    ) {
+      return versionOnly;
+    }
+    return t('tree:metaLine', {
+      version: data.version,
+      when: lastChangeLabel(data.updatedAt, t),
+      by: t('tree:byUser', { name: data.updatedByName }),
+    });
+  })();
+
   return (
     <>
       <BreadcrumbTrail crumbs={crumbs} />
@@ -244,20 +260,26 @@ export function PageView() {
           </div>
         </div>
       ) : (
-        <SectionHeader
-          title={page.data?.title ?? t('common:loading')}
-          badge={badge}
-          actions={
-            canEdit ? (
-              <>
-                <button type="button" className="btn" onClick={enterEdit}>
+        <header className="page-read">
+          <div className="page-read__top">
+            {badge}
+            <div className="page-actions">
+              {/* Page.dc.html header actions. `versions.list` has been served
+                  since card 28 and card 29 builds the history view — the
+                  button stays visible but disabled until that card wires it. */}
+              <button type="button" className="btn" disabled title={t('tree:versionsSoon')}>
+                {t('tree:versions')}
+              </button>
+              {canEdit ? (
+                <button type="button" className="btn btn--primary" onClick={enterEdit}>
                   {t('editor:edit')}
                 </button>
-                <NewButton onClick={() => setShowNew(true)} label={t('tree:newSubpage')} />
-              </>
-            ) : undefined
-          }
-        />
+              ) : null}
+            </div>
+          </div>
+          <h1 className="page-read__title">{page.data?.title ?? t('common:loading')}</h1>
+          {metaText === '' ? null : <p className="page-read__meta">{metaText}</p>}
+        </header>
       )}
       {page.isPending ? (
         <LoadingNote />
@@ -288,15 +310,25 @@ export function PageView() {
           ) : (
             <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
           )}
-          {subpages.length > 0 && (
-            <OverviewList
-              items={subpages}
-              scope={{
-                parent: page.data !== undefined ? { type: 'page', id: page.data.id } : null,
-                bookId: page.data?.bookId,
-              }}
-            />
-          )}
+          {subpages.length > 0 || canEdit ? (
+            <section className="subpages">
+              <div className="subpages__head">
+                <h2 className="subpages__label">{t('tree:subpages')}</h2>
+                {canEdit ? (
+                  <NewButton onClick={() => setShowNew(true)} label={t('tree:newSubpage')} />
+                ) : null}
+              </div>
+              {subpages.length > 0 ? (
+                <OverviewList
+                  items={subpages}
+                  scope={{
+                    parent: page.data !== undefined ? { type: 'page', id: page.data.id } : null,
+                    bookId: page.data?.bookId,
+                  }}
+                />
+              ) : null}
+            </section>
+          ) : null}
         </>
       )}
       {showNew && !editing && (

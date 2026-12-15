@@ -10,6 +10,7 @@ import { common, createLowlight } from 'lowlight';
 import { BlockId } from './blockId.js';
 import { Attachment } from './attachment.js';
 import { MonikiImage } from './image.js';
+import { MonikiPanel } from './panel.js';
 
 /**
  * The shared editor schema (docs/spec/04 "Editor schema", card 19): one
@@ -109,6 +110,9 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     // `attachments.get` route; external pasted image URLs keep their src.
     image,
     Attachment,
+    // Panel (docs/spec/04, rendered in card U6): the read view needs the
+    // node today; card 25 adds the editing UX on top of this schema entry.
+    MonikiPanel,
     BlockId,
   ];
 }

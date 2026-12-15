@@ -250,6 +250,10 @@ interface PageJson {
 interface PageGetJson extends PageJson {
   contentJson: string | null;
   role: ObjectRole;
+  // Card U6 meta line: publish/collab maintenance maintains updated_at and
+  // updated_by; the read service resolves the updater's display name.
+  updatedAt: number;
+  updatedByName: string | null;
   breadcrumb: {
     organization: { id: string; title: string };
     project: { id: string; title: string };
@@ -565,6 +569,10 @@ describe('Page services over HTTP', () => {
     expect(json.status).toBe('published');
     expect(json.role).toBe('admin');
     expect(json.contentJson).toBe('{"type":"doc","content":[1]}');
+    // Card U6 meta line data: the seed leaves updated_by null, so the
+    // updater name is null while the timestamp is present.
+    expect(json.updatedAt).toBeGreaterThan(0);
+    expect(json.updatedByName).toBeNull();
     expect(json.breadcrumb).toEqual({
       organization: { id: orgId, title: 'Organization org-one' },
       project: { id: projectId, title: 'Project p-one' },
@@ -573,6 +581,12 @@ describe('Page services over HTTP', () => {
       // Root-most first: the immediate parent comes last.
       parents: [{ id: ancestor, title: 'Middle' }],
     });
+
+    // A recorded updater resolves to its display name through the join
+    // (card U6 meta line "zuletzt geändert … von <name>").
+    await db.updateTable('pages').set({ updated_by: ada }).where('id', '=', leaf).execute();
+    const withUpdater = (await get(leaf, adaCookie)).json() as PageGetJson;
+    expect(withUpdater.updatedByName).toBe('Ada');
 
     // A published page is readable by readers; they see role `reader`.
     const asReader = await get(leaf, bobCookie);

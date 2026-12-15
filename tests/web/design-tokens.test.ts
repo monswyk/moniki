@@ -223,7 +223,7 @@ describe('design token discipline', () => {
     }
   });
 
-  it('carries the fixed status and brand colors once in :root', () => {
+  it('carries the fixed status, code and brand colors once in :root', () => {
     const root = TOKENS.slice(0, TOKENS.indexOf('}', TOKENS.indexOf(':root {')));
     const fixed: Record<string, string> = {
       '--brand-green': '#7ac943',
@@ -234,6 +234,14 @@ describe('design token discipline', () => {
       '--removed-text': '#a3262a',
       '--warning-bg': '#fdf3e2',
       '--warning-text': '#8a5a12',
+      // Card U6: the fixed code palette and the screen's published chip.
+      '--code-bg': '#0b1020',
+      '--code-ink': '#dce2ec',
+      '--code-keyword': '#6aa1ff',
+      '--code-string': '#7ac943',
+      '--code-dim': '#9fb0c8',
+      '--published-bg': '#e6f6f1',
+      '--published-ink': '#0f766e',
     };
     for (const [variable, value] of Object.entries(fixed)) {
       expect(declaredValue(root, variable), variable).toBe(value);
