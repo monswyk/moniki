@@ -14,6 +14,7 @@ import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
 import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
+import { UsersPage } from './pages/users';
 import { applyFontCombo } from './styles/fonts';
 import {
   customCombo,
@@ -198,7 +199,8 @@ export function AppRoutes() {
           <Route path="appearance" element={<AppearancePage />} />
           <Route path="fonts" element={<FontsPage />} />
           <Route path="defaults" element={<TenantDefaultsPage />} />
-          {/* Menu entries whose page is not built yet (cards U10-U12) render
+          <Route path="users" element={<UsersPage />} />
+          {/* Menu entries whose page is not built yet (card U13) render
               nothing — the card forbids placeholder pages. */}
           <Route path="*" element={<></>} />
         </Route>

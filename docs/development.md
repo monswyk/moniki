@@ -442,3 +442,11 @@ repository, is never committed, copied in or printed.
 - Web: public route /invite/:token (InvitePage) reuses the login layout 1:1 per Login.dc.html — brand panel, card, fields Name/Password/Confirm password, primary Create account; error states render as the same role="alert" chip.
 - Decisions: no e-mail sending (link is copy-and-pass, per card); password mismatch checked client-side only (confirm field never reaches the server); tokens are never logged.
 - Open points: admin UI to manage invitations is a later card (services already expose list/revoke); expired invitations stay as rows until revoked (no cleanup job yet, small table).
+## 2026-12-15 — Moniki U12: Users and groups screen (Admin.dc.html)
+
+- New web page /settings/users (users.tsx + users.css, `.settings-main--users` modifier): member rows (avatar initials, role, group names), open invitations as rows with the warning badge, client-side search, row menus; visuals 1:1 per Admin.dc.html, dialogs per Tenants.dc.html (Regel s).
+- Invite dialog posts invitations.create and shows the one-time link with a copy button and the seven-days hint; closing the dialog drops the link — it exists only in dialog state. Row actions: change role (users.setRole), group membership checkboxes (groups.addMember/removeMember), revoke invitation.
+- Groups tab: groups.list with member counts; create/rename/delete via the 11c services, member dialog with add select and remove buttons; the primary button switches to «Create group» on this tab.
+- Tests (version 0.1.47): badges and tab counters over members + open invitations, search filter, role PUT to /api/admin/users/:id/role, invite POST shows the link exactly once, group rename PUT, non-admin redirected to /settings/appearance without any /api/admin call (6 new web tests).
+- Decisions: status column shows Active/Invited and «Last active» the typographic placeholder — users/sessions expose no deactivation flag or last-seen timestamp (Regel c, simplest mapping); API-token rows are left out because tokens.list only answers the caller’s own tokens; «Deaktivieren/Aktivieren» is therefore not offered as a row action.
+- Open points: user removal (users.remove) has no UI yet — the card’s row-menu list does not name it; deactivation needs a schema field in a later card.

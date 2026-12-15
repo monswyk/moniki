@@ -109,11 +109,18 @@ function SettingsMenu() {
  * wordmark and the muted "/ Settings" context, then the menu column plus the
  * content area; below the wrap point the menu moves under the content. The
  * Fonts screen gives its content column its own measures (720 px basis,
- * 36/48/56 padding, 28 px gap — `.settings-main--fonts`). */
+ * 36/48/56 padding, 28 px gap — `.settings-main--fonts`); the Users screen
+ * shares the basis but keeps a tighter 24 px gap (`.settings-main--users`). */
 export function SettingsLayout() {
   const { t } = useTranslation();
   const location = useLocation();
   const isFontsPage = location.pathname === '/settings/fonts';
+  const isUsersPage = location.pathname === '/settings/users';
+  const mainModifier = isFontsPage
+    ? ' settings-main--fonts'
+    : isUsersPage
+      ? ' settings-main--users'
+      : '';
   return (
     <div className="settings-shell">
       <header className="settings-header">
@@ -122,7 +129,7 @@ export function SettingsLayout() {
       </header>
       <div className="settings-body">
         <SettingsMenu />
-        <main className={`settings-main${isFontsPage ? ' settings-main--fonts' : ''}`}>
+        <main className={`settings-main${mainModifier}`}>
           <Outlet />
         </main>
       </div>

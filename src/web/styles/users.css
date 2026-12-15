@@ -1,0 +1,337 @@
+/* Page "Users and groups" (card U12) — metrics from Admin.dc.html: content
+ * column 720 px, tables in one 12 px panel, 30 px soft avatars, 22 px status
+ * pills, 34 px tab row. The active tab and the row menu reuse the theme
+ * tokens (--soft, --shadow-md, --z-menu) instead of screen literals. */
+
+.settings-main--users {
+  flex: 999 1 720px;
+  gap: 24px;
+  padding: 36px 48px 56px;
+}
+
+.users-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.users-primary {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--on-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.users-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.users-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.users-tab {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.users-tab[aria-selected='true'] {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.users-search {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 320px;
+  height: 34px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.users-search:focus-within {
+  border-color: var(--accent);
+}
+
+.users-search__icon {
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.users-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.users-table-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.users-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.users-table th {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.users-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.users-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.users-table__muted {
+  color: var(--muted);
+}
+
+.users-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.users-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.users-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.users-person__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.users-person__name {
+  font-weight: 500;
+}
+
+.users-person__mail {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.users-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.users-badge--success {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.users-badge--warning {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.users-actions-cell {
+  text-align: right;
+}
+
+.users-rowmenu {
+  position: relative;
+  display: inline-block;
+}
+
+.users-rowmenu__trigger {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.users-rowmenu__trigger:hover {
+  color: var(--text);
+}
+
+.users-rowmenu__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: var(--z-menu);
+  min-width: 168px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-md);
+}
+
+.users-rowmenu__item {
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.users-rowmenu__item:hover {
+  background: var(--soft);
+}
+
+.users-rowmenu__item--danger {
+  color: var(--removed-text);
+}
+
+/* Invitation link inside the invite dialog: read-only field plus copy
+ * button, the seven-days hint under it. */
+.users-invite-link {
+  display: flex;
+  gap: 8px;
+}
+
+.users-invite-link input {
+  flex: 1;
+  min-width: 0;
+}
+
+.users-copy {
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.users-copy:disabled {
+  opacity: 0.6;
+}
+
+.users-dialog-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Member management inside the group dialog — the list card and the add row
+ * follow the screen's table styling at dialog scale. */
+.users-members {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.users-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.users-member:last-child {
+  border-bottom: none;
+}
+
+.users-member__mail {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.users-member__remove {
+  flex: none;
+  color: var(--removed-text);
+  font-size: 12.5px;
+}
+
+.users-member__remove:disabled {
+  opacity: 0.6;
+}
+
+.users-member-add {
+  display: flex;
+  gap: 8px;
+}
+
+.users-member-add select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+}
+
+/* The role select reuses the global .field look — the base rule only covers
+ * input/textarea, so the select gets the identical box here. */
+.field select {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+}
