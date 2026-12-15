@@ -121,6 +121,15 @@
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 
+  /* Font combination (card U9, README §Font combinations): styles/fonts.ts
+     overwrites these four on <html> with the selected combination; the
+     defaults are the default combination `moniki` (Inter). Code always
+     stays on --font-mono. */
+  --font-heading: var(--font-sans);
+  --font-body: var(--font-sans);
+  --heading-weight: 700;
+  --heading-transform: none;
+
   /* Type scale (README §Layout): page title 36/700 (read) and 28/600
      (settings), h2 24/700, body 16/1.65, small 13–14 */
   --font-size-xs: 0.8125rem;

@@ -21,7 +21,7 @@ html {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   font-size: var(--font-size-base);
   line-height: var(--line-height-body);
   min-height: 100vh;
@@ -50,14 +50,21 @@ button {
   padding-inline-start: var(--space-6);
 }
 
+/* Headings follow the selected font combination (card U9): family, weight
+   and case come from the variables that styles/fonts.ts sets on <html>
+   (defaults: Inter, 700, none — identical to the previous browser default
+   bold). Rules of individual screens override these as before. */
 h1,
 h2,
 h3,
 h4,
 h5,
 h6 {
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
   line-height: var(--line-height-heading);
   overflow-wrap: break-word;
+  text-transform: var(--heading-transform);
 }
 
 h1 {

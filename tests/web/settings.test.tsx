@@ -138,7 +138,9 @@ describe('settings menu (role gating per Themes.dc.html/Tenants.dc.html)', () =>
   });
 
   it('renders nothing for a route whose page is not built yet', async () => {
-    renderSettings('/settings/fonts', baseResponses(me('user', false), MANUAL));
+    // The fonts page exists since card U9 — an unbuilt menu target now is e.g.
+    // the account page (cards U10-U12).
+    renderSettings('/settings/account', baseResponses(me('user', false), MANUAL));
 
     await screen.findByRole('link', { name: 'Appearance' });
     const main = document.querySelector('.settings-main');

@@ -1,0 +1,21 @@
+/**
+ * Cooper Hewitt (OFL-1.1) for the "technisch" combination (card U9): the
+ * files come from docs/spec/design/assets/ and are served unmodified from
+ * public/fonts/ (Vite publicDir), like the brand icons. Loaded dynamically
+ * through styles/fonts.ts, never statically.
+ */
+@font-face {
+  font-display: swap;
+  font-family: 'Cooper Hewitt';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/cooper-hewitt-regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-display: swap;
+  font-family: 'Cooper Hewitt';
+  font-style: normal;
+  font-weight: 700;
+  src: url('/fonts/cooper-hewitt-bold.woff2') format('woff2');
+}

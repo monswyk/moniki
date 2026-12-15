@@ -1,20 +1,36 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Outlet } from 'react-router';
-import type { TenantSettings, ThemeId } from '../../shared/preferences/schema';
+import { NavLink, Outlet, useLocation } from 'react-router';
+import { useEffect, type CSSProperties } from 'react';
+import type { FontComboId, TenantSettings, ThemeId } from '../../shared/preferences/schema';
 import { api } from '../api/client';
 import { useAuthMe } from '../auth';
 import { Wordmark } from '../components/Wordmark';
-import { isDarkTheme, THEME_IDS, useTheme } from '../theme';
+import {
+  FONT_COMBOS,
+  applyFontCombo,
+  loadAllFontCombos,
+  resolveFontCombo,
+  type FontCombo,
+} from '../styles/fonts';
+import {
+  preferencesQueryKey,
+  usePreferences,
+  isDarkTheme,
+  THEME_IDS,
+  useTheme,
+  type PreferencesResponse,
+} from '../theme';
 import { ErrorNote } from './shared';
 
 /**
- * Settings area `/settings/*` (card U8, Themes.dc.html + the settings menu of
- * Tenants.dc.html): a 240 px menu on `--side` plus one page per menu item.
- * The personal group is visible to everyone; MANDANT is for tenant admins,
- * INSTANZ for instance admins. Menu items whose page does not exist yet
- * (account, fonts, language, tokens, users, tenants — cards U9-U12) link to
- * routes that render nothing; there are intentionally no placeholder pages.
+ * Settings area `/settings/*` (cards U8/U9, Themes.dc.html + Fonts.dc.html +
+ * the settings menu of Tenants.dc.html): a 240 px menu on `--side` plus one
+ * page per menu item. The personal group is visible to everyone; MANDANT is
+ * for tenant admins, INSTANZ for instance admins. Menu items whose page
+ * does not exist yet (account, language, tokens, users, tenants — cards
+ * U10-U12) link to routes that render nothing; there are intentionally no
+ * placeholder pages.
  */
 
 interface MenuEntry {
@@ -38,7 +54,7 @@ const TENANT_ENTRIES: MenuEntry[] = [
 
 const INSTANCE_ENTRIES: MenuEntry[] = [{ to: '/settings/tenants', key: 'tenants' }];
 
-// i18n-keys: settings:account settings:appearance settings:fonts settings:language settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel
+// i18n-keys: settings:account settings:appearance settings:fonts settings:language settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
 function MenuLink({ entry }: { entry: MenuEntry }) {
   const { t } = useTranslation();
   return (
@@ -83,9 +99,13 @@ function SettingsMenu() {
 
 /** Shell of every settings page (Themes.dc.html): 56 px header with the
  * wordmark and the muted "/ Settings" context, then the menu column plus the
- * content area; below the wrap point the menu moves under the content. */
+ * content area; below the wrap point the menu moves under the content. The
+ * Fonts screen gives its content column its own measures (720 px basis,
+ * 36/48/56 padding, 28 px gap — `.settings-main--fonts`). */
 export function SettingsLayout() {
   const { t } = useTranslation();
+  const location = useLocation();
+  const isFontsPage = location.pathname === '/settings/fonts';
   return (
     <div className="settings-shell">
       <header className="settings-header">
@@ -94,7 +114,7 @@ export function SettingsLayout() {
       </header>
       <div className="settings-body">
         <SettingsMenu />
-        <main className="settings-main">
+        <main className={`settings-main${isFontsPage ? ' settings-main--fonts' : ''}`}>
           <Outlet />
         </main>
       </div>
@@ -193,6 +213,136 @@ export function AppearancePage() {
   );
 }
 
+/** Heading styles of one combination as inline styles (the mockup of
+ * Fonts.dc.html also sets the family per element — here the value comes
+ * from the registry, not from a fixed class). */
+function comboHeadingStyle(combo: FontCombo): CSSProperties {
+  return {
+    fontFamily: combo.headingFamily,
+    fontWeight: combo.headingWeight,
+    textTransform: combo.uppercaseHeadings ? 'uppercase' : 'none',
+  };
+}
+
+function comboBodyStyle(combo: FontCombo): CSSProperties {
+  return { fontFamily: combo.bodyFamily };
+}
+
+/** One combination tile of Fonts.dc.html: specimen "Aa" in the heading
+ * font, sample line in the body font, name and family label; the selected
+ * tile gets the 2 px accent ring via `aria-pressed`. `Aa` is a type
+ * specimen glyph pair, not UI copy (rule e applies to the texts around it). */
+function FontTile({
+  combo,
+  pressed,
+  onPick,
+}: {
+  combo: FontCombo;
+  pressed: boolean;
+  onPick: (id: FontComboId) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className="font-tile"
+      onClick={() => onPick(combo.id)}
+    >
+      <span className="font-tile__aa" style={comboHeadingStyle(combo)}>
+        Aa
+      </span>
+      <span className="font-tile__sample" style={comboBodyStyle(combo)}>
+        {t('settings:fontSample')}
+      </span>
+      <span className="font-tile__name">{t(`settings:fontName.${combo.id}`)}</span>
+      <span className="font-tile__label">{t(`settings:fontLabel.${combo.id}`)}</span>
+    </button>
+  );
+}
+
+/** The ten combination tiles (Fonts.dc.html grid). The thumbnails paint the
+ * real faces, so the picker preloads all ten combinations — allowed by the
+ * card while the page is open (app-wide, only the active one loads). The
+ * stored value is a validated string (it may hold a custom id). */
+function FontPicker({
+  selected,
+  onPick,
+}: {
+  selected: string | undefined;
+  onPick: (id: FontComboId) => void;
+}) {
+  useEffect(() => {
+    void loadAllFontCombos();
+  }, []);
+  return (
+    <div className="fonts-grid">
+      {FONT_COMBOS.map((combo) => (
+        <FontTile key={combo.id} combo={combo} pressed={selected === combo.id} onPick={onPick} />
+      ))}
+    </div>
+  );
+}
+
+/** Page "Fonts" (Fonts.dc.html, upper part — the "Eigene Kombination"
+ * section is card U10): tile grid plus preview card. A click applies the
+ * combination app-wide immediately (CSS variables on `<html>` + its faces)
+ * and saves `fontCombo` through `preferences.update`; the PUT answer
+ * replaces the preferences cache, so `FontSync` and the pressed tile follow
+ * the server value from then on. */
+export function FontsPage() {
+  const { t } = useTranslation();
+  const me = useAuthMe();
+  const queryClient = useQueryClient();
+  const queryKey = preferencesQueryKey(me.data?.tenant?.key ?? null);
+  const preferences = usePreferences(me.data !== undefined);
+  const update = useMutation({
+    mutationFn: (id: FontComboId) =>
+      api<PreferencesResponse>('/api/me/preferences', {
+        method: 'PUT',
+        body: { fontCombo: id },
+      }),
+    // The PUT answer carries the merged effective set — apply it directly.
+    onSuccess: (response) => queryClient.setQueryData(queryKey, response),
+  });
+
+  const saved = preferences.data?.effective.fontCombo;
+  const selected = update.isPending ? update.variables : saved;
+  const current = resolveFontCombo(selected);
+  return (
+    <>
+      <div className="settings-page-title">
+        <h1>{t('settings:fonts')}</h1>
+        <p>{t('settings:fontsSub')}</p>
+      </div>
+      {preferences.isError && <ErrorNote error={preferences.error} />}
+      {update.isError && <ErrorNote error={update.error} />}
+      <div className="fonts-layout">
+        <FontPicker
+          selected={selected}
+          onPick={(id) => {
+            applyFontCombo(id);
+            update.mutate(id);
+          }}
+        />
+        <aside className="font-preview" aria-label={t('settings:fontPreviewAria')}>
+          <p className="settings-section__label">
+            {t('settings:fontPreview', { name: t(`settings:fontName.${current.id}`) })}
+          </p>
+          <h2 style={comboHeadingStyle(current)}>{t('settings:fontSpecimenTitle')}</h2>
+          <p className="font-preview__text" style={comboBodyStyle(current)}>
+            {t('settings:fontSpecimenBody')}
+          </p>
+          <h3 style={comboHeadingStyle(current)}>{t('settings:fontSpecimenSub')}</h3>
+          <p className="font-preview__text" style={comboBodyStyle(current)}>
+            {t('settings:fontSpecimenBody2')}
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
+
 /** Shape of GET/PUT /api/tenant/settings (src/server/services/preferences). */
 interface TenantSettingsResponse {
   settings: TenantSettings;
@@ -202,9 +352,8 @@ function tenantSettingsQueryKey(tenantKey: string | null) {
   return ['tenant-settings', tenantKey] as const;
 }
 
-/** Page "Default theme and font" (tenant admins): the same picker writing
- * the tenant defaults through tenantSettings.update; the font part joins in
- * card U9. */
+/** Page "Default theme and font" (tenant admins): the same theme and font
+ * pickers writing the tenant defaults through tenantSettings. */
 export function TenantDefaultsPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -219,11 +368,8 @@ export function TenantDefaultsPage() {
     retry: false,
   });
   const update = useMutation({
-    mutationFn: (theme: ThemeId) =>
-      api<TenantSettingsResponse>('/api/tenant/settings', {
-        method: 'PUT',
-        body: { defaultTheme: theme },
-      }),
+    mutationFn: (patch: { defaultTheme?: ThemeId; defaultFontCombo?: FontComboId }) =>
+      api<TenantSettingsResponse>('/api/tenant/settings', { method: 'PUT', body: patch }),
     // The PUT answer carries the merged defaults — apply it directly.
     onSuccess: (response) => queryClient.setQueryData(queryKey, response),
   });
@@ -242,8 +388,18 @@ export function TenantDefaultsPage() {
       {update.isError && <ErrorNote error={update.error} />}
       <ThemePicker
         selected={settings.data?.settings.defaultTheme}
-        onPick={(theme) => update.mutate(theme)}
+        onPick={(theme) => update.mutate({ defaultTheme: theme })}
       />
+      {/* The tenant default is only a fallback for users without a personal
+          choice — choosing it never repaints the admin's own page (same
+          semantics as the theme picker above). */}
+      <section className="fonts-section">
+        <h2 className="settings-section__label">{t('settings:fontSection')}</h2>
+        <FontPicker
+          selected={settings.data?.settings.defaultFontCombo}
+          onPick={(id) => update.mutate({ defaultFontCombo: id })}
+        />
+      </section>
     </>
   );
 }

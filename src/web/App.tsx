@@ -12,7 +12,9 @@ import { NewOrganizationPage, OrganizationPage, TenantRootPage } from './pages/o
 import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
-import { AppearancePage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
+import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
+import { applyFontCombo } from './styles/fonts';
+import { usePreferences } from './theme';
 
 /**
  * Keeps the UI language in sync with spec 07: the user locale from
@@ -24,6 +26,25 @@ function LanguageSync() {
   useEffect(() => {
     void applyLanguage(me.data?.user.locale);
   }, [me.data]);
+  return null;
+}
+
+/**
+ * Keeps the font combination in sync (card U9): the effective `fontCombo`
+ * gets its four CSS variables on `<html>` and loads exactly its own
+ * @font-face CSS — never the CSS of the other combinations (only the font
+ * picker preloads all ten, and only while it is open). Anonymous visitors
+ * keep the `moniki` defaults of tokens.css (Inter, loaded in main.tsx).
+ */
+function FontSync() {
+  const me = useAuthMe();
+  const preferences = usePreferences(me.data !== undefined);
+  const fontCombo = preferences.data?.effective.fontCombo;
+  useEffect(() => {
+    if (fontCombo !== undefined) {
+      applyFontCombo(fontCombo);
+    }
+  }, [fontCombo]);
   return null;
 }
 
@@ -101,6 +122,7 @@ export function AppRoutes() {
   return (
     <ToastProvider>
       <LanguageSync />
+      <FontSync />
       <Routes>
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />
@@ -138,8 +160,9 @@ export function AppRoutes() {
         >
           <Route index element={<Navigate to="/settings/appearance" replace />} />
           <Route path="appearance" element={<AppearancePage />} />
+          <Route path="fonts" element={<FontsPage />} />
           <Route path="defaults" element={<TenantDefaultsPage />} />
-          {/* Menu entries whose page is not built yet (cards U9-U12) render
+          {/* Menu entries whose page is not built yet (cards U10-U12) render
               nothing — the card forbids placeholder pages. */}
           <Route path="*" element={<></>} />
         </Route>
