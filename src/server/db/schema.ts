@@ -297,6 +297,28 @@ export interface CustomFontsTable {
 }
 
 /**
+ * One-time invitation links (card U11). `token_hash` is the SHA-256 hex hash
+ * of the 32-byte base64url token that only ever exists in the create
+ * response; `accepted_at` marks the single use, `expires_at` the 7-day
+ * validity. `invited_by` has no FK (the row outlives its inviter, same
+ * doctrine as `custom_fonts.owner_user_id`).
+ */
+export interface InvitationsTable {
+  id: string;
+  tenant_id: string;
+  /** Always stored lower-case, like `users.email`. */
+  email: string;
+  role: TenantRole;
+  /** SHA-256 hex hash of the raw invitation token. */
+  token_hash: string;
+  /** User id of the inviting tenant admin; no FK by design. */
+  invited_by: string;
+  expires_at: number;
+  accepted_at: Nullable<number>;
+  created_at: number;
+}
+
+/**
  * Kysely table map for the whole application.
  *
  * Identity tables arrive with migration 0001, content tables with migration
@@ -328,4 +350,5 @@ export interface Database {
   user_preferences: UserPreferencesTable;
   tenant_settings: TenantSettingsTable;
   custom_fonts: CustomFontsTable;
+  invitations: InvitationsTable;
 }

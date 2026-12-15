@@ -6,6 +6,7 @@ import { migration as contentMigration } from './migrations/0002_content.js';
 import { migration as sessionTokenMigration } from './migrations/0003_session_token.js';
 import { migration as preferencesMigration } from './migrations/0004_preferences.js';
 import { migration as customFontsMigration } from './migrations/0005_custom_fonts.js';
+import { migration as invitationsMigration } from './migrations/0006_invitations.js';
 import type { Database } from './schema.js';
 
 /** Minimal logger surface used while migrating (pino satisfies it). */
@@ -29,6 +30,7 @@ const MIGRATIONS: ReadonlyArray<{ name: string; migration: Migration }> = [
   { name: '0003_session_token', migration: sessionTokenMigration },
   { name: '0004_preferences', migration: preferencesMigration },
   { name: '0005_custom_fonts', migration: customFontsMigration },
+  { name: '0006_invitations', migration: invitationsMigration },
 ];
 
 /** Rethrows failures as `migration "<name>" failed: …`, preserving the cause. */

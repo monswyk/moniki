@@ -10,6 +10,7 @@ import { chapterServices } from './content/chapters.js';
 import { pageServices } from './content/pages.js';
 import { treeServices } from './content/tree.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
+import { invitationServices } from './invitations/invitations.js';
 import { preferencesServices } from './preferences/preferences.js';
 import { organizationServices } from './hierarchy/organizations.js';
 import { nodeServices } from './hierarchy/nodes.js';
@@ -53,4 +54,5 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...accountServices,
   ...versionServices,
   ...preferencesServices,
+  ...invitationServices,
 ];

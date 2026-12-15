@@ -5,6 +5,7 @@ import { useAuthMe } from './auth';
 import { applyLanguage } from './i18n';
 import { ToastProvider } from './components/toast';
 import { landingTarget, LoginPage } from './pages/LoginPage';
+import { InvitePage } from './pages/InvitePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SelectTenantPage } from './pages/SelectTenantPage';
 import { TenantPage } from './pages/TenantPage';
@@ -159,6 +160,8 @@ export function AppRoutes() {
       <Routes>
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />
+        {/* One-time invitation links (card U11): public, no auth guard. */}
+        <Route path="/invite/:token" element={<InvitePage />} />
         <Route
           path="/select-tenant"
           element={

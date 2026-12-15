@@ -22,7 +22,8 @@ export type ServiceErrorCode =
   | 'invalid_principal'
   | 'key_taken'
   | 'invalid_move_target'
-  | 'file_too_large';
+  | 'file_too_large'
+  | 'invalid_invitation';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -161,6 +162,16 @@ export class KeyTakenError extends ServiceError {
 export class FileTooLargeError extends ServiceError {
   constructor(message = 'The file exceeds the upload limit') {
     super(message, 413, 'file_too_large');
+  }
+}
+
+/** The invitation token of `invitations.accept` is unknown, expired or
+ * already used (HTTP 400, card U11). One answer for all three states: the
+ * response must not reveal which tokens exist or what state they are in —
+ * same non-disclosure doctrine as login and API tokens. */
+export class InvalidInvitationError extends ServiceError {
+  constructor(message = 'The invitation link is invalid, expired or has been used') {
+    super(message, 400, 'invalid_invitation');
   }
 }
 
