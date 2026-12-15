@@ -499,3 +499,12 @@ repository, is never committed, copied in or printed.
 - Tests: schema/Yjs round trip for both nodes, live toc order and nesting, lazy chunk not imported without a mermaid node, mermaid error message, language attr change, Alt+Shift+↓ move; slash inventories updated (card-mandated menu growth).
 - Open points: the HTML5 drag path only runs in real browsers (jsdom cannot measure coords); the mermaid chunk's share of the 300 ms LAN budget is unmeasured.
 - Round-1 review fixes: the move primitive now accepts the post-delete childCount, so Alt+Shift+↓ and drops reach the FINAL slot ([A,B] -> [B,A] was a silent no-op); drop gaps (original-document coordinates) translate through a new tested finalIndexForDropGap — it shifts the gap when the dragged block sat above it (downward drags no longer overshoot by one) and keeps the confirmed childCount-1 "append at the end" cap; three regression tests added.
+
+## 2026-12-15 — Moniki 27: Paste cleanup (browser, Confluence, Word → schema)
+
+- `cleanPasteHtml` (shared, string→string) runs as `transformPastedHTML` before ProseMirror parses pasted HTML: style/class/id, Office namespaces, conditional comments, script/style/meta go; empty spans/fonts go; h5/h6 → h4; unknown blocks become paragraphs (containers holding block children unwrap); links reduce to http(s)/mailto.
+- Word: `MsoHeading1…4`/`Heading 1…4` paragraphs → h1–h4; `MsoListParagraph` runs with `mso-list` group into nested ul/ol (bullet markers stripped); bold/italic is read from inline `font-weight`/`font-style` before styles are dropped.
+- Confluence: information macros → panel kinds (tip→success), `expand-container` → details, `status-macro` → status, syntaxhighlighter/code panels → code blocks with language, `confluence-task-list` → task list; Google Docs `docs-internal-guid` wrappers unwrap.
+- `data:` images in a paste ride the card-22b upload lifecycle (newly exported `uploadOne`): placeholder decoration, node inserted after the pasted content, onError on failure; external sources stay external, and image-only paragraphs promote to blocks (Word wraps images in `<p>`).
+- idempotence over the schema's own markup is a contract — internal copies travel the same transform; tests: four hand-written fixtures with expected JSON through a headless schema, unit tests for removal/link/table rules, PageEditor seam tests including upload success and failure.
+- no new dependencies; no new i18n keys (the `editor:uploading` placeholder is reused).

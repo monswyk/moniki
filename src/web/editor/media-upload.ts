@@ -137,8 +137,12 @@ function inlineInsertPos(state: EditorState, pos: number): number {
 
 /** Uploads one file: placeholder now, node on success, placeholder gone +
  * onError on failure. Positions of concurrent uploads stay correct because
- * every pending position is mapped through each transaction. */
-function uploadOne(
+ * every pending position is mapped through each transaction.
+ * Exported for the paste cleanup (card 27), which routes `data:` images of
+ * pasted HTML through this exact lifecycle; it requires the MediaUpload
+ * plugin on the same editor, which `pageEditorExtensions` guarantees when
+ * both receive the same `MediaUploadOptions`. */
+export function uploadOne(
   editor: Editor,
   t: TFunction,
   options: MediaUploadOptions,

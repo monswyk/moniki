@@ -10,6 +10,7 @@ import { coreExtensions } from '../../shared/editor/extensions';
 import { ensureBlockIds } from '../../shared/editor/blockId';
 import { ImageNodeView } from './image-node-view';
 import { MediaUpload, mediaUploadApi, type MediaUploadOptions } from './media-upload';
+import { PasteCleanup } from './paste-clean';
 import { FormatToolbar } from './format-toolbar';
 import { SlashMenu } from './slash-menu';
 import { BubbleToolbar, applyLinkPrompt } from './toolbar';
@@ -149,6 +150,10 @@ export function pageEditorExtensions(
     // block within the page") plus its keyboard alternative.
     BlockDragHandle.configure({ label: t('editor:dragHandle') }),
     ...(media === undefined ? [] : [MediaUpload(t, media)]),
+    // Card 27: every pasted HTML (external sources and internal copies
+    // alike) is mapped onto the schema before ProseMirror parses it; the
+    // data:-image upload part rides the media channel of card 22b.
+    PasteCleanup.configure({ media: media ?? null, t }),
     ...injected,
   ];
 }
