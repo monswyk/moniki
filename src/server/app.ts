@@ -14,6 +14,7 @@ import { packageRoot, registerI18n } from './i18n.js';
 import { registerServiceRoutes, type BuildContext } from './http/routes.js';
 import { engineChecker } from './permissions/engine.js';
 import { attachmentServices } from './services/attachments/attachments.js';
+import { fontServices } from './services/fonts/fonts.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
 import type { AnyServiceDefinition } from './services/define.js';
@@ -56,12 +57,12 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     bodyLimit: Math.ceil((maxUploadBytes * 4) / 3) + 1024 * 1024,
   });
   // Multipart uploads (card 21). The route re-checks the cap while reading,
-  // so the plugin limit is defence in depth; `files: 1` matches "one file".
-  // The plugin must not throw its own error at the limit — the route detects
-  // truncation and answers the mapped 413 envelope instead.
+  // so the plugin limit is defence in depth; `files: 3` covers the
+  // biggest named-part upload (card U10 fonts: heading, body, code), and
+  // the attachment route simply uses one of them.
   app.register(multipart, {
     throwFileSizeLimit: false,
-    limits: { fileSize: maxUploadBytes, files: 1, fields: 4 },
+    limits: { fileSize: maxUploadBytes, files: 3, fields: 8 },
   });
   // The web client changes how 404s are answered (SPA fallback), so the
   // static registration must happen before i18n installs its 404 handler.
@@ -114,7 +115,12 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   });
 
   const registry = createRegistry();
-  for (const service of [...coreServices, ...attachmentServices, ...(deps.extraServices ?? [])]) {
+  for (const service of [
+    ...coreServices,
+    ...attachmentServices,
+    ...fontServices,
+    ...(deps.extraServices ?? []),
+  ]) {
     registry.register(service);
   }
   // One auth resolution for HTTP and collaboration: the websocket route runs

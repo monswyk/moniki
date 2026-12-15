@@ -177,11 +177,14 @@ export function resolveFontCombo(id: string | undefined): FontCombo {
  * imports and gives `loadAllFontCombos` a cheap no-op for loaded faces. */
 const loadedCombos = new Map<string, Promise<void>>();
 
-export function loadFontCombo(id: string): Promise<void> {
+export function loadFontCombo(
+  id: string,
+  combos: readonly FontCombo[] = FONT_COMBOS,
+): Promise<void> {
   let promise = loadedCombos.get(id);
   if (promise === undefined) {
-    const combo = fontComboById(id);
-    // Unknown ids (`custom:<id>`, card U11) own their CSS elsewhere.
+    const combo = combos.find((candidate) => candidate.id === id);
+    // Unknown ids (`custom:<id>` without loaded data) own their CSS elsewhere.
     promise = (combo?.load() ?? Promise.resolve()).then(() => undefined);
     loadedCombos.set(id, promise);
   }
@@ -196,10 +199,11 @@ export function loadAllFontCombos(): Promise<void> {
 
 /** Paints a combination app-wide: the four CSS variables on `<html>` plus
  * its @font-face CSS. Unknown ids (the stored `fontCombo` is a validated
- * string and may hold a `custom:<id>` — card U11 owns those faces) leave
- * the current picture untouched. */
-export function applyFontCombo(id: string): void {
-  const combo = fontComboById(id);
+ * string and may hold a `custom:<id>` whose data is not at hand) leave the
+ * current picture untouched. `combos` may extend the registry with custom
+ * combinations (card U10) whose entries are built from the API data. */
+export function applyFontCombo(id: string, combos: readonly FontCombo[] = FONT_COMBOS): void {
+  const combo = combos.find((candidate) => candidate.id === id);
   if (combo === undefined) {
     return;
   }
@@ -208,5 +212,5 @@ export function applyFontCombo(id: string): void {
   style.setProperty('--font-body', combo.bodyFamily);
   style.setProperty('--heading-weight', String(combo.headingWeight));
   style.setProperty('--heading-transform', combo.uppercaseHeadings ? 'uppercase' : 'none');
-  void loadFontCombo(id);
+  void loadFontCombo(id, combos);
 }

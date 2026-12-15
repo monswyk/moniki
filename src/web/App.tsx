@@ -14,6 +14,12 @@ import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
 import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
 import { applyFontCombo } from './styles/fonts';
+import {
+  customCombo,
+  customComboId,
+  isCustomComboId,
+  listCustomFonts,
+} from './styles/custom-fonts';
 import { usePreferences } from './theme';
 
 /**
@@ -30,10 +36,13 @@ function LanguageSync() {
 }
 
 /**
- * Keeps the font combination in sync (card U9): the effective `fontCombo`
- * gets its four CSS variables on `<html>` and loads exactly its own
- * @font-face CSS — never the CSS of the other combinations (only the font
- * picker preloads all ten, and only while it is open). Anonymous visitors
+ * Keeps the font combination in sync (cards U9/U10): the effective
+ * `fontCombo` gets its four CSS variables on `<html>` and loads exactly its
+ * own @font-face CSS — never the CSS of the other combinations (only the
+ * font picker preloads all ten, and only while it is open). A stored
+ * `custom:<id>` resolves through `fonts.list`; if the combination is gone
+ * (deleted meanwhile) or the list cannot be fetched, the tokens.css default
+ * picture stays — the same fallback as any unknown id. Anonymous visitors
  * keep the `moniki` defaults of tokens.css (Inter, loaded in main.tsx).
  */
 function FontSync() {
@@ -41,9 +50,33 @@ function FontSync() {
   const preferences = usePreferences(me.data !== undefined);
   const fontCombo = preferences.data?.effective.fontCombo;
   useEffect(() => {
-    if (fontCombo !== undefined) {
-      applyFontCombo(fontCombo);
+    if (fontCombo === undefined) {
+      return;
     }
+    if (!isCustomComboId(fontCombo)) {
+      applyFontCombo(fontCombo);
+      return;
+    }
+    let cancelled = false;
+    void listCustomFonts()
+      .then((fonts) => {
+        const font = fonts.find((candidate) => customComboId(candidate) === fontCombo);
+        if (font === undefined || cancelled) {
+          return;
+        }
+        const combo = customCombo(font);
+        void combo.load().then(() => {
+          if (!cancelled) {
+            applyFontCombo(combo.id, [combo]);
+          }
+        });
+      })
+      .catch(() => {
+        // No list answer -> the default picture remains (unknown id rule).
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [fontCombo]);
   return null;
 }

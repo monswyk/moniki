@@ -1,11 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { FontComboId, TenantSettings, ThemeId } from '../../shared/preferences/schema';
-import { api } from '../api/client';
+import { api, apiUpload } from '../api/client';
 import { useAuthMe } from '../auth';
 import { Wordmark } from '../components/Wordmark';
+import {
+  customCombo,
+  customComboId,
+  customTileLabel,
+  listCustomFonts,
+  loadCustomFaces,
+  type CustomFont,
+} from '../styles/custom-fonts';
 import {
   FONT_COMBOS,
   applyFontCombo,
@@ -231,15 +239,21 @@ function comboBodyStyle(combo: FontCombo): CSSProperties {
 /** One combination tile of Fonts.dc.html: specimen "Aa" in the heading
  * font, sample line in the body font, name and family label; the selected
  * tile gets the 2 px accent ring via `aria-pressed`. `Aa` is a type
- * specimen glyph pair, not UI copy (rule e applies to the texts around it). */
+ * specimen glyph pair, not UI copy (rule e applies to the texts around it).
+ * Custom combinations (card U10) carry no localized name/label keys — the
+ * caller passes the stored name and source-family label instead. */
 function FontTile({
   combo,
   pressed,
   onPick,
+  displayName,
+  displayLabel,
 }: {
   combo: FontCombo;
   pressed: boolean;
   onPick: (id: FontComboId) => void;
+  displayName?: string;
+  displayLabel?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -255,47 +269,227 @@ function FontTile({
       <span className="font-tile__sample" style={comboBodyStyle(combo)}>
         {t('settings:fontSample')}
       </span>
-      <span className="font-tile__name">{t(`settings:fontName.${combo.id}`)}</span>
-      <span className="font-tile__label">{t(`settings:fontLabel.${combo.id}`)}</span>
+      <span className="font-tile__name">{displayName ?? t(`settings:fontName.${combo.id}`)}</span>
+      <span className="font-tile__label">
+        {displayLabel ?? t(`settings:fontLabel.${combo.id}`)}
+      </span>
     </button>
   );
 }
 
-/** The ten combination tiles (Fonts.dc.html grid). The thumbnails paint the
- * real faces, so the picker preloads all ten combinations — allowed by the
- * card while the page is open (app-wide, only the active one loads). The
- * stored value is a validated string (it may hold a custom id). */
+/** The combination tiles (Fonts.dc.html grid): the ten built-ins plus the
+ * custom combinations of card U10 when the caller passes them. The
+ * thumbnails paint the real faces, so the picker preloads all combinations —
+ * allowed by the card while the page is open (app-wide, only the active one
+ * loads). The stored value is a validated string (it may hold a custom id). */
 function FontPicker({
   selected,
   onPick,
+  customFonts = [],
 }: {
   selected: string | undefined;
   onPick: (id: FontComboId) => void;
+  customFonts?: readonly CustomFont[];
 }) {
   useEffect(() => {
     void loadAllFontCombos();
   }, []);
+  useEffect(() => {
+    for (const font of customFonts) {
+      void loadCustomFaces(font.id);
+    }
+  }, [customFonts]);
   return (
     <div className="fonts-grid">
       {FONT_COMBOS.map((combo) => (
         <FontTile key={combo.id} combo={combo} pressed={selected === combo.id} onPick={onPick} />
       ))}
+      {customFonts.map((font) => (
+        <FontTile
+          key={font.id}
+          combo={customCombo(font)}
+          pressed={selected === customComboId(font)}
+          onPick={onPick}
+          displayName={font.name}
+          displayLabel={customTileLabel(font)}
+        />
+      ))}
     </div>
   );
 }
 
-/** Page "Fonts" (Fonts.dc.html, upper part — the "Eigene Kombination"
- * section is card U10): tile grid plus preview card. A click applies the
- * combination app-wide immediately (CSS variables on `<html>` + its faces)
- * and saves `fontCombo` through `preferences.update`; the PUT answer
- * replaces the preferences cache, so `FontSync` and the pressed tile follow
- * the server value from then on. */
+/** The three upload rows of the upload card (Fonts.dc.html). */
+const UPLOAD_ROLES = ['heading', 'body', 'code'] as const;
+type UploadRole = (typeof UPLOAD_ROLES)[number];
+
+/**
+ * "Eigene Kombination" (Fonts.dc.html lower section, card U10): two cards.
+ * The upload card sends the chosen files with the rights confirmation to
+ * `fonts.upload` (the checkbox is the only way to state the embedding
+ * rights — the upload button appears once files are chosen and stays
+ * disabled until it is ticked). The Google card posts the two family names
+ * to `fonts.importGoogle`; the server fetches and stores everything, the
+ * browser never contacts Google Fonts. A successful call invalidates the
+ * font list, so the new combination appears as an extra tile above.
+ */
+function CustomCombinationSection({ onCreated }: { onCreated: () => void }) {
+  const { t } = useTranslation();
+  const [files, setFiles] = useState<Partial<Record<UploadRole, File>>>({});
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [headingFamily, setHeadingFamily] = useState('');
+  const [bodyFamily, setBodyFamily] = useState('');
+
+  const upload = useMutation({
+    mutationFn: async () => {
+      const form = new FormData();
+      form.append('heading', files.heading as File);
+      form.append('body', files.body as File);
+      if (files.code !== undefined) {
+        form.append('code', files.code);
+      }
+      form.append('rightsConfirmed', 'true');
+      return apiUpload<CustomFont>('/api/fonts', form);
+    },
+    onSuccess: () => {
+      setFiles({});
+      setRightsConfirmed(false);
+      onCreated();
+    },
+  });
+  const importGoogle = useMutation({
+    mutationFn: () =>
+      api<CustomFont>('/api/fonts/google', {
+        method: 'POST',
+        body: { headingFamily: headingFamily.trim(), bodyFamily: bodyFamily.trim() },
+      }),
+    onSuccess: () => onCreated(),
+  });
+
+  const roleLabel: Record<UploadRole, string> = {
+    heading: t('settings:fontRoleHeading'),
+    body: t('settings:fontRoleBody'),
+    code: t('settings:fontRoleCode'),
+  };
+  const roleHint: Record<UploadRole, string> = {
+    heading: t('settings:customHintFormats'),
+    body: t('settings:customHintBody'),
+    code: t('settings:customHintCode'),
+  };
+  const filesChosen = files.heading !== undefined || files.body !== undefined;
+  const googleReady =
+    headingFamily.trim() !== '' && bodyFamily.trim() !== '' && !importGoogle.isPending;
+  return (
+    <section className="fonts-custom">
+      <h2 className="settings-section__label">{t('settings:customSection')}</h2>
+      {upload.isError && <ErrorNote error={upload.error} />}
+      {importGoogle.isError && <ErrorNote error={importGoogle.error} />}
+      <div className="fonts-custom__cards">
+        <div className="fonts-custom-card">
+          <span className="fonts-custom-card__title">{t('settings:customUpload')}</span>
+          <div className="fonts-custom-rows">
+            {UPLOAD_ROLES.map((role) => (
+              <div className="fonts-custom-row" key={role}>
+                <span className="fonts-custom-row__label">{roleLabel[role]}</span>
+                <label className="font-file-button">
+                  <input
+                    type="file"
+                    accept=".woff2,.woff,.ttf"
+                    onChange={(event) =>
+                      setFiles((previous) => ({
+                        ...previous,
+                        [role]:
+                          event.target.files?.[0] === undefined
+                            ? undefined
+                            : (event.target.files[0] as File),
+                      }))
+                    }
+                  />
+                  <span>{files[role]?.name ?? t('settings:customChooseFile')}</span>
+                </label>
+                <span className="fonts-custom-row__hint">{roleHint[role]}</span>
+              </div>
+            ))}
+          </div>
+          <label className="fonts-custom-rights">
+            <input
+              type="checkbox"
+              checked={rightsConfirmed}
+              onChange={(event) => setRightsConfirmed(event.target.checked)}
+            />
+            {t('settings:customRights')}
+          </label>
+          {filesChosen && (
+            <button
+              type="button"
+              className="fonts-custom-submit"
+              disabled={
+                upload.isPending ||
+                files.heading === undefined ||
+                files.body === undefined ||
+                !rightsConfirmed
+              }
+              onClick={() => upload.mutate()}
+            >
+              {t('settings:customUploadAction')}
+            </button>
+          )}
+        </div>
+        <div className="fonts-custom-card">
+          <span className="fonts-custom-card__title">{t('settings:customGoogle')}</span>
+          <label className="fonts-custom-field">
+            <span className="fonts-custom-field__label">{roleLabel.heading}</span>
+            <input
+              type="text"
+              value={headingFamily}
+              placeholder="Fraunces"
+              onChange={(event) => setHeadingFamily(event.target.value)}
+            />
+          </label>
+          <label className="fonts-custom-field">
+            <span className="fonts-custom-field__label">{roleLabel.body}</span>
+            <input
+              type="text"
+              value={bodyFamily}
+              placeholder="Work Sans"
+              onChange={(event) => setBodyFamily(event.target.value)}
+            />
+          </label>
+          <div className="fonts-custom-action">
+            <button
+              type="button"
+              className="fonts-custom-primary"
+              disabled={!googleReady}
+              onClick={() => importGoogle.mutate()}
+            >
+              {t('settings:customLoadSave')}
+            </button>
+            <span className="fonts-custom-action__hint">{t('settings:customGoogleHint')}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Page "Fonts" (Fonts.dc.html): tile grid plus preview card plus the
+ * "Eigene Kombination" section (card U10). A click applies the combination
+ * app-wide immediately (CSS variables on `<html>` + its faces) and saves
+ * `fontCombo` through `preferences.update`; the PUT answer replaces the
+ * preferences cache, so `FontSync` and the pressed tile follow the server
+ * value from then on. */
 export function FontsPage() {
   const { t } = useTranslation();
   const me = useAuthMe();
   const queryClient = useQueryClient();
   const queryKey = preferencesQueryKey(me.data?.tenant?.key ?? null);
   const preferences = usePreferences(me.data !== undefined);
+  const customFontsKey = ['custom-fonts', me.data?.tenant?.key ?? null] as const;
+  const customFonts = useQuery({
+    queryKey: customFontsKey,
+    queryFn: listCustomFonts,
+    enabled: me.data !== undefined,
+    retry: false,
+  });
   const update = useMutation({
     mutationFn: (id: FontComboId) =>
       api<PreferencesResponse>('/api/me/preferences', {
@@ -308,7 +502,11 @@ export function FontsPage() {
 
   const saved = preferences.data?.effective.fontCombo;
   const selected = update.isPending ? update.variables : saved;
-  const current = resolveFontCombo(selected);
+  const fonts = customFonts.data ?? [];
+  const currentCustom =
+    selected === undefined ? undefined : fonts.find((font) => customComboId(font) === selected);
+  const current =
+    currentCustom === undefined ? resolveFontCombo(selected) : customCombo(currentCustom);
   return (
     <>
       <div className="settings-page-title">
@@ -320,14 +518,25 @@ export function FontsPage() {
       <div className="fonts-layout">
         <FontPicker
           selected={selected}
+          customFonts={fonts}
           onPick={(id) => {
-            applyFontCombo(id);
+            const custom = fonts.find((font) => customComboId(font) === id);
+            if (custom !== undefined) {
+              // Faces first, then the variables — the tile picture and the
+              // app picture must not diverge while the CSS is in flight.
+              const combo = customCombo(custom);
+              void combo.load().then(() => applyFontCombo(combo.id, [combo]));
+            } else {
+              applyFontCombo(id);
+            }
             update.mutate(id);
           }}
         />
         <aside className="font-preview" aria-label={t('settings:fontPreviewAria')}>
           <p className="settings-section__label">
-            {t('settings:fontPreview', { name: t(`settings:fontName.${current.id}`) })}
+            {t('settings:fontPreview', {
+              name: currentCustom?.name ?? t(`settings:fontName.${current.id}`),
+            })}
           </p>
           <h2 style={comboHeadingStyle(current)}>{t('settings:fontSpecimenTitle')}</h2>
           <p className="font-preview__text" style={comboBodyStyle(current)}>
@@ -339,6 +548,11 @@ export function FontsPage() {
           </p>
         </aside>
       </div>
+      <CustomCombinationSection
+        onCreated={() => {
+          void queryClient.invalidateQueries({ queryKey: customFontsKey });
+        }}
+      />
     </>
   );
 }

@@ -22,7 +22,7 @@ async function expectMigrated(db: Kysely<Database>): Promise<void> {
   const count = await sql<{ n: number }>`select count(*)::int as n from kysely_migration`.execute(
     db,
   );
-  expect(count.rows[0]?.n).toBe(4);
+  expect(count.rows[0]?.n).toBe(5);
   const tables = await sql<{ name: string }>`
     select table_name as name from information_schema.tables
     where table_schema = current_schema() and table_name = 'users'

@@ -272,3 +272,212 @@ describe('tenant defaults page (defaultFontCombo)', () => {
     );
   });
 });
+
+describe('custom combination cards (Fonts.dc.html lower part, card U10)', () => {
+  const customFont = {
+    id: 'cf-1',
+    name: 'Fraunces / Work Sans',
+    shared: false,
+    mine: true,
+    headingFamily: 'moniki-custom-cf-1-heading',
+    bodyFamily: 'moniki-custom-cf-1-body',
+    codeFamily: null,
+    headingFile: 'heading-400-latin.woff2',
+    bodyFile: 'body-400-latin.woff2',
+    codeFile: null,
+    createdAt: 1700000000000,
+    files: [
+      {
+        name: 'heading-400-latin.woff2',
+        role: 'heading',
+        family: 'moniki-custom-cf-1-heading',
+        originalFamily: 'Fraunces',
+        weight: '400',
+        style: 'normal',
+        subset: 'latin',
+        unicodeRange: 'U+0000-00FF',
+        mime: 'font/woff2',
+        format: 'woff2',
+        size: 10,
+        url: '/api/fonts/cf-1/heading-400-latin.woff2',
+      },
+      {
+        name: 'heading-700-latin.woff2',
+        role: 'heading',
+        family: 'moniki-custom-cf-1-heading',
+        originalFamily: 'Fraunces',
+        weight: '700',
+        style: 'normal',
+        subset: 'latin',
+        unicodeRange: 'U+0000-00FF',
+        mime: 'font/woff2',
+        format: 'woff2',
+        size: 10,
+        url: '/api/fonts/cf-1/heading-700-latin.woff2',
+      },
+      {
+        name: 'body-400-latin.woff2',
+        role: 'body',
+        family: 'moniki-custom-cf-1-body',
+        originalFamily: 'Work Sans',
+        weight: '400',
+        style: 'normal',
+        subset: 'latin',
+        unicodeRange: 'U+0000-00FF',
+        mime: 'font/woff2',
+        format: 'woff2',
+        size: 10,
+        url: '/api/fonts/cf-1/body-400-latin.woff2',
+      },
+    ],
+  };
+
+  /** The font list as a getter, so the invalidation refetch after a
+   * successful create/import sees the new combination. */
+  const dynamicList = (imported: { current: boolean }) => ({
+    get body() {
+      return { fonts: imported.current ? [customFont] : [] };
+    },
+  });
+
+  function fileInputs(): HTMLInputElement[] {
+    return Array.from(
+      document.querySelectorAll<HTMLInputElement>('.font-file-button input[type="file"]'),
+    );
+  }
+
+  it('renders both cards per the screen copy', async () => {
+    renderSettings('/settings/fonts', {
+      ...USER_BASE,
+      'GET /api/fonts': { body: { fonts: [] } },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Fonts' });
+    expect(screen.getByText('Custom combination')).toBeTruthy();
+    expect(screen.getByText('Upload files')).toBeTruthy();
+    expect(screen.getByText('From Google Fonts')).toBeTruthy();
+    // 'Heading' appears twice on the screen: the upload row and the Google field.
+    expect(screen.getAllByText('Heading')).toHaveLength(2);
+    expect(screen.getAllByText('Choose file')).toHaveLength(3);
+    expect(screen.getByText('I have the right to embed these fonts on the web.')).toBeTruthy();
+    const loadButton = screen.getByRole('button', { name: 'Load and save' });
+    expect((loadButton as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen.getByText('The server loads the files once and serves them itself.'),
+    ).toBeTruthy();
+  });
+
+  it('imports from Google Fonts and the new combination appears as a tile', async () => {
+    const imported = { current: false };
+    const fetchMock = renderSettings('/settings/fonts', {
+      ...USER_BASE,
+      'GET /api/fonts': dynamicList(imported),
+      'GET /api/fonts/css/cf-1': { body: { css: '@font-face { font-family: x; }' } },
+      'POST /api/fonts/google': {
+        get body() {
+          imported.current = true;
+          return customFont;
+        },
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Fonts' });
+    expect(screen.queryByRole('button', { name: /Fraunces/ })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Heading'), { target: { value: 'Fraunces' } });
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Work Sans' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load and save' }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        (entry) =>
+          String(entry[0]) === '/api/fonts/google' && (entry[1] as RequestInit).method === 'POST',
+      );
+      expect(call).toBeDefined();
+      expect(
+        JSON.parse(
+          String(
+            (
+              fetchMock.mock.calls.find(
+                (e) => String(e[0]) === '/api/fonts/google',
+              )?.[1] as RequestInit
+            ).body,
+          ),
+        ),
+      ).toEqual({
+        headingFamily: 'Fraunces',
+        bodyFamily: 'Work Sans',
+      });
+    });
+    // The invalidation refetch brings the tile — it can be selected.
+    await screen.findByRole('button', { name: /Fraunces/ });
+  });
+
+  it('uploads files only with the rights confirmation and then offers the tile', async () => {
+    const imported = { current: false };
+    const fetchMock = renderSettings('/settings/fonts', {
+      ...USER_BASE,
+      'GET /api/fonts': dynamicList(imported),
+      'GET /api/fonts/css/cf-1': { body: { css: '@font-face { font-family: x; }' } },
+      'POST /api/fonts': {
+        get body() {
+          imported.current = true;
+          return customFont;
+        },
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Fonts' });
+
+    const inputs = fileInputs();
+    expect(inputs).toHaveLength(3);
+    fireEvent.change(inputs[0]!, { target: { files: [new File(['aaa'], 'Heading.woff2')] } });
+    fireEvent.change(inputs[1]!, { target: { files: [new File(['bbb'], 'Body.woff2')] } });
+
+    // The submit button appears with the files but stays disabled while the
+    // rights checkbox is untouched; ticking it enables the upload.
+    const submit = await screen.findByRole('button', { name: 'Upload' });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect((submit as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(submit);
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        (entry) => String(entry[0]) === '/api/fonts' && (entry[1] as RequestInit).method === 'POST',
+      );
+      expect(call).toBeDefined();
+      const form = (call![1] as RequestInit).body as FormData;
+      expect(form.get('rightsConfirmed')).toBe('true');
+      expect((form.get('heading') as File).name).toBe('Heading.woff2');
+      expect((form.get('body') as File).name).toBe('Body.woff2');
+      expect(form.get('code')).toBeNull();
+    });
+    await screen.findByRole('button', { name: /Fraunces/ });
+  });
+
+  it('selecting a custom tile loads its css and saves custom:<id>', async () => {
+    const fetchMock = renderSettings('/settings/fonts', {
+      ...USER_BASE,
+      'GET /api/fonts': { body: { fonts: [customFont] } },
+      'GET /api/fonts/css/cf-1': { body: { css: '@font-face { font-family: x; }' } },
+      'PUT /api/me/preferences': { body: prefsLayer('custom:cf-1') },
+    });
+    const tile = await screen.findByRole('button', { name: /Fraunces/ });
+    expect(tile.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(tile);
+    await waitFor(() => {
+      expect(putBodies(fetchMock, '/api/me/preferences')).toEqual([{ fontCombo: 'custom:cf-1' }]);
+    });
+    // Faces resolve first, then the variables land on <html>.
+    await waitFor(() => {
+      expect(htmlVar('--font-heading')).toBe("'moniki-custom-cf-1-heading'");
+    });
+    expect(htmlVar('--font-body')).toBe("'moniki-custom-cf-1-body'");
+    expect(htmlVar('--heading-weight')).toBe('700');
+    expect(tile.getAttribute('aria-pressed')).toBe('true');
+    // The css came from this instance — a <style> element, no Google request.
+    expect(document.querySelector('style[data-custom-font="cf-1"]')).not.toBeNull();
+    expect(fetchMock.mock.calls.some((entry) => String(entry[0]).includes('googleapis'))).toBe(
+      false,
+    );
+  });
+});

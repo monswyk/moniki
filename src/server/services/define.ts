@@ -107,6 +107,11 @@ export interface HttpBinding {
   /** The route reads its input from a `multipart/form-data` file part
    * (card 21); the HTTP layer turns it into the service's file input. */
   multipart?: boolean;
+  /** Together with `multipart`: instead of a single `file` part the route
+   * reads every part — file parts become `{ filename, mimeType, data }`
+   * under their field name, text fields become string values (card U10
+   * `fonts.upload` with heading/body/code parts). */
+  multipartNamed?: boolean;
   /** The service returns `{ headers, stream }` and the route answers with
    * those headers and that stream instead of a JSON body (card 21). */
   stream?: boolean;

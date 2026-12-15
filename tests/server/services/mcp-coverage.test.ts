@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../../../src/server/services/registry.js';
+import { attachmentServices } from '../../../src/server/services/attachments/attachments.js';
+import { fontServices } from '../../../src/server/services/fonts/fonts.js';
 import { coreServices, systemInfoService } from '../../../src/server/services/system.js';
 
 /**
  * Spec 01: every service reachable over REST must make an explicit MCP
  * decision — expose a tool or justify why not. This test is the enforcement
- * point; it guards the registry the app actually builds.
+ * point; it guards the registry the app actually builds (core services plus
+ * the modules registered directly in app.ts: attachments, fonts).
  */
 describe('MCP coverage', () => {
   const registry = createRegistry();
-  for (const service of coreServices) {
+  for (const service of [...coreServices, ...attachmentServices, ...fontServices]) {
     registry.register(service);
   }
 

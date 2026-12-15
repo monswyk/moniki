@@ -376,3 +376,191 @@
   line-height: 1.65;
   margin: 0;
 }
+
+/* -------------------------------------------------------------------------
+   «Eigene Kombination» (Fonts.dc.html lower section, card U10): the section
+   is a direct child of the settings main column (gap 28 px), its two cards
+   sit in a wrapping flex row 1 1 340 px with 16 px gap. Card frame 1 px
+   --border, radius 12, padding 20, column gap 14 — the light-theme tokens
+   carry the screen's literal colors through the border, muted and text
+   tokens, the same token mapping the U9 tiles use.
+------------------------------------------------------------------------- */
+.fonts-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fonts-custom__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.fonts-custom-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex: 1 1 340px;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px;
+}
+
+.fonts-custom-card__title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fonts-custom-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fonts-custom-row {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+.fonts-custom-row__label {
+  color: var(--muted);
+  font-size: 13px;
+  width: 90px;
+}
+
+.fonts-custom-row__hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The real file input stays keyboard-reachable but invisible; the span is
+   the screen's 32 px outlined button and shows the chosen file name. */
+.font-file-button {
+  position: relative;
+}
+
+.font-file-button input[type='file'] {
+  height: 1px;
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+}
+
+.font-file-button span {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  display: inline-flex;
+  font-size: 13px;
+  height: 32px;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 0 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-file-button input[type='file']:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fonts-custom-rights {
+  align-items: flex-start;
+  color: var(--muted);
+  display: flex;
+  font-size: 13px;
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.fonts-custom-rights input[type='checkbox'] {
+  accent-color: var(--text);
+  height: 16px;
+  margin: 2px 0 0;
+  width: 16px;
+}
+
+/* «Hochladen» — same outlined chip as «Datei wählen» (the screen has no
+   upload button: it only shows the empty initial state). */
+.fonts-custom-submit {
+  align-self: flex-start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  height: 32px;
+  padding: 0 12px;
+}
+
+.fonts-custom-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.fonts-custom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fonts-custom-field__label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.fonts-custom-field input {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  height: 36px;
+  padding: 0 12px;
+}
+
+.fonts-custom-action {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+/* «Laden und speichern»: the screen's inverted chip (34 px, radius 8,
+   13 px/600) — the house `.btn--primary` recipe. */
+.fonts-custom-primary {
+  align-items: center;
+  background: var(--text);
+  border: 0;
+  border-radius: 8px;
+  color: var(--on-primary);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  height: 34px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.fonts-custom-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.fonts-custom-action__hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}

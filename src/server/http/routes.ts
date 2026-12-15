@@ -165,6 +165,42 @@ async function readMultipartFile(
   return { filename: part.filename, mimeType: part.mimetype, data: Buffer.concat(chunks) };
 }
 
+/** Reads a multipart body whose file parts carry meaning through their field
+ * name (card U10): every file part becomes `{ filename, mimeType, data }`
+ * under its field name, every text field its string value. File sizes are
+ * capped while streaming exactly like `readMultipartFile`. */
+async function readMultipartNamedParts(
+  request: FastifyRequest,
+  maxBytes: number,
+): Promise<Record<string, unknown>> {
+  const parts: Record<string, unknown> = {};
+  for await (const part of request.parts()) {
+    if (part.type === 'file') {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      for await (const chunk of part.file) {
+        total += chunk.length;
+        if (total > maxBytes) {
+          part.file.destroy();
+          throw new FileTooLargeError();
+        }
+        chunks.push(chunk as Buffer);
+      }
+      if (part.file.truncated) {
+        throw new FileTooLargeError();
+      }
+      parts[part.fieldname] = {
+        filename: part.filename,
+        mimeType: part.mimetype,
+        data: Buffer.concat(chunks),
+      };
+    } else if (typeof part.value === 'string') {
+      parts[part.fieldname] = part.value;
+    }
+  }
+  return parts;
+}
+
 /** Registers one Fastify route per service that declares an `http` binding. */
 export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
   app: FastifyInstance<RawServerDefault, IncomingMessage, ServerResponse<IncomingMessage>, Logger>,
@@ -198,9 +234,9 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
           // oversized part must answer the 413 envelope, not a raw 500.
           const body =
             def.http!.multipart === true
-              ? {
-                  file: await readMultipartFile(request, runtime.maxUploadBytes),
-                }
+              ? def.http!.multipartNamed === true
+                ? await readMultipartNamedParts(request, runtime.maxUploadBytes)
+                : { file: await readMultipartFile(request, runtime.maxUploadBytes) }
               : typeof request.body === 'object' && request.body !== null
                 ? (request.body as object)
                 : {};

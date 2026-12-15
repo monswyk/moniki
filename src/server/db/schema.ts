@@ -276,6 +276,27 @@ export interface TenantSettingsTable {
 }
 
 /**
+ * Tenant settings table above; custom font combinations (card U10): one row
+ * per uploaded or imported heading/body pair. `owner_user_id` has no FK (the
+ * row outlives its author); file columns name the files under `fonts/<id>/`
+ * and family columns the generated CSS family names of the @font-face rules.
+ */
+export interface CustomFontsTable {
+  id: string;
+  tenant_id: string;
+  owner_user_id: Nullable<string>;
+  name: string;
+  shared: Generated<boolean>;
+  heading_file: string;
+  body_file: string;
+  code_file: Nullable<string>;
+  heading_family: string;
+  body_family: string;
+  code_family: Nullable<string>;
+  created_at: number;
+}
+
+/**
  * Kysely table map for the whole application.
  *
  * Identity tables arrive with migration 0001, content tables with migration
@@ -306,4 +327,5 @@ export interface Database {
   import_jobs: ImportJobsTable;
   user_preferences: UserPreferencesTable;
   tenant_settings: TenantSettingsTable;
+  custom_fonts: CustomFontsTable;
 }
