@@ -118,7 +118,7 @@
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-2) var(--space-3);
+  padding: 8px 10px; /* Editor.dc.html renderVals row literal */
   border: none;
   border-radius: var(--radius-sm);
   background: none;
@@ -235,6 +235,39 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* Edit-header action buttons (Editor.dc.html Z. 35-36): the U6-approved
+   button recipe scoped to .page-editor-actions — .page-read is
+   deliberately not widened so dialogs keep their own buttons (see the
+   note at nav.css). Tokens only, no hex literals. */
+.page-editor-actions .btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm); /* Editor.dc.html buttons: 8 px */
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 500;
+  height: 34px;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.page-editor-actions .btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.page-editor-actions .btn--primary {
+  background: var(--text);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--on-primary);
+  font-weight: 600;
+  padding: 0 14px;
 }
 
 /* Connection/save state of the edit header (Editor.dc.html): 8 px dot plus
