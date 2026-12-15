@@ -119,6 +119,14 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
           .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
           .run(),
     },
+    {
+      // Card 26: the empty atom derives its list from the document, so the
+      // insert needs no content and no caret placement beyond focus.
+      id: 'toc',
+      title: t('editor:toc'),
+      run: (editor, range) =>
+        editor.chain().focus().deleteRange(range).insertContent({ type: 'toc' }).run(),
+    },
     // Card 25: the four panel kinds, the collapsible section and the status
     // badge. Every insert builds schema-valid JSON, so what the menu offers
     // always survives server-side validation and the Yjs sync.
@@ -126,6 +134,14 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
     { id: 'panelNote', title: t('editor:panelNote'), run: panelSlashRun('note') },
     { id: 'panelWarning', title: t('editor:panelWarning'), run: panelSlashRun('warning') },
     { id: 'panelSuccess', title: t('editor:panelSuccess'), run: panelSlashRun('success') },
+    {
+      // Card 26: the diagram starts with empty source — the split view then
+      // shows an empty preview until the first valid diagram text.
+      id: 'mermaid',
+      title: t('editor:mermaid'),
+      run: (editor, range) =>
+        editor.chain().focus().deleteRange(range).insertContent({ type: 'mermaid' }).run(),
+    },
     {
       // Fresh sections start open (card 25); the caret lands in the summary
       // so the first keystrokes name the section.
@@ -229,11 +245,15 @@ const SLASH_ICONS: Record<string, string[]> = {
   panelSuccess: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'm8.5 12 2.5 2.5 4.5-5'],
   details: ['m6 9 6 6 6-6'],
   status: ['M7 5h10a5 5 0 0 1 0 14H7a5 5 0 0 1 0-14z'],
+  // Card 26. Both glyphs are the exact paths of the Editor.dc.html slash
+  // rows "Inhaltsverzeichnis" and "Diagramm".
+  toc: ['M4 6h16M8 12h12M8 18h12'],
+  mermaid: ['M4 4h6v6H4zM14 14h6v6h-6zM10 7h4v10'],
 };
 
 /** Hint line of each row — the `editor:*` key of the 12 px muted text.
  * The keys reach `t()` through the map lookup, hence the declaration line. */
-// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile editor:hintPanelInfo editor:hintPanelNote editor:hintPanelWarning editor:hintPanelSuccess editor:hintDetails editor:hintStatus
+// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile editor:hintPanelInfo editor:hintPanelNote editor:hintPanelWarning editor:hintPanelSuccess editor:hintDetails editor:hintStatus editor:hintToc editor:hintMermaid
 const SLASH_HINT_KEYS: Record<string, string> = {
   heading1: 'editor:hintHeading1',
   heading2: 'editor:hintHeading2',
@@ -257,6 +277,11 @@ const SLASH_HINT_KEYS: Record<string, string> = {
   panelSuccess: 'editor:hintPanelSuccess',
   details: 'editor:hintDetails',
   status: 'editor:hintStatus',
+  // Card 26. The toc hint is the translated screen copy of the
+  // "Inhaltsverzeichnis" row ("Überschriften dieser Seite"); the Diagramm
+  // row's hint is the library name itself.
+  toc: 'editor:hintToc',
+  mermaid: 'editor:hintMermaid',
 };
 
 /** Fills one slash row with icon tile + title column (plain DOM APIs keep

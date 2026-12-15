@@ -481,3 +481,80 @@
 .page-content .attachment-link--missing {
   color: var(--muted);
 }
+
+/* Card 26: the in-content table of contents follows the token language of
+   the page-info sidebar (page-info__list): small muted links that lift to
+   the foreground on hover; nested lists indent one step per level. */
+.page-content .editor-toc {
+  margin: 12px 0;
+}
+
+.page-content .editor-toc__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.page-content .editor-toc__list .editor-toc__list {
+  margin-top: 8px;
+  padding-left: 14px;
+  gap: 6px;
+}
+
+.page-content .editor-toc__link {
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+}
+
+.page-content .editor-toc__link:hover {
+  color: var(--text);
+}
+
+/* Card 26: mermaid diagram read view — the generated SVG scrolls out of
+   its box instead of widening the page; a failed source shows the warning
+   pair. */
+.page-content .editor-mermaid__svg {
+  overflow-x: auto;
+}
+
+.page-content .editor-mermaid__svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.editor-mermaid__error {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  margin: 0;
+}
+
+/* Card 26: the read view's code block carries a small copy button on the
+   bar above the dark block. */
+.page-content .editor-code__bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-1);
+}
+
+.page-content .editor-code__copy {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  padding: 2px var(--space-2);
+  cursor: pointer;
+}
+
+.page-content .editor-code__copy:hover {
+  color: var(--text);
+  background: var(--soft);
+}

@@ -16,6 +16,10 @@ import { BubbleToolbar, applyLinkPrompt } from './toolbar';
 import { TableMenu, shouldShowTableMenu } from './table-menu';
 import { PanelMenu, shouldShowPanelMenu } from './panel-menu';
 import { StatusNodeView } from './status-node-view';
+import { TocNodeView } from './toc-node-view';
+import { MermaidNodeView } from './mermaid-node-view';
+import { CodeBlockNodeView } from './code-block-node-view';
+import { BlockDragHandle } from './block-drag';
 
 /**
  * The editable page editor (card 20, docs/spec/04). It composes the SHARED
@@ -122,6 +126,11 @@ export function pageEditorExtensions(
       // Card 25: the status pill opens its text/colour popover through a
       // NodeView; the read view stays on the plain pill HTML.
       statusNodeView: ReactNodeViewRenderer(StatusNodeView),
+      // Card 26: the toc renders the live heading list, the mermaid node
+      // the split editor, the code block the language picker.
+      tocNodeView: ReactNodeViewRenderer(TocNodeView),
+      mermaidNodeView: ReactNodeViewRenderer(MermaidNodeView),
+      codeBlockNodeView: ReactNodeViewRenderer(CodeBlockNodeView),
       // Card 24 (spec 04): in Yjs mode the collaboration extension drives
       // undo/redo off the shared document, so the local history is off.
       history: collab ? false : undefined,
@@ -136,6 +145,9 @@ export function pageEditorExtensions(
     ),
     shortcuts,
     taskShortcut,
+    // Card 26: the block drag handle (docs/spec/04 "Block handle — move
+    // block within the page") plus its keyboard alternative.
+    BlockDragHandle.configure({ label: t('editor:dragHandle') }),
     ...(media === undefined ? [] : [MediaUpload(t, media)]),
     ...injected,
   ];

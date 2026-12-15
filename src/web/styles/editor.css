@@ -747,3 +747,101 @@
 .editor-status__done:hover {
   background: var(--soft);
 }
+
+/* Card 26 (docs/spec/04 "Block handle"): the grip sits left of the top-level
+   block under the pointer, floating over the editor margin (position fixed
+   is written by the plugin next to the block's viewport rect). */
+.block-handle {
+  position: fixed;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: -3px;
+  cursor: grab;
+  user-select: none;
+  z-index: 30;
+}
+
+.block-handle.is-visible {
+  display: flex;
+}
+
+.block-handle:hover {
+  color: var(--text);
+  background: var(--soft);
+}
+
+.block-handle:active {
+  cursor: grabbing;
+}
+
+/* Card 26: mermaid split view — source textarea left, live preview right
+   (spec 04 "code rendered as diagram"). */
+.editor-mermaid__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.editor-mermaid__source {
+  min-height: 160px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.7;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.editor-mermaid__source:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.editor-mermaid__preview {
+  min-height: 160px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  padding: var(--space-3);
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.editor-mermaid__preview svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Card 26: the language picker sits on the bar above the code block (the
+   bar layout itself is the shared .page-content rule in content.css — the
+   editor root carries both classes). */
+.editor-code__language {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-size-xs);
+}
+
+.editor-code__language:focus {
+  outline: none;
+  border-color: var(--accent);
+  color: var(--text);
+}

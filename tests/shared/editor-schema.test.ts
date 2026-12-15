@@ -345,9 +345,10 @@ describe('editor schema (card 19)', () => {
 
   it('validateDoc rejects unknown nodes, unknown marks and malformed content', () => {
     const rejects: unknown[] = [
-      // Node types of later cards (images, panels, mermaid). Tables became
-      // part of the schema with card 22 and are covered by `kitchenSink`.
-      { type: 'doc', content: [{ type: 'mermaid' }] },
+      // Node types no card has introduced ('embed' stays a probe). The
+      // card 19 "later cards" list has since been delivered: tables (22),
+      // panels and mermaid (25/26) are part of the schema now.
+      { type: 'doc', content: [{ type: 'embed' }] },
       // The comment mark belongs to card 24.
       {
         type: 'doc',

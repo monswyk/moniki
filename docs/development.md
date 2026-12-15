@@ -487,3 +487,14 @@ repository, is never committed, copied in or printed.
 - Tests: schema accepts all three and rejects panel-in-panel, a block-positioned status, a missing summary and an empty body; 14 web tests (slash inserts, kind change, unwrap keeps content, status popover, Enter-exits, toggle mirroring, read-view `<details>`); JSON → Y.Doc → JSON via the production conversion functions.
 - Decisions: `details` content is `detailsSummary detailsContent` (ProseMirror renders exactly one content hole); status is inline, so no blockId (spec 04); colour fallback grey, kind fallback info unchanged; popover placed CSS-absolute instead of pulling in @floating-ui.
 - Open points: no markdown shortcuts for panel/details/status (not requested); toc and mermaid follow under card 26.
+
+## 2026-12-15 — Moniki 26: Custom blocks B (toc, mermaid, code languages, block handle)
+
+- two new shared nodes: toc (atom, no attrs — the node view renders the document's live nested H1–H4 list with `#<blockId>` links) and mermaid (block, `code` attr); both join the blockId types and the panel-content enumeration.
+- mermaid: the library enters the bundle only through the dynamic import in mermaid-render.ts (separate chunk, spec 09 code-split) with `securityLevel: 'strict'`; editor shows the 500 ms-debounced textarea/preview split, the read view the rendered SVG; broken sources show an inline i18n message and never throw.
+- code blocks: language picker (32 common languages + "plain" + Automatic) in the edit node view, copy button in the read view; grammars beyond lowlight's common set load per language from highlight.js, and the read view waits for them before first paint.
+- block handle: own ProseMirror plugin instead of @tiptap/extension-drag-handle (that release pulls a second y-tiptap binding next to our y-prosemirror stack); a ⋮⋮ grip floats left of the hovered top-level block, dragging moves it, Alt+Shift+↑/↓ moves the current one (spec 04 keyboard alternative).
+- the read-view right sidebar gained a scroll spy (section at the 96 px reading line; a `#<blockId>` hash wins until the next scroll).
+- new dependencies: mermaid 12.4.1 (MIT), highlight.js 11.13.0 (BSD-3-Clause, explicit for the on-demand grammars); i18n: 45 new editor keys incl. the language names.
+- Tests: schema/Yjs round trip for both nodes, live toc order and nesting, lazy chunk not imported without a mermaid node, mermaid error message, language attr change, Alt+Shift+↓ move; slash inventories updated (card-mandated menu growth).
+- Open points: the HTML5 drag path only runs in real browsers (jsdom cannot measure coords); the mermaid chunk's share of the 300 ms LAN budget is unmeasured.

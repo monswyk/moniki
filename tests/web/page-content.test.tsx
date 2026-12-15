@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { Editor, type JSONContent } from '@tiptap/core';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
+import { renderWithProviders } from './helpers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { coreExtensions } from '../../src/shared/editor/extensions';
 import { PageContent } from '../../src/web/components/PageContent';
@@ -98,7 +99,9 @@ afterEach(cleanup);
 
 describe('PageContent (card 19)', () => {
   it('renders headings with the blockId as anchor id', () => {
-    const { container } = render(<PageContent contentJson={JSON.stringify(sampleDoc)} />);
+    const { container } = renderWithProviders(
+      <PageContent contentJson={JSON.stringify(sampleDoc)} />,
+    );
     const heading = container.querySelector('h2');
     expect(heading?.textContent).toBe('Anchored heading');
     expect(heading?.id).toBe(HEADING_ID);
@@ -106,28 +109,41 @@ describe('PageContent (card 19)', () => {
     expect(container.querySelector('p')?.getAttribute('data-block-id')).toBe(PARAGRAPH_ID);
   });
 
-  it('renders code with the language class and lowlight token classes', () => {
-    const { container } = render(<PageContent contentJson={JSON.stringify(sampleDoc)} />);
-    const code = container.querySelector('pre code');
-    expect(code?.className).toContain('language-javascript');
+  it('renders code with the language class and lowlight token classes', async () => {
+    const { container } = renderWithProviders(
+      <PageContent contentJson={JSON.stringify(sampleDoc)} />,
+    );
+    // The code block carries the card 26 read-view node view (copy button
+    // bar); its React tree mounts one scheduler tick after the editor.
+    await waitFor(() => {
+      expect(container.querySelector('pre code')?.className).toContain('language-javascript');
+    });
     // The lowlight decoration plugin of the read-only view highlights tokens.
+    const code = container.querySelector('pre code');
     expect(code?.querySelector('span.hljs-keyword')?.textContent).toBe('const');
+    expect(container.querySelector('.editor-code__copy')?.textContent).toBe('Copy code');
   });
 
   it('renders the task list and stays non-editable', () => {
-    const { container } = render(<PageContent contentJson={JSON.stringify(sampleDoc)} />);
+    const { container } = renderWithProviders(
+      <PageContent contentJson={JSON.stringify(sampleDoc)} />,
+    );
     const item = container.querySelector('ul[data-type="taskList"] li');
     expect(item?.getAttribute('data-checked')).toBe('true');
     expect(container.querySelector('.ProseMirror')?.getAttribute('contenteditable')).toBe('false');
   });
 
   it('renders nothing for a document outside the schema (legacy rows)', () => {
-    const { container } = render(<PageContent contentJson='{"type":"doc","content":[1]}' />);
+    const { container } = renderWithProviders(
+      <PageContent contentJson='{"type":"doc","content":[1]}' />,
+    );
     expect(container.innerHTML).toBe('');
   });
 
-  it('renders the Page.dc.html fixture: panel, table, code and heading', () => {
-    const { container } = render(<PageContent contentJson={JSON.stringify(sampleDoc)} />);
+  it('renders the Page.dc.html fixture: panel, table, code and heading', async () => {
+    const { container } = renderWithProviders(
+      <PageContent contentJson={JSON.stringify(sampleDoc)} />,
+    );
     // The info panel of the screen: kind-styled box, icon tile, rich body.
     const panel = container.querySelector('div.editor-panel');
     expect(panel?.getAttribute('data-kind')).toBe('info');
@@ -144,8 +160,11 @@ describe('PageContent (card 19)', () => {
       'Purpose',
     ]);
     expect(wrapper?.querySelector('tbody td')?.textContent).toBe('DATABASE_URL');
-    // Code and heading stay part of the same fixture assertion.
-    expect(container.querySelector('pre code')?.className).toContain('language-javascript');
+    // Code and heading stay part of the same fixture assertion (the code
+    // block node view mounts one scheduler tick after the editor).
+    await waitFor(() => {
+      expect(container.querySelector('pre code')?.className).toContain('language-javascript');
+    });
     expect(container.querySelector('h2')?.textContent).toBe('Anchored heading');
   });
 });

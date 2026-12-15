@@ -4,7 +4,7 @@ import { AppLayout } from '../components/AppLayout';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { NavTree } from '../components/NavTree';
 import { NodeActionsProvider } from '../components/node-actions';
-import { PageInfoPanel, usePageToc } from '../components/page-info-panel';
+import { PageInfoPanel, usePageToc, useTocScrollSpy } from '../components/page-info-panel';
 import { isVersionsView, pageIdFromPath, parseVersionsView } from '../components/versions-state';
 
 /**
@@ -27,7 +27,10 @@ export function TenantPage() {
   const tenantName = me.data?.tenant?.name ?? tenantKey ?? '';
   const userName = me.data?.user.name ?? '';
   const toc = usePageToc();
-  const activeId = location.hash.replace('#', '');
+  // Scroll spy with hash override (card 26): while reading, the section at
+  // the reading line is highlighted; a `#<blockId>` deep link or sidebar
+  // click wins until the next scroll.
+  const activeId = useTocScrollSpy(toc, location.hash.replace('#', ''));
   const pageId = pageIdFromPath(location.pathname);
   const versionsView =
     pageId !== null ? parseVersionsView(location.search) : ({ kind: 'page' } as const);
@@ -35,7 +38,7 @@ export function TenantPage() {
   const rightPanel = showHistory ? (
     <HistoryPanel pageId={pageId} view={versionsView} />
   ) : toc.length > 0 ? (
-    <PageInfoPanel items={toc} activeId={activeId !== '' ? activeId : undefined} />
+    <PageInfoPanel items={toc} activeId={activeId} />
   ) : undefined;
   return (
     <NodeActionsProvider>

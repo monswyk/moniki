@@ -344,10 +344,11 @@ describe('table editing UX (card 22)', () => {
     typeStr(editor, '/table');
     const popup = await screen.findByRole('listbox', { name: t('editor:slashMenuLabel') });
     // U7: rows show title + hint, so the title element carries the label.
+    // Since card 26 the query "/table" also matches "Table of contents".
     const titles = Array.from(popup.querySelectorAll('.slash-menu__title')).map(
       (button) => button.textContent,
     );
-    expect(titles).toEqual([t('editor:table')]);
+    expect(titles).toEqual([t('editor:table'), t('editor:toc')]);
 
     fireEvent.keyDown(editor.view.dom, { key: 'Enter' });
     await waitFor(() => expect(nodeNames(editor.getJSON())).toContain('table'));

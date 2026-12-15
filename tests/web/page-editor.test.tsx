@@ -178,7 +178,7 @@ describe('PageEditor (card 20)', () => {
     await waitFor(() => expect(nodeNames(rule.getJSON())).toContain('horizontalRule'));
   });
 
-  it('every block of card 20, the card 22 table and the card 25 custom blocks are offered', () => {
+  it('every block of card 20, the card 22 table, the card 25 custom blocks and the card 26 blocks are offered', () => {
     const ids = slashItems(t).map((item) => item.id);
     expect(ids).toEqual([
       'heading1',
@@ -192,10 +192,12 @@ describe('PageEditor (card 20)', () => {
       'codeBlock',
       'divider',
       'table',
+      'toc',
       'panelInfo',
       'panelNote',
       'panelWarning',
       'panelSuccess',
+      'mermaid',
       'details',
       'status',
     ]);

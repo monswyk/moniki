@@ -371,11 +371,12 @@ describe('Page services over HTTP', () => {
     const create = async (payload: object) =>
       await app.inject({ method: 'POST', url: '/api/pages', payload, headers: { cookie } });
 
-    // A node type of a later card is refused before anything is written.
+    // A node type no card has introduced is refused before anything is
+    // written (mermaid itself joined the schema with card 26).
     const bad = await create({
       bookId,
       title: 'Bad Content',
-      contentJson: { type: 'doc', content: [{ type: 'mermaid' }] },
+      contentJson: { type: 'doc', content: [{ type: 'embed' }] },
     });
     expect(bad.statusCode).toBe(400);
     expect(errorCode(bad)).toBe('validation_error');
@@ -804,7 +805,8 @@ describe('pages.publish (card 20)', () => {
     const bad = await app.inject({
       method: 'POST',
       url: `/api/pages/${created.id}/publish`,
-      payload: { contentJson: { type: 'doc', content: [{ type: 'mermaid' }] } },
+      // 'embed' is no schema node (mermaid became one with card 26).
+      payload: { contentJson: { type: 'doc', content: [{ type: 'embed' }] } },
       headers: { cookie },
     });
     expect(bad.statusCode).toBe(400);

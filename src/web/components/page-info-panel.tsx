@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -94,4 +94,70 @@ export function PageInfoPanel({ items, activeId }: { items: TocItem[]; activeId?
       </section>
     </div>
   );
+}
+
+/**
+ * Scroll spy (card 26): index of the section the reader is at — the last
+ * heading whose top has passed the reading line, the first section before
+ * the reader reaches any line.
+ */
+export function spyActiveIndex(tops: number[], linePx: number): number {
+  let index = 0;
+  for (let i = 0; i < tops.length; i++) {
+    const top = tops[i];
+    if (top !== undefined && top <= linePx) {
+      index = i;
+    } else {
+      break;
+    }
+  }
+  return index;
+}
+
+/** Distance from the viewport top that marks a section as current. */
+const SPY_LINE_PX = 96;
+
+/**
+ * The TOC's current section: the scroll spy tracks the content while the
+ * reader scrolls; a `#<blockId>` hash (direct link or sidebar click) wins
+ * until the next scroll movement takes over again.
+ */
+export function useTocScrollSpy(items: TocItem[], hashId: string): string | undefined {
+  const [hashActive, setHashActive] = useState(hashId);
+  const [spyId, setSpyId] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (hashId !== '') {
+      setHashActive(hashId);
+    }
+  }, [hashId]);
+  useEffect(() => {
+    if (items.length === 0) {
+      setSpyId(undefined);
+      return;
+    }
+    const update = (): void => {
+      const tops: number[] = [];
+      const ids: string[] = [];
+      for (const item of items) {
+        const element = document.getElementById(item.id);
+        if (element !== null) {
+          tops.push(element.getBoundingClientRect().top);
+          ids.push(item.id);
+        }
+      }
+      setSpyId(ids.length === 0 ? undefined : ids[spyActiveIndex(tops, SPY_LINE_PX)]);
+    };
+    update();
+    const onScroll = (): void => {
+      // Reading beats linking: any scroll hands the highlight to the spy.
+      setHashActive('');
+      update();
+    };
+    // Capture: the scroll container is the main column, not the window.
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, [items]);
+  return hashActive !== '' ? hashActive : spyId;
 }

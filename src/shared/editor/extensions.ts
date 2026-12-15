@@ -11,8 +11,10 @@ import { BlockId } from './blockId.js';
 import { Attachment } from './attachment.js';
 import { DetailsContent, DetailsSummary, MonikiDetails } from './details.js';
 import { MonikiImage } from './image.js';
+import { MonikiMermaid } from './mermaid.js';
 import { MonikiPanel } from './panel.js';
 import { MonikiStatus } from './status.js';
+import { MonikiToc } from './toc.js';
 
 /**
  * The shared editor schema (docs/spec/04 "Editor schema", card 19): one
@@ -31,8 +33,10 @@ export const HEADING_LEVELS: Level[] = [1, 2, 3, 4];
 const EXTERNAL_PROTOCOLS = ['http', 'https'];
 
 /** One lowlight instance for every schema consumer — grammar registration is
- * module-global anyway, and `common` is the standard language set. */
-const lowlight = createLowlight(common);
+ * module-global anyway, and `common` is the standard language set. The web
+ * client registers further grammars into it lazily (card 26,
+ * `code-languages.ts`). */
+export const lowlight = createLowlight(common);
 
 export interface CoreExtensionsOptions {
   /** `false` leaves undo/redo out of the schema — the collaboration view
@@ -51,6 +55,16 @@ export interface CoreExtensionsOptions {
    * surface passes one (the click popover). The read-only view renders the
    * plain `span.editor-status` pill. */
   statusNodeView?: NodeViewRenderer;
+  /** Node view factory for the toc block (card 26): it renders the live
+   * heading list of the document. Every web surface passes one; DOM-less
+   * consumers render the empty container markup. */
+  tocNodeView?: NodeViewRenderer;
+  /** Node view factory for the mermaid block (card 26): split editor
+   * (source + debounced preview) and rendered SVG in the read view. */
+  mermaidNodeView?: NodeViewRenderer;
+  /** Node view factory for the code block (card 26): adds the language
+   * picker (edit) and the copy button (read) around the highlighted code. */
+  codeBlockNodeView?: NodeViewRenderer;
 }
 
 function headingExtension(options: CoreExtensionsOptions): Extensions[number] {
@@ -88,6 +102,22 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     options.statusNodeView === undefined
       ? MonikiStatus
       : MonikiStatus.extend({ addNodeView: () => options.statusNodeView ?? null });
+  // Same seam for the code block (card 26): the web surfaces wrap the
+  // highlighted `pre` in the language picker / copy button bar.
+  const codeBlock =
+    options.codeBlockNodeView === undefined
+      ? CodeBlockLowlight.configure({ lowlight, defaultLanguage: null })
+      : CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }).extend({
+          addNodeView: () => options.codeBlockNodeView ?? null,
+        });
+  const toc =
+    options.tocNodeView === undefined
+      ? MonikiToc
+      : MonikiToc.extend({ addNodeView: () => options.tocNodeView ?? null });
+  const mermaid =
+    options.mermaidNodeView === undefined
+      ? MonikiMermaid
+      : MonikiMermaid.extend({ addNodeView: () => options.mermaidNodeView ?? null });
   return [
     StarterKit.configure({
       // Heading is configured separately so the anchor-id rendering can be
@@ -106,7 +136,7 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     Highlight,
     TaskList,
     TaskItem.configure({ nested: true }),
-    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    codeBlock,
     // Tables (card 22, docs/spec/04): header rows are plain tableHeader
     // cells, column widths live in the cells' `colwidth` attr and the
     // column-resize plugin only runs while the editor is editable, so the
@@ -130,6 +160,10 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     DetailsSummary,
     DetailsContent,
     status,
+    // Custom blocks B (docs/spec/04, card 26): the table of contents and the
+    // mermaid diagram block.
+    toc,
+    mermaid,
     BlockId,
   ];
 }
