@@ -171,4 +171,43 @@ describe('useTheme hook', () => {
     act(() => setSystemDark(false));
     expect(result.current.theme).toBe('lavendel');
   });
+
+  it('a settings tile click defines only its own polarity while following', () => {
+    const { result } = renderHook(() => useTheme());
+    expect(result.current.theme).toBe('monikihell');
+
+    // Follow system is on and the OS is light: the dark click keeps
+    // following and repaints nothing — it only defines the dark half.
+    act(() => result.current.selectTheme('mitternacht'));
+    expect(result.current.preference.mode).toBe('system');
+    expect(result.current.theme).toBe('monikihell');
+    act(() => setSystemDark(true));
+    expect(result.current.theme).toBe('mitternacht');
+    act(() => setSystemDark(false));
+    expect(result.current.theme).toBe('monikihell');
+
+    // The light click replaces the light half (and is what a light OS shows).
+    act(() => result.current.selectTheme('sand'));
+    expect(result.current.theme).toBe('sand');
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEYS.theme) ?? '{}')).toEqual({
+      mode: 'system',
+      theme: 'sand',
+      lightTheme: 'sand',
+      darkTheme: 'mitternacht',
+    });
+  });
+
+  it('a manual tile click is the explicit choice setTheme records', () => {
+    const { result } = renderHook(() => useTheme());
+    act(() => result.current.setFollowSystem(false));
+    act(() => result.current.selectTheme('fjord'));
+    expect(result.current.theme).toBe('fjord');
+    expect(result.current.preference.mode).toBe('manual');
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEYS.theme) ?? '{}')).toEqual({
+      mode: 'manual',
+      theme: 'fjord',
+      lightTheme: 'monikihell',
+      darkTheme: 'fjord',
+    });
+  });
 });

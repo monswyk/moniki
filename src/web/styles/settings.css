@@ -1,0 +1,265 @@
+/**
+ * Settings area (card U8, Themes.dc.html + the settings menu of
+ * Tenants.dc.html — literal sizes from those screens). Colors only through
+ * the theme role variables; the theme-tile previews carry their own
+ * `data-theme`, so the tokens.css block of the offered theme resolves inside
+ * them (the mini preview paints in the theme's own colours).
+ */
+
+.settings-shell {
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* Header (Themes.dc.html: 56 px, wordmark + muted "/ Settings", hairline) */
+.settings-header {
+  align-items: center;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex: none;
+  gap: 12px;
+  height: 56px;
+  padding: 0 20px;
+}
+
+.settings-header__context {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+/* Menu column (screen: flex 0 1 240 px, --side ground, right hairline) */
+.settings-nav {
+  background: var(--side);
+  border-right: 1px solid var(--border);
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 1 240px;
+  flex-direction: column;
+  font-size: 14px;
+  gap: 2px;
+  min-width: 0;
+  padding: 20px 12px;
+}
+
+.settings-nav__item {
+  align-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  display: flex;
+  height: 34px;
+  padding: 0 12px;
+}
+
+.settings-nav__item.is-active {
+  background: var(--soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings-nav__group {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 18px 12px 6px;
+  text-transform: uppercase;
+}
+
+/* Content area (screen: flex 999 1 640 px, --panel, 40/48/56 padding) */
+.settings-main {
+  background: var(--panel);
+  box-sizing: border-box;
+  display: flex;
+  flex: 999 1 640px;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+  padding: 40px 48px 56px;
+}
+
+.settings-page-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-page-title h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.settings-page-title p {
+  color: var(--muted);
+  font-size: 15px;
+  margin: 0;
+}
+
+/* Theme picker (screen sections: 11 px uppercase label + 180 px tile grid) */
+.theme-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-section__label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.theme-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+
+.theme-tile {
+  background: var(--card);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 8px 12px;
+  text-align: left;
+}
+
+.theme-tile[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.theme-tile__name {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.theme-preview {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: flex;
+  height: 84px;
+  overflow: hidden;
+}
+
+.theme-preview__side {
+  background: var(--side);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px;
+  width: 34%;
+}
+
+.theme-preview__panel {
+  background: var(--panel);
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 10px;
+}
+
+.theme-preview__bar {
+  border-radius: 3px;
+  height: 5px;
+}
+
+.theme-preview__bar--title {
+  background: var(--text);
+  height: 7px;
+  width: 60%;
+}
+
+.theme-preview__bar--muted {
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+.theme-preview__bar--dim {
+  background: var(--muted);
+  opacity: 0.7;
+}
+
+.theme-preview__bar--soft {
+  background: var(--soft);
+}
+
+.theme-preview__bar--accent {
+  background: var(--accent);
+  margin-top: 2px;
+}
+
+.theme-preview__bar--w28 {
+  width: 28%;
+}
+
+.theme-preview__bar--w55 {
+  width: 55%;
+}
+
+.theme-preview__bar--w70 {
+  width: 70%;
+}
+
+.theme-preview__bar--w75 {
+  width: 75%;
+}
+
+.theme-preview__bar--w85 {
+  width: 85%;
+}
+
+.theme-preview__bar--w90 {
+  width: 90%;
+}
+
+/* Follow-system card (screen: --card ground, 18/20 padding, radius 12) */
+.follow-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.follow-card__label {
+  align-items: center;
+  display: flex;
+  font-size: 15px;
+  font-weight: 500;
+  gap: 12px;
+}
+
+.follow-card__label input[type='checkbox'] {
+  accent-color: var(--brand-green);
+  height: 18px;
+  margin: 0;
+  width: 18px;
+}
+
+.follow-card__hint {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0 0 0 30px;
+}

@@ -168,6 +168,14 @@ export interface ThemeController {
   /** Switch between the current light and dark theme (header moon button). */
   toggleTheme: () => void;
   setFollowSystem: (follow: boolean) => void;
+  /**
+   * Tile selection in the settings picker (card U8). With follow system off
+   * this is the same explicit choice `setTheme` records. With follow system
+   * on the click only defines the theme of its own polarity for the OS
+   * switch (a dark tile sets `darkTheme`, a light tile sets `lightTheme`)
+   * and keeps following.
+   */
+  selectTheme: (theme: ThemeId) => void;
 }
 
 /**
@@ -231,6 +239,17 @@ function useLocalThemeController(
           ),
         ),
       setFollowSystem: (follow) => change({ ...preference, mode: follow ? 'system' : 'manual' }),
+      selectTheme: (next) =>
+        change(
+          preference.mode === 'system'
+            ? {
+                ...preference,
+                theme: next,
+                lightTheme: isDarkTheme(next) ? preference.lightTheme : next,
+                darkTheme: isDarkTheme(next) ? next : preference.darkTheme,
+              }
+            : preferenceWithChoice(preference, next),
+        ),
     },
     applyExternal: (next) => setPreference(next),
   };

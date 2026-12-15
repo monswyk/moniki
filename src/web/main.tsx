@@ -11,6 +11,7 @@ import './styles/layout.css';
 import './styles/nav.css';
 import './styles/content.css';
 import './styles/editor.css';
+import './styles/settings.css';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';

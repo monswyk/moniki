@@ -12,6 +12,7 @@ import { NewOrganizationPage, OrganizationPage, TenantRootPage } from './pages/o
 import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
+import { AppearancePage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
 
 /**
  * Keeps the UI language in sync with spec 07: the user locale from
@@ -126,6 +127,21 @@ export function AppRoutes() {
           <Route path="b/:bookId" element={<BookPage />} />
           <Route path="c/:chapterId" element={<ChapterPage />} />
           <Route path="page/:pageParam" element={<PageView />} />
+        </Route>
+        <Route
+          path="/settings"
+          element={
+            <RequireAuth>
+              <SettingsLayout />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<Navigate to="/settings/appearance" replace />} />
+          <Route path="appearance" element={<AppearancePage />} />
+          <Route path="defaults" element={<TenantDefaultsPage />} />
+          {/* Menu entries whose page is not built yet (cards U9-U12) render
+              nothing — the card forbids placeholder pages. */}
+          <Route path="*" element={<></>} />
         </Route>
         <Route path="*" element={<NotFoundOrLogin />} />
       </Routes>

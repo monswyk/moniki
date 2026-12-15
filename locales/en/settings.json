@@ -1,0 +1,30 @@
+{
+  "account": "My account",
+  "apiTokens": "API tokens",
+  "appearance": "Appearance",
+  "appearanceSub": "The theme applies to you alone. The tenant administration sets the default for everyone.",
+  "fonts": "Fonts",
+  "followSystem": "Follow system",
+  "followSystemHint": "Light and dark switch with the operating system, each with the last chosen light and dark theme.",
+  "groupDark": "Dark",
+  "groupInstance": "Instance",
+  "groupLight": "Light",
+  "groupTenant": "Tenant",
+  "language": "Language",
+  "navLabel": "Settings",
+  "tenantDefaults": "Default theme and font",
+  "tenantDefaultsTitle": "Default for the tenant",
+  "tenants": "Tenants",
+  "themeName": {
+    "moniki": "Moniki dunkel",
+    "fjord": "Fjord",
+    "mitternacht": "Mitternacht",
+    "kupfer": "Kupfer",
+    "monikihell": "Moniki hell",
+    "salbei": "Salbei",
+    "sand": "Sand",
+    "lavendel": "Lavendel"
+  },
+  "title": "Settings",
+  "users": "Users and groups"
+}
