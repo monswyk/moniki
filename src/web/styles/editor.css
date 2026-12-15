@@ -16,7 +16,85 @@
   color: var(--muted);
 }
 
-/* Slash menu popup (mounted next to the editor). */
+/* Persistent formatting toolbar (U7, Editor.dc.html): 48 px bar on `side`
+   above the editing surface — block-type select, hairline separator and
+   32 px icon buttons. Stays pinned while the document scrolls. */
+.editor-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  height: 48px;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--border);
+  background: var(--side);
+  overflow-x: auto;
+}
+
+.editor-topbar__block {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.editor-topbar__select {
+  height: 32px;
+  padding: 0 26px 0 var(--space-3) /* room for the chevron */;
+  border: 0;
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  appearance: none;
+  cursor: pointer;
+}
+
+.editor-topbar__chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--text);
+}
+
+.editor-topbar__separator {
+  width: 1px;
+  height: 20px;
+  flex: none;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+.editor-topbar__button {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.editor-topbar__button:hover {
+  background: var(--soft);
+}
+
+.editor-topbar__button.is-active {
+  background: var(--soft);
+  color: var(--text);
+}
+
+/* Slash menu popup (mounted next to the editor), per Editor.dc.html:
+   320 px wide listbox of icon-tile rows. */
 .slash-menu {
   position: absolute;
   top: 0;
@@ -24,66 +102,112 @@
   z-index: var(--z-popover, 60);
   display: flex;
   flex-direction: column;
-  min-width: 14rem;
+  gap: var(--space-1);
+  width: 320px;
   max-height: 18rem;
   overflow-y: auto;
-  padding: var(--space-1);
+  padding: 6px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 12px;
   background: var(--card);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--slash-shadow);
 }
 
 .slash-menu__item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   width: 100%;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: none;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--text);
-  font-size: var(--font-size-sm);
   text-align: left;
   cursor: pointer;
 }
 
 .slash-menu__item.is-selected {
   background: var(--soft);
-  color: var(--text);
 }
 
-/* Bubble toolbar over the selection. */
+.slash-menu__tile {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.slash-menu__col {
+  display: flex;
+  flex-direction: column;
+}
+
+.slash-menu__title {
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+.slash-menu__hint {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+/* Bubble toolbar over the selection (Editor.dc.html): 4 px padding,
+   radius 10, `card` ground, 30 px glyph/icon buttons, `soft` active. */
 .bubble-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1);
+  gap: 2px;
+  padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--card);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--bubble-shadow);
 }
 
 .bubble-toolbar__button {
-  padding: 2px var(--space-2);
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   background: none;
-  color: var(--text);
+  color: var(--muted);
+  font: inherit;
   font-size: var(--font-size-sm);
   cursor: pointer;
-  white-space: nowrap;
+}
+
+.bubble-toolbar__button:hover {
+  background: var(--soft);
 }
 
 .bubble-toolbar__button.is-active {
   background: var(--soft);
-  color: var(--accent);
+  color: var(--text);
 }
 
-.bubble-toolbar__separator {
-  width: 1px;
-  height: 1.25rem;
-  background: var(--border);
+.bubble-toolbar__button--bold {
+  font-weight: 700;
+}
+
+.bubble-toolbar__button--italic {
+  font-style: italic;
+}
+
+.bubble-toolbar__button--code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
 }
 
 /* Inline title editing. */
@@ -111,6 +235,35 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* Connection/save state of the edit header (Editor.dc.html): 8 px dot plus
+   13 px muted text; today only the save half exists (the connection state
+   arrives with the collaboration card). */
+.page-edit-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: auto /* keeps the buttons right of the state line */;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.page-edit-status__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--saved-dot);
+}
+
+.page-edit-status__dot.is-unsaved {
+  background: var(--muted);
+}
+
+/* Selection on the editing surface (Editor.dc.html): accent at 32 %. */
+.page-editor ::selection {
+  background: var(--selection-editor);
 }
 
 /* Table menu over the cursor's table (card 22); same shell as the bubble

@@ -343,7 +343,10 @@ describe('table editing UX (card 22)', () => {
     const editor = makeEditor();
     typeStr(editor, '/table');
     const popup = await screen.findByRole('listbox', { name: t('editor:slashMenuLabel') });
-    const titles = Array.from(popup.querySelectorAll('button')).map((button) => button.textContent);
+    // U7: rows show title + hint, so the title element carries the label.
+    const titles = Array.from(popup.querySelectorAll('.slash-menu__title')).map(
+      (button) => button.textContent,
+    );
     expect(titles).toEqual([t('editor:table')]);
 
     fireEvent.keyDown(editor.view.dom, { key: 'Enter' });

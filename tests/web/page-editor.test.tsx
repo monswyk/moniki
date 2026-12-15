@@ -102,7 +102,10 @@ describe('PageEditor (card 20)', () => {
     const editor = makeEditor();
     typeStr(editor, '/head');
     const popup = await screen.findByRole('listbox', { name: t('editor:slashMenuLabel') });
-    const titles = Array.from(popup.querySelectorAll('button')).map((b) => b.textContent);
+    // U7: rows show title + hint, so the title element carries the label.
+    const titles = Array.from(popup.querySelectorAll('.slash-menu__title')).map(
+      (b) => b.textContent,
+    );
     expect(titles).toEqual([
       t('editor:heading1'),
       t('editor:heading2'),
@@ -211,7 +214,12 @@ describe('PageEditor (card 20)', () => {
     instance.commands.setTextSelection({ from: 1, to: 8 });
 
     await waitFor(() => expect(document.querySelector('.bubble-toolbar')).not.toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: t('editor:bold') }));
+    // U7 added the top toolbar, which carries a Bold button too — the click
+    // must target the bubble's one.
+    const bold = document
+      .querySelector('.bubble-toolbar')
+      ?.querySelector(`[aria-label="${t('editor:bold')}"]`);
+    fireEvent.click(bold as Element);
 
     await waitFor(() => {
       expect(JSON.stringify(instance.getJSON())).toContain('"bold"');

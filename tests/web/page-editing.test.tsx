@@ -158,7 +158,7 @@ describe('page edit mode (card 20)', () => {
     await enterEditViaKey();
     await makeDirty();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     const dialog = await screen.findByTestId('discard-dialog');
     expect(dialog.textContent).toContain('Discard unsaved changes?');
 
@@ -166,7 +166,7 @@ describe('page edit mode (card 20)', () => {
     await waitFor(() => expect(screen.queryByTestId('discard-dialog')).toBeNull());
     expect(screen.getByTestId('page-editor')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await screen.findByTestId('discard-dialog');
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByTestId('page-editor')).toBeNull());

@@ -131,6 +131,78 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
   return items;
 }
 
+/** Popup geometry per item (Editor.dc.html slash list): a 32 px icon tile,
+ * the title and a 12 px muted hint. Paths follow the screen's stroke-2
+ * round-cap style — `table`, `image`, the lists and the code block are the
+ * screen's own `tools` geometry; the rest draw the same idea. */
+const SLASH_ICONS: Record<string, string[]> = {
+  heading1: ['M6 5v14M18 5v14M6 12h12'],
+  heading2: ['M6 5v14M18 5v14M6 12h12'],
+  heading3: ['M6 5v14M18 5v14M6 12h12'],
+  heading4: ['M6 5v14M18 5v14M6 12h12'],
+  bulletList: ['M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'],
+  orderedList: ['M10 6h10M10 12h10M10 18h10M4 4v4M3 18h3l-3 3h3'],
+  taskList: ['M4 5h5v5H4zM13 7h7M4 14h5v5H4zM13 16h7'],
+  quote: ['M5 5v14', 'M10 8h10M10 12h10M10 16h6'],
+  codeBlock: ['m9 8-5 4 5 4M15 8l5 4-5 4'],
+  divider: ['M4 12h16'],
+  table: ['M3 5h18v14H3zM3 10h18M9 5v14'],
+  image: ['M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01'],
+  file: ['M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z', 'M13 3v6h6'],
+};
+
+/** Hint line of each row — the `editor:*` key of the 12 px muted text.
+ * The keys reach `t()` through the map lookup, hence the declaration line. */
+// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile
+const SLASH_HINT_KEYS: Record<string, string> = {
+  heading1: 'editor:hintHeading1',
+  heading2: 'editor:hintHeading2',
+  heading3: 'editor:hintHeading3',
+  heading4: 'editor:hintHeading4',
+  bulletList: 'editor:hintBulletList',
+  orderedList: 'editor:hintOrderedList',
+  taskList: 'editor:hintTaskList',
+  quote: 'editor:hintQuote',
+  codeBlock: 'editor:hintCodeBlock',
+  divider: 'editor:hintDivider',
+  table: 'editor:hintTable',
+  image: 'editor:hintImage',
+  file: 'editor:hintFile',
+};
+
+/** Fills one slash row with icon tile + title column (plain DOM APIs keep
+ * the imperative renderer React-free; markup per Editor.dc.html slash list). */
+function fillSlashRow(row: HTMLElement, title: string, hint: string, iconPaths: string[]): void {
+  const tile = document.createElement('span');
+  tile.className = 'slash-menu__tile';
+  tile.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  for (const d of iconPaths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  tile.appendChild(svg);
+  const col = document.createElement('span');
+  col.className = 'slash-menu__col';
+  const titleEl = document.createElement('span');
+  titleEl.className = 'slash-menu__title';
+  titleEl.textContent = title;
+  const hintEl = document.createElement('span');
+  hintEl.className = 'slash-menu__hint';
+  hintEl.textContent = hint;
+  col.append(titleEl, hintEl);
+  row.append(tile, col);
+}
+
 /** Substring filter on the label, case-insensitive; empty query keeps all. */
 export function filterSlashItems(items: SlashItem[], query: string): SlashItem[] {
   const needle = query.trim().toLowerCase();
@@ -176,7 +248,12 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
       row.className = index === selected ? 'slash-menu__item is-selected' : 'slash-menu__item';
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(index === selected));
-      row.textContent = item.title;
+      fillSlashRow(
+        row,
+        item.title,
+        t(SLASH_HINT_KEYS[item.id] ?? 'editor:slashMenuLabel'),
+        SLASH_ICONS[item.id] ?? [],
+      );
       // mousedown with preventDefault keeps the editor selection alive.
       row.addEventListener('mousedown', (event) => {
         event.preventDefault();

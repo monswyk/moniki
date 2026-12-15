@@ -246,6 +246,19 @@ export function PageView() {
             onChange={(event) => setDraftTitle(event.target.value)}
           />
           <div className="page-editor-actions">
+            {/* Connection/save state (Editor.dc.html header): the dot line.
+              Today only the save half exists — the connection state joins
+              with the collaboration card; avatars are card 24's slot. */}
+            <span className="page-edit-status" data-testid="edit-status">
+              <span
+                className={dirty ? 'page-edit-status__dot is-unsaved' : 'page-edit-status__dot'}
+                aria-hidden="true"
+              />
+              {dirty ? t('editor:stateUnsaved') : t('editor:stateSaved')}
+            </span>
+            <button type="button" className="btn" onClick={onCancel}>
+              {t('editor:done')}
+            </button>
             <button
               type="button"
               className="btn btn--primary"
@@ -253,9 +266,6 @@ export function PageView() {
               onClick={onPublish}
             >
               {publish.isPending ? t('editor:publishing') : t('editor:publish')}
-            </button>
-            <button type="button" className="btn" onClick={onCancel}>
-              {t('editor:cancel')}
             </button>
           </div>
         </div>

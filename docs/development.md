@@ -398,3 +398,12 @@ repository, is never committed, copied in or printed.
 - Tokens: `--code-bg/-ink/-keyword/-string/-dim` and the screen's published-chip pair `--published-bg/-ink`; the design-token test pins them.
 - Tests: new page-read-view.test.tsx (badge, disabled Versions, Edit, meta line incl. name-less fallback and reader variant), Page.dc.html fixture (panel/table/code/heading) in page-content.test.tsx, panel schema cases, server assertions for the new fields.
 - Decisions: "Versions" is present but disabled with a hint until card 29 ships the version UI; the published chip uses the screen's teal pair over the README's generic success pair (README §Files lets the screen win). Open point: legacy pages without `updated_by` show only the version number.
+
+## 2026-12-15 — Moniki U7: Editor chrome per design (toolbar, bubble menu, slash menu, publish bar)
+
+- Edit-mode header now shows the save-state line (8 px dot + 13 px muted text; only the save half exists — connection state joins with the collaboration card) and the screen's buttons: "Done" secondary, "Publish" primary, secondary left of primary; no tags set.
+- New persistent 48 px formatting toolbar on `--side` (`format-toolbar.tsx`): block-type select (paragraph + H1–H4) with chevron, hairline separator, 32 px icon buttons for bold/italic/strike/lists/task/table/code block with aria-labels; the image button appears only with an upload context.
+- Bubble menu restyled per the screen: 4 px padding, radius 10, `card` ground, screen shadow (new `--bubble-shadow`), 30 px glyph/icon buttons, `soft` active state; the mark buttons kept their accessible names, block buttons moved out of the bubble (block types live in the top select; Mod-Alt shortcuts unchanged).
+- Slash menu: 320 px wide, radius 12, screen shadow (`--slash-shadow`), rows now carry a 32 px icon tile plus title (14/500) and a new 12 px muted hint line; keyboard navigation and aria-selected marking unchanged. Editor selection painted at accent 32 % (`--selection-editor`).
+- Tests: new editor-chrome.test.tsx (toolbar aria-labels, image button gating, block select, slash aria-selected/tile/hint, bubble names); slash title queries and the "Done" button name adapted in existing editor tests — card-mandated changes.
+- Decisions: toolbar/bubble icon geometry taken from the screen's `tools` paths, remaining icons drawn in the same stroke-2 style; the slash hint copy is new English wording. Open point: the screen draws the toolbar full-bleed across the shell; inside the existing app shell it spans the editor column.

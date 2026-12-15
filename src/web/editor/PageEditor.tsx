@@ -10,6 +10,7 @@ import { coreExtensions } from '../../shared/editor/extensions';
 import { ensureBlockIds } from '../../shared/editor/blockId';
 import { ImageNodeView } from './image-node-view';
 import { MediaUpload, mediaUploadApi, type MediaUploadOptions } from './media-upload';
+import { FormatToolbar } from './format-toolbar';
 import { SlashMenu } from './slash-menu';
 import { BubbleToolbar, applyLinkPrompt } from './toolbar';
 import { TableMenu, shouldShowTableMenu } from './table-menu';
@@ -209,6 +210,16 @@ export function PageEditor({
   }
   return (
     <div className="page-content page-editor" data-testid="page-editor">
+      <FormatToolbar
+        editor={editor}
+        onPickImage={
+          media === undefined
+            ? undefined
+            : () => {
+                mediaUploadApi(editor)?.openPicker('image');
+              }
+        }
+      />
       <EditorContent editor={editor} />
       <BubbleMenu editor={editor} shouldShow={shouldShowToolbar}>
         <BubbleToolbar editor={editor} />
