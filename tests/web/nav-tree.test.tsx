@@ -257,7 +257,7 @@ describe('overview pages', () => {
     await waitFor(() => expect(screen.getAllByText('Acme Org').length).toBe(2));
     expect(document.querySelector('.tiles')).not.toBeNull();
 
-    fireEvent.click(screen.getByLabelText('List view'));
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
     await waitFor(() => expect(document.querySelector('.rows')).not.toBeNull());
     expect(document.querySelector('.tiles')).toBeNull();
     expect(window.localStorage.getItem('moniki:overview:view-mode')).toBe('list');

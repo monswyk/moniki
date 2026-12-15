@@ -376,61 +376,199 @@
   }
 }
 
-/* Auth pages (login): centered card */
-.auth-shell {
-  align-items: center;
-  background: var(--bg);
-  display: grid;
+/* Login page (Login.dc.html): brand panel pinned to the `moniki` colours
+   on the left, sign-in form on the right; the columns wrap below each
+   other on narrow viewports (flex-wrap). */
+.login {
+  align-items: stretch;
+  background: var(--panel);
+  color: var(--text);
+  display: flex;
+  flex-wrap: wrap;
   min-height: 100vh;
-  padding: var(--space-4);
-  place-items: center;
+}
+
+.login-brand {
+  background: var(--brand-panel-bg);
+  box-sizing: border-box;
+  color: var(--brand-panel-text);
+  display: flex;
+  flex: 1 1 480px;
+  flex-direction: column;
+  gap: 48px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 56px 64px;
+}
+
+.login-brand .wordmark {
+  color: var(--brand-panel-text);
+  gap: 12px;
+}
+
+.login-brand__pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 460px;
+}
+
+.login-brand__pitch h1 {
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  margin: 0;
+}
+
+.login-brand__pitch p {
+  color: var(--brand-panel-muted);
+  font-size: 17px;
+  line-height: 1.65;
+  margin: 0;
+}
+
+.login-brand__points {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.login-brand__points li {
+  align-items: center;
+  color: var(--brand-panel-line);
+  display: flex;
+  font-size: 15px;
+  gap: 12px;
+}
+
+.login-brand__points .icon {
+  color: var(--brand-green);
+  flex: none;
+}
+
+.login-brand footer {
+  color: var(--brand-panel-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.login-form-area {
+  align-items: center;
+  box-sizing: border-box;
+  display: flex;
+  flex: 999 1 520px;
+  justify-content: center;
+  min-width: 0;
+  padding: 56px 32px;
 }
 
 .card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-8);
-  width: min(26rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 400px;
+  width: 100%;
 }
 
-.card > form {
-  display: grid;
-  gap: var(--space-4);
+.login-form__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.card label {
+.login-form__head h2 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.login-form__head p {
   color: var(--muted);
-  display: grid;
-  font-size: var(--font-size-sm);
-  gap: var(--space-1);
+  font-size: 15px;
+  margin: 0;
 }
 
-.card input {
-  background: var(--panel);
-  border: 1px solid var(--muted);
-  border-radius: var(--radius-md);
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-field label {
   color: var(--text);
-  padding: var(--space-2) var(--space-3);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.login-field input {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  height: 44px;
+  padding: 0 14px;
+}
+
+.login-field input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.login-remember {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 14px;
+  gap: 10px;
+}
+
+.login-remember input {
+  accent-color: var(--text);
+  height: 18px;
+  margin: 0;
+  width: 18px;
 }
 
 .card button[type='submit'] {
   background: var(--text);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: 10px;
   color: var(--on-primary);
-  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  height: 46px;
 }
 
 .card button[type='submit']:disabled {
   opacity: 0.6;
 }
 
+/* Failed sign-in as a danger chip (README §Themes: removed colours). */
 .card [role='alert'] {
+  background: var(--removed-bg);
+  border-radius: var(--radius-full);
   color: var(--removed-text);
+  font-size: 14px;
+  margin: 0;
+  padding: 10px 14px;
+  text-align: center;
+}
+
+.login-hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+  text-align: center;
 }
 
 /* ------------------------------------------------------------------ */
@@ -532,10 +670,6 @@
 
 .wordmark--tagline .wordmark__text {
   font-size: 38.4px;
-}
-
-.auth-shell .card > .wordmark {
-  justify-self: center;
 }
 
 @media (prefers-color-scheme: dark) {

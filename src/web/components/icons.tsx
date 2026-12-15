@@ -115,6 +115,27 @@ export function IconPlus() {
   );
 }
 
+/** Check mark for the login brand panel bullets (Login.dc.html, 18 px). */
+export function IconCheck() {
+  return (
+    <svg
+      className="icon"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
 /** Horizontal ellipsis for the row/tile "more actions" button (card 18b). */
 export function IconMore() {
   return (

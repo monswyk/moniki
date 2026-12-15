@@ -10,7 +10,13 @@ import {
 } from '../api/queries';
 import type { Organization } from '../api/types';
 import { nodeHref, resolveSegment } from '../routes';
-import { OverviewList, type OverviewItem } from '../components/OverviewList';
+import {
+  OverviewList,
+  ViewModeProvider,
+  ViewToggle,
+  type OverviewItem,
+} from '../components/OverviewList';
+import { IconPlus } from '../components/icons';
 import {
   OrganizationDialog,
   ProjectDialog,
@@ -50,19 +56,24 @@ export function TenantRootPage() {
   }));
 
   return (
-    <>
+    <ViewModeProvider>
       <BreadcrumbTrail crumbs={[{ label: tenantCrumb.label }]} />
       <SectionHeader
+        className="app-page-header app-page-header--overview"
         title={t('common:appName')}
+        description={t('common:welcome')}
         actions={
-          canCreate ? (
-            <Link className="btn btn--primary" to={`/t/${tenantKey}/new-org`}>
-              {t('common:new')}
-            </Link>
-          ) : undefined
+          <>
+            {canCreate && (
+              <Link className="btn btn--primary" to={`/t/${tenantKey}/new-org`}>
+                <IconPlus />
+                {t('tree:newOrganization')}
+              </Link>
+            )}
+            <ViewToggle />
+          </>
         }
       />
-      <p>{t('common:welcome')}</p>
       {orgs.isPending ? (
         <LoadingNote />
       ) : orgs.isError ? (
@@ -70,7 +81,7 @@ export function TenantRootPage() {
       ) : (
         <OverviewList items={items} scope={{ parent: null }} />
       )}
-    </>
+    </ViewModeProvider>
   );
 }
 
@@ -110,14 +121,19 @@ export function OrganizationPage() {
       : [];
 
   return (
-    <>
+    <ViewModeProvider>
       <BreadcrumbTrail crumbs={[tenantCrumb, { label: org.data?.name ?? t('common:loading') }]} />
       <SectionHeader
+        className="app-page-header app-page-header--overview"
         title={org.data?.name ?? t('common:loading')}
+        description={org.data?.description}
         actions={
-          org.data?.role === 'admin' ? (
-            <NewButton onClick={() => setShowNew(true)} label={t('common:new')} />
-          ) : undefined
+          <>
+            {org.data?.role === 'admin' && (
+              <NewButton onClick={() => setShowNew(true)} label={t('tree:newProject')} />
+            )}
+            <ViewToggle />
+          </>
         }
       />
       {org.isPending ? (
@@ -140,6 +156,6 @@ export function OrganizationPage() {
       {showNew && orgId !== undefined && (
         <ProjectDialog orgId={orgId} orgKey={resolvedKey} onClose={() => setShowNew(false)} />
       )}
-    </>
+    </ViewModeProvider>
   );
 }

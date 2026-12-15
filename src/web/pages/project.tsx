@@ -11,7 +11,12 @@ import {
   useTreeRoot,
 } from '../api/queries';
 import { nodeHref, resolveSegment } from '../routes';
-import { OverviewList, type OverviewItem } from '../components/OverviewList';
+import {
+  OverviewList,
+  ViewModeProvider,
+  ViewToggle,
+  type OverviewItem,
+} from '../components/OverviewList';
 import { BookDialog } from '../components/create-dialogs';
 import {
   BreadcrumbTrail,
@@ -64,7 +69,7 @@ export function ProjectPage() {
       : [];
 
   return (
-    <>
+    <ViewModeProvider>
       <BreadcrumbTrail
         crumbs={[
           tenantCrumb,
@@ -76,11 +81,16 @@ export function ProjectPage() {
         ]}
       />
       <SectionHeader
+        className="app-page-header app-page-header--overview"
         title={project.data?.name ?? t('common:loading')}
+        description={project.data?.description}
         actions={
-          project.data?.role === 'admin' ? (
-            <NewButton onClick={() => setShowNew(true)} label={t('common:new')} />
-          ) : undefined
+          <>
+            {project.data?.role === 'admin' && (
+              <NewButton onClick={() => setShowNew(true)} label={t('tree:newBook')} />
+            )}
+            <ViewToggle />
+          </>
         }
       />
       {project.isPending ? (
@@ -104,6 +114,6 @@ export function ProjectPage() {
       {showNew && projectId !== undefined && (
         <BookDialog projectId={projectId} onClose={() => setShowNew(false)} />
       )}
-    </>
+    </ViewModeProvider>
   );
 }

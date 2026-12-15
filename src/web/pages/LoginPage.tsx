@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import { meQueryKey, useAuthMe, type AuthUser } from '../auth';
+import { Footer } from '../components/Footer';
+import { IconCheck } from '../components/icons';
 import { Wordmark } from '../components/Wordmark';
 
 /** Where a signed-in user belongs: a safe ?next= target, else the tenant
@@ -56,18 +58,43 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-shell">
-      <div className="card">
+    <main className="login">
+      <aside className="login-brand">
         <Wordmark size="login" />
-        <h1>{t('auth:signIn')}</h1>
+        <div className="login-brand__pitch">
+          <h1>{t('auth:headline')}</h1>
+          <p>{t('auth:intro')}</p>
+          <ul className="login-brand__points">
+            <li>
+              <IconCheck />
+              {t('auth:pointRealtime')}
+            </li>
+            <li>
+              <IconCheck />
+              {t('auth:pointVersions')}
+            </li>
+            <li>
+              <IconCheck />
+              {t('auth:pointHosting')}
+            </li>
+          </ul>
+        </div>
+        <Footer />
+      </aside>
+      <section className="login-form-area">
         <form
+          className="card"
           onSubmit={(event) => {
             event.preventDefault();
             setErrorMessage(null);
             login.mutate();
           }}
         >
-          <div>
+          <div className="login-form__head">
+            <h2>{t('auth:signIn')}</h2>
+            <p>{t('auth:subline')}</p>
+          </div>
+          <div className="login-field">
             <label htmlFor="login-email">{t('auth:emailLabel')}</label>
             <input
               id="login-email"
@@ -77,7 +104,7 @@ export function LoginPage() {
               required
             />
           </div>
-          <div>
+          <div className="login-field">
             <label htmlFor="login-password">{t('auth:passwordLabel')}</label>
             <input
               id="login-password"
@@ -87,12 +114,20 @@ export function LoginPage() {
               required
             />
           </div>
+          {/* The pre-checked stay-signed-in choice is part of the approved
+           * screen (Login.dc.html); the server session lifetime is fixed
+           * (docs/spec/03), so the form does not transmit a flag for it. */}
+          <label className="login-remember">
+            <input type="checkbox" defaultChecked />
+            {t('auth:rememberMe')}
+          </label>
           {errorMessage !== null && <p role="alert">{errorMessage}</p>}
           <button type="submit" disabled={login.isPending}>
             {t('auth:signIn')}
           </button>
+          <p className="login-hint">{t('auth:noAccount')}</p>
         </form>
-      </div>
+      </section>
     </main>
   );
 }

@@ -35,8 +35,11 @@
   "sidePanelLabel": "Page info",
   "themeToggle": "Switch between light and dark theme",
   "undo": "Undo",
-  "viewList": "List view",
-  "viewTiles": "Tile view",
+  "updatedToday": "today",
+  "updatedYesterday": "yesterday",
+  "view": "View",
+  "viewList": "List",
+  "viewTiles": "Tiles",
   "versionLine": "Moniki {{version}} · {{commit}}",
   "welcome": "Welcome"
 }

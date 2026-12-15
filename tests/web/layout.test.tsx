@@ -93,12 +93,16 @@ describe('app layout', () => {
     expect(screen.getByRole('button', { name: 'Ada' })?.textContent).toBe('AD');
   });
 
-  it('renders the login page as a centered card', async () => {
-    mockFetch({ 'GET /api/auth/me': anonymous });
+  it('renders the login split with the brand panel and the sign-in form', async () => {
+    mockFetch({
+      'GET /api/auth/me': anonymous,
+      'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
+    });
     renderApp('/login');
 
-    await screen.findByRole('heading', { name: 'Sign in' });
-    expect(query('main.auth-shell .card h1')?.textContent).toBe('Sign in');
+    await screen.findByRole('heading', { level: 1, name: 'Knowledge you can find.' });
+    expect(query('.login-brand .wordmark')).toBeTruthy();
+    expect(query('.login-form-area .card h2')?.textContent).toBe('Sign in');
   });
 
   it('sets and persists data-theme on the html element when the theme toggles', async () => {

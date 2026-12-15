@@ -133,9 +133,9 @@ describe('ThemeProvider (server-synchronised theme)', () => {
       </ThemeProvider>,
     );
 
-    // The login page renders with the local (default) theme and no
-    // preference traffic happens.
-    await screen.findByRole('heading', { level: 1, name: 'Sign in' });
+    // The login form renders (h2 heading since the U5 split layout) with the
+    // local (default) theme and no preference traffic happens.
+    await screen.findByRole('heading', { level: 2, name: 'Sign in' });
     expect(document.documentElement.dataset.theme).toBe('monikihell');
     expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/api/me/preferences'))).toBe(
       false,

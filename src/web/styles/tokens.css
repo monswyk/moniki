@@ -29,6 +29,29 @@
   --warning-bg: #fdf3e2;
   --warning-text: #8a5a12;
 
+  /* Login brand panel: pins the `moniki` theme colours independently of the
+     active theme (Login.dc.html aside: #0b1526 ground, #f9fafb text,
+     #9fb0c8 intro/version line, #dce2ec check lines). */
+  --brand-panel-bg: #0b1526;
+  --brand-panel-text: #f9fafb;
+  --brand-panel-muted: #9fb0c8;
+  --brand-panel-line: #dce2ec;
+
+  /* Overview tile tints (Overview.dc.html renderVals): six fixed bg/ink
+     pairs; a tile picks one deterministically from its item id. */
+  --tint-1-bg: #e8eeff;
+  --tint-1-ink: #2f5bea;
+  --tint-2-bg: #e6f6f1;
+  --tint-2-ink: #0f766e;
+  --tint-3-bg: #fff1e6;
+  --tint-3-ink: #c2410c;
+  --tint-4-bg: #f1ecff;
+  --tint-4-ink: #6d28d9;
+  --tint-5-bg: #eef2f6;
+  --tint-5-ink: #334155;
+  --tint-6-bg: #fdf0f4;
+  --tint-6-ink: #be185d;
+
   /* Derived / fixed overlays */
   --scrim: rgba(5, 6, 8, 0.45);
   --selection: color-mix(in srgb, var(--accent) 22%, transparent);

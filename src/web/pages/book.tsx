@@ -11,7 +11,12 @@ import {
   useTreeRoot,
 } from '../api/queries';
 import { nodeHref, pageHref } from '../routes';
-import { OverviewList, type OverviewItem } from '../components/OverviewList';
+import {
+  OverviewList,
+  ViewModeProvider,
+  ViewToggle,
+  type OverviewItem,
+} from '../components/OverviewList';
 import { ChapterDialog, PageDialog } from '../components/create-dialogs';
 import {
   BreadcrumbTrail,
@@ -89,7 +94,7 @@ export function BookPage() {
       : [];
 
   return (
-    <>
+    <ViewModeProvider>
       <BreadcrumbTrail
         crumbs={chainCrumbs(
           tenantCrumb,
@@ -100,14 +105,19 @@ export function BookPage() {
         )}
       />
       <SectionHeader
+        className="app-page-header app-page-header--overview"
         title={chain.book.data?.name ?? t('common:loading')}
+        description={chain.book.data?.description}
         actions={
-          bookEditor(chain.book.data?.role) ? (
-            <>
-              <NewButton onClick={() => setDialog('page')} label={t('tree:newPage')} />
-              <NewButton onClick={() => setDialog('chapter')} label={t('tree:newChapter')} />
-            </>
-          ) : undefined
+          <>
+            {bookEditor(chain.book.data?.role) && (
+              <>
+                <NewButton onClick={() => setDialog('page')} label={t('tree:newPage')} />
+                <NewButton onClick={() => setDialog('chapter')} label={t('tree:newChapter')} />
+              </>
+            )}
+            <ViewToggle />
+          </>
         }
       />
       {chain.book.isPending ? (
@@ -123,7 +133,7 @@ export function BookPage() {
       )}
       {dialog === 'page' && <PageDialog placement={{ bookId }} onClose={() => setDialog(null)} />}
       {dialog === 'chapter' && <ChapterDialog bookId={bookId} onClose={() => setDialog(null)} />}
-    </>
+    </ViewModeProvider>
   );
 }
 
@@ -149,7 +159,7 @@ export function ChapterPage() {
       : [];
 
   return (
-    <>
+    <ViewModeProvider>
       <BreadcrumbTrail
         crumbs={chainCrumbs(
           tenantCrumb,
@@ -160,11 +170,16 @@ export function ChapterPage() {
         )}
       />
       <SectionHeader
+        className="app-page-header app-page-header--overview"
         title={chapter.data?.title ?? t('common:loading')}
+        description={chapter.data?.description}
         actions={
-          bookEditor(chain.book.data?.role) ? (
-            <NewButton onClick={() => setShowNew(true)} label={t('common:new')} />
-          ) : undefined
+          <>
+            {bookEditor(chain.book.data?.role) && (
+              <NewButton onClick={() => setShowNew(true)} label={t('tree:newPage')} />
+            )}
+            <ViewToggle />
+          </>
         }
       />
       {chapter.isPending ? (
@@ -182,6 +197,6 @@ export function ChapterPage() {
         />
       )}
       {showNew && <PageDialog placement={{ chapterId }} onClose={() => setShowNew(false)} />}
-    </>
+    </ViewModeProvider>
   );
 }

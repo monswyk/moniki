@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../api/client';
 import { useAuthMe } from '../auth';
 import { Breadcrumbs, type Crumb } from '../components/Breadcrumbs';
+import { IconPlus } from '../components/icons';
 import type { OverviewItem } from '../components/OverviewList';
 import type { TreeNode } from '../api/types';
 
@@ -24,22 +25,33 @@ export function BreadcrumbTrail({ crumbs }: { crumbs: Crumb[] }) {
 }
 
 /** Page title row with the create buttons on the right (card 17: "New" in
- * the overview header). */
+ * the overview header). Overview.dc.html adds the entity description under
+ * the title and sizes the overview header via `className`; the page view
+ * keeps the default header. */
 export function SectionHeader({
   title,
   badge,
+  description,
   actions,
+  className,
 }: {
   title: string;
   badge?: ReactNode;
+  description?: string | null;
   actions?: ReactNode;
+  className?: string;
 }) {
   return (
-    <header className="app-page-header">
-      <h1>
-        {title}
-        {badge}
-      </h1>
+    <header className={className === undefined ? 'app-page-header' : className}>
+      <div className="app-page-header__main">
+        <h1>
+          {title}
+          {badge}
+        </h1>
+        {description !== undefined && description !== null && description.length > 0 && (
+          <p>{description}</p>
+        )}
+      </div>
       {actions !== undefined && <div className="page-actions">{actions}</div>}
     </header>
   );
@@ -63,6 +75,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 export function NewButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button type="button" className="btn btn--primary" onClick={onClick}>
+      <IconPlus />
       {label}
     </button>
   );

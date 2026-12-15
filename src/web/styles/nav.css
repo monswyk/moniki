@@ -217,7 +217,7 @@
 }
 
 .breadcrumbs li + li::before {
-  content: '›';
+  content: '/';
   margin-right: var(--space-1);
   color: var(--muted);
 }
@@ -260,11 +260,85 @@
 /* Overview pages (tiles or list)                                      */
 /* ------------------------------------------------------------------ */
 
-.overview__toolbar {
+/* Header row per Overview.dc.html: title + description left, view
+   toggle and primary create button right. */
+.app-page-header--overview {
+  align-items: flex-end;
   display: flex;
-  justify-content: flex-end;
-  gap: var(--space-1);
-  margin-bottom: var(--space-3);
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+  margin-block-end: 28px;
+}
+
+.app-page-header__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-page-header--overview h1 {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.app-page-header--overview .app-page-header__main p {
+  color: var(--muted);
+  font-size: 15px;
+  margin: 0;
+}
+
+/* Segmented view toggle (screen: soft ground, pressed chip on panel) */
+.view-toggle {
+  background: var(--soft);
+  border-radius: 9px;
+  display: flex;
+  padding: 3px;
+}
+
+.view-toggle button {
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  height: 30px;
+  padding: 0 12px;
+}
+
+.view-toggle button[aria-pressed='true'] {
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Primary action button per Overview.dc.html (inverted colours, icon +
+   label); scoped to page headers so dialogs keep their own buttons. */
+.page-actions .btn--primary {
+  align-items: center;
+  background: var(--text);
+  border: 0;
+  border-radius: 9px;
+  color: var(--on-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  text-decoration: none;
+}
+
+.page-actions .btn--primary:disabled {
+  opacity: 0.6;
 }
 
 .overview__empty {
@@ -280,8 +354,8 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--space-4);
+  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
 
 .rows {
@@ -290,22 +364,94 @@
   gap: var(--space-2);
 }
 
+/* Deterministic per-tint colour pair from the item id (card U5): the
+   list body adds item-tile--tint-1..6 from tintIndexFor(). */
+.item-tile--tint-1 {
+  --tile-bg: var(--tint-1-bg);
+  --tile-ink: var(--tint-1-ink);
+}
+
+.item-tile--tint-2 {
+  --tile-bg: var(--tint-2-bg);
+  --tile-ink: var(--tint-2-ink);
+}
+
+.item-tile--tint-3 {
+  --tile-bg: var(--tint-3-bg);
+  --tile-ink: var(--tint-3-ink);
+}
+
+.item-tile--tint-4 {
+  --tile-bg: var(--tint-4-bg);
+  --tile-ink: var(--tint-4-ink);
+}
+
+.item-tile--tint-5 {
+  --tile-bg: var(--tint-5-bg);
+  --tile-ink: var(--tint-5-ink);
+}
+
+.item-tile--tint-6 {
+  --tile-bg: var(--tint-6-bg);
+  --tile-ink: var(--tint-6-ink);
+}
+
 .item-link {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-  padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  align-items: flex-start;
   background: var(--card);
   color: var(--text);
-  text-decoration: none;
+  display: flex;
+  gap: var(--space-3);
   height: 100%;
+  padding: var(--space-3);
+  text-decoration: none;
 }
 
 .item-link:hover {
   border-color: var(--muted);
   text-decoration: none;
+}
+
+/* Tile frame per Overview.dc.html: tinted 104 px band with a white icon
+   badge, body below. */
+.tiles .item-link {
+  border-radius: 14px;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.item-tile__top {
+  align-items: flex-end;
+  background: var(--tile-bg);
+  display: flex;
+  height: 104px;
+  padding: 16px;
+}
+
+.item-tile__badge {
+  align-items: center;
+  background: var(--panel);
+  border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+  color: var(--tile-ink);
+  display: flex;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.item-tile__badge .icon {
+  height: 20px;
+  width: 20px;
+}
+
+.item-tile__body {
+  gap: 6px;
+  padding: 16px 18px 18px;
 }
 
 .item-icon {
@@ -326,6 +472,11 @@
   font-weight: 600;
 }
 
+.tiles .item-title {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
 /* Description is clamped to two lines (docs/spec/09 overview pages). */
 .item-desc {
   display: -webkit-box;
@@ -337,9 +488,19 @@
   font-size: var(--font-size-sm);
 }
 
-.item-counts {
-  font-size: var(--font-size-xs);
+.tiles .item-desc {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.item-meta {
   color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.tiles .item-meta {
+  font-size: 13px;
+  margin-top: 8px;
 }
 
 /* ------------------------------------------------------------------ */
