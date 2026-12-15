@@ -61,6 +61,13 @@
   padding-left: 1.5em;
 }
 
+/* Card U6 task 3: marker glyphs step back behind the item text — the same
+   muted role captions and quotes play (the screen shows no list, so the
+   card's token consistency decides). */
+.page-content li::marker {
+  color: var(--muted);
+}
+
 .page-content ul {
   list-style: disc;
 }
@@ -93,13 +100,48 @@
   margin-top: 0.35em;
 }
 
+/* Card U6 task 3: the checkbox carries the token border explicitly — native
+  appearance cannot take one. Hover brightens the frame to the theme accent;
+  the checked face fills with it and shows an on-primary tick. */
+.page-content ul[data-type='taskList'] li > label input[type='checkbox'] {
+  appearance: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+  display: grid;
+  height: 16px;
+  margin: 0;
+  place-content: center;
+  width: 16px;
+}
+
+.page-content ul[data-type='taskList'] li > label input[type='checkbox']:hover {
+  border-color: var(--accent);
+}
+
+.page-content ul[data-type='taskList'] li > label input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.page-content ul[data-type='taskList'] li > label input[type='checkbox']:checked::before {
+  background: var(--on-primary);
+  clip-path: polygon(14% 47%, 0 61%, 40% 100%, 100% 22%, 86% 8%, 38% 71%);
+  content: '';
+  height: 11px;
+  width: 11px;
+}
+
 .page-content ul[data-type='taskList'] li[data-checked='true'] > div > p {
   color: var(--muted);
   text-decoration: line-through;
 }
 
+/* Card U6 task 3: the rule is a hairline frame line (--border), the quoted
+   text keeps the muted tone — same family as the table and code frames. */
 .page-content blockquote {
-  border-left: 3px solid var(--muted);
+  border-left: 3px solid var(--border);
   padding-left: 1em;
   color: var(--muted);
 }
@@ -291,9 +333,11 @@
   border-radius: var(--radius-md);
 }
 
+/* Card U6 task 3: captions sit one step below the table's 14 px body text
+   (13 px = --font-size-xs), muted, under the image's radius-10 rounding. */
 .page-content figure.editor-image figcaption {
   margin-top: var(--space-2);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   color: var(--muted);
   text-align: center;
 }

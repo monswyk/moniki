@@ -901,7 +901,7 @@
   align-items: center;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm); /* Page.dc.html buttons: 8 px */
   color: var(--text);
   cursor: pointer;
   display: inline-flex;
@@ -922,7 +922,7 @@
 .page-read .btn--primary {
   background: var(--text);
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   color: var(--on-primary);
   font-weight: 600;
   padding: 0 14px;
