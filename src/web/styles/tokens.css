@@ -83,6 +83,15 @@
   --slash-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   --saved-dot: #34d399;
 
+  /* Presence palette (card 24): the two avatar pairs of Editor.dc.html
+     row 32-33, applied per user id deterministically. Slot 1 reuses the
+     theme-independent text pair of the mock; tokens.css stays the only
+     file with color literals (design-tokens test). */
+  --presence-1: #1f3352;
+  --presence-1-ink: #f4f6fa;
+  --presence-2: #5b3a1e;
+  --presence-2-ink: #ffe4cc;
+
   /* Spacing — 4 px grid */
   --space-1: 0.25rem;
   --space-2: 0.5rem;

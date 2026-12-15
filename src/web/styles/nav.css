@@ -875,6 +875,13 @@
   color: var(--warning-text);
 }
 
+/* Card 24: published page whose live collaboration state moved ahead of
+   the last publish ("Unpublished changes" chip in the read view). */
+.page-status--unpublished {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
 /* The article column of Page.dc.html starts with the action row, then the
    36 px title, then the muted meta line — all in the 72ch reading column. */
 .page-read {

@@ -873,3 +873,150 @@ describe('pages.publish (card 20)', () => {
     expect(cross.statusCode).toBe(404);
   });
 });
+
+describe('pages.get hasUnpublishedChanges (card 24)', () => {
+  beforeEach(() => {
+    resetLoginRateLimiter();
+  });
+
+  const world = async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    return { app, db, tenantId, ada, cookie, bookId };
+  };
+
+  /** The collab server persists through the same scoped insert path; after
+   * a publish with contentJson the row already exists (replaceContent
+   * re-seeds it), so this either rewrites the stored timestamp or creates
+   * the state for a never-published page. */
+  const putCollabState = async (
+    db: Kysely<Database>,
+    tenantId: string,
+    pageId: string,
+    updatedAt: number,
+  ): Promise<void> => {
+    const scopedDb = scoped(db, tenantId);
+    const ydoc = new Uint8Array([1, 2, 3]);
+    const existing = await scopedDb
+      .selectFrom('page_collab_state')
+      .select('page_id')
+      .where('page_id', '=', pageId)
+      .executeTakeFirst();
+    if (existing !== undefined) {
+      await scopedDb
+        .updateTable('page_collab_state')
+        .set({ ydoc, updated_at: updatedAt })
+        .where('page_id', '=', pageId)
+        .execute();
+      return;
+    }
+    await scopedDb
+      .insertInto('page_collab_state', { page_id: pageId, ydoc, updated_at: updatedAt })
+      .execute();
+  };
+
+  const hasUnpublished = async (app: TestApp, cookie: string, pageId: string): Promise<boolean> => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/pages/${pageId}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return (res.json() as { hasUnpublishedChanges: boolean }).hasUnpublishedChanges;
+  };
+
+  const publishDoc = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+
+  it('follows the collab timestamp against the newest publish', async () => {
+    const { app, db, tenantId, ada, cookie, bookId } = await world();
+    const created = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload: { bookId, title: 'Live Page' },
+        headers: { cookie },
+      })
+    ).json() as PageJson;
+
+    // No collaboration state at all: nothing unpublished.
+    expect(await hasUnpublished(app, cookie, created.id)).toBe(false);
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: publishDoc('hello') },
+      headers: { cookie },
+    });
+    const v1 = await scoped(db, tenantId)
+      .selectFrom('page_versions')
+      .select('created_at')
+      .where('page_id', '=', created.id)
+      .where('version', '=', 1)
+      .executeTakeFirstOrThrow();
+    const t1 = Number(v1.created_at);
+
+    // Publishing re-seeds the live state with exactly the published content
+    // (replaceContent), so a fresh publish never shows the badge.
+    expect(await hasUnpublished(app, cookie, created.id)).toBe(false);
+
+    await putCollabState(db, tenantId, created.id, t1 + 60_000);
+    expect(await hasUnpublished(app, cookie, created.id)).toBe(true);
+
+    await scoped(db, tenantId)
+      .updateTable('page_collab_state')
+      .set({ updated_at: t1 - 60_000 })
+      .where('page_id', '=', created.id)
+      .execute();
+    expect(await hasUnpublished(app, cookie, created.id)).toBe(false);
+
+    // A second publish (fixed timestamp, so no wall-clock races): the
+    // comparison is against the NEWEST version — state between v1 and v2
+    // is covered by v2 and stays published-clean.
+    const t2 = t1 + 10_000;
+    await scoped(db, tenantId)
+      .insertInto('page_versions', {
+        id: newId(),
+        page_id: created.id,
+        version: 2,
+        title: 'Live Page',
+        content_json: JSON.stringify(publishDoc('hello 2')),
+        author_id: ada,
+        source: 'ui',
+        created_at: t2,
+        updated_at: t2,
+        created_by: ada,
+        updated_by: ada,
+      })
+      .execute();
+    await scoped(db, tenantId)
+      .updateTable('page_collab_state')
+      .set({ updated_at: t1 + 5_000 })
+      .where('page_id', '=', created.id)
+      .execute();
+    expect(await hasUnpublished(app, cookie, created.id)).toBe(false);
+
+    await scoped(db, tenantId)
+      .updateTable('page_collab_state')
+      .set({ updated_at: t2 + 1_000 })
+      .where('page_id', '=', created.id)
+      .execute();
+    expect(await hasUnpublished(app, cookie, created.id)).toBe(true);
+  });
+
+  it('counts any stored state on a version-less draft, none without', async () => {
+    const { app, db, tenantId, cookie, bookId } = await world();
+    const draft = await seedPage(db, tenantId, bookId, { title: 'Draft Only' });
+    expect(await hasUnpublished(app, cookie, draft)).toBe(false);
+    await putCollabState(db, tenantId, draft, nowMs());
+    expect(await hasUnpublished(app, cookie, draft)).toBe(true);
+  });
+});

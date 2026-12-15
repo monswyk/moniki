@@ -166,7 +166,9 @@ export function usePage(id: string | undefined): UseQueryResult<PageWithContent>
 
 export interface PublishPageVariables {
   pageId: string;
-  contentJson: unknown;
+  /** Omitted since card 24: without it the server snapshots the live
+   * collaboration state (`pages.publish`, spec 04). */
+  contentJson?: unknown;
   title?: string;
 }
 
@@ -184,7 +186,7 @@ export function usePagePublish(): UseMutationResult<
       api<{ version: number }>(`/api/pages/${vars.pageId}/publish`, {
         method: 'POST',
         body: {
-          contentJson: vars.contentJson,
+          ...(vars.contentJson === undefined ? {} : { contentJson: vars.contentJson }),
           ...(vars.title === undefined ? {} : { title: vars.title }),
         },
       }),

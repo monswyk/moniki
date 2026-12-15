@@ -270,9 +270,9 @@
   padding: 0 14px;
 }
 
-/* Connection/save state of the edit header (Editor.dc.html): 8 px dot plus
-   13 px muted text; today only the save half exists (the connection state
-   arrives with the collaboration card). */
+/* Connection state of the edit header (Editor.dc.html): 8 px dot plus
+   13 px muted text; green when synced, grey while connecting, red when
+   offline (card 24 — changes are kept locally until the socket returns). */
 .page-edit-status {
   display: flex;
   align-items: center;
@@ -290,8 +290,99 @@
   background: var(--saved-dot);
 }
 
-.page-edit-status__dot.is-unsaved {
+.page-edit-status__dot--connecting {
   background: var(--muted);
+}
+
+.page-edit-status__dot--offline {
+  background: var(--removed-text);
+}
+
+/* Avatar row of the other editors (Editor.dc.html row 31-34): 30 px
+   circles, 2 px panel border, overlapping by 8 px, 12 px semibold
+   initials; colors via the presence slot classes. */
+.presence-avatars {
+  display: flex;
+}
+
+.presence-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.presence-avatar + .presence-avatar {
+  margin-left: -8px;
+}
+
+.presence-avatar.presence-slot-1 {
+  background: var(--presence-1);
+  color: var(--presence-1-ink);
+}
+
+.presence-avatar.presence-slot-2 {
+  background: var(--presence-2);
+  color: var(--presence-2-ink);
+}
+
+/* Remote carets (Editor.dc.html): 2 px bar plus raised name label; the
+   colors come from the same presence slot classes as the avatars. */
+.collab-caret {
+  display: inline-block;
+  position: relative;
+  width: 2px;
+  height: 1.2em;
+  vertical-align: text-bottom;
+  margin-inline: -1px;
+}
+
+.collab-caret.presence-slot-1 {
+  background: var(--presence-1);
+}
+
+.collab-caret.presence-slot-2 {
+  background: var(--presence-2);
+}
+
+.collab-caret__label {
+  position: absolute;
+  bottom: 100%;
+  left: 2px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 2px 6px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.collab-caret__label.presence-slot-1 {
+  background: var(--presence-1);
+  color: var(--presence-1-ink);
+}
+
+.collab-caret__label.presence-slot-2 {
+  background: var(--presence-2);
+  color: var(--presence-2-ink);
+}
+
+/* Remote selections: the slot color at the editor's selection opacity. */
+.collab-selection.presence-slot-1 {
+  background: color-mix(in srgb, var(--presence-1) 32%, transparent);
+  border-radius: 3px;
+}
+
+.collab-selection.presence-slot-2 {
+  background: color-mix(in srgb, var(--presence-2) 32%, transparent);
+  border-radius: 3px;
 }
 
 /* Selection on the editing surface (Editor.dc.html): accent at 32 %. */

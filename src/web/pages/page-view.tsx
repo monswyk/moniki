@@ -1,5 +1,5 @@
-import type { Editor, JSONContent } from '@tiptap/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -10,34 +10,25 @@ import {
   useVersion,
   useVersionsPage,
 } from '../api/queries';
+import { api, ApiError } from '../api/client';
 import { isPageContentEmpty } from '../api/types';
+import { useAuthMe } from '../auth';
 import { pageHref, parsePageParam } from '../routes';
 import { PageContent } from '../components/PageContent';
 import { DiffView } from '../components/DiffView';
 import { RestoreVersionDialog } from '../components/HistoryPanel';
-import { parseVersionsView, versionTimeTitle } from '../components/versions-state';
+import {
+  hasUnpublishedChanges,
+  parseVersionsView,
+  versionTimeTitle,
+} from '../components/versions-state';
 import { PageEditor } from '../editor/PageEditor';
-import { useUnsavedChangesGuard } from '../editor/unsaved-guard';
+import { ConnectionIndicator, PresenceAvatars } from '../editor/presence';
+import { useCollab } from '../editor/use-collab';
 import { lastChangeLabel, OverviewList, type OverviewItem } from '../components/OverviewList';
 import { PageDialog } from '../components/create-dialogs';
 import { useToast } from '../components/toast';
 import { BreadcrumbTrail, ErrorNote, LoadingNote, NewButton, useTenantCrumb } from './shared';
-
-/** The stored JSON becomes the editor's starting document; anything that is
- * not a doc (legacy rows) starts with an empty paragraph. */
-function parseContentDoc(contentJson: string | null): JSONContent {
-  if (contentJson !== null) {
-    try {
-      const parsed: unknown = JSON.parse(contentJson);
-      if (parsed !== null && typeof parsed === 'object' && (parsed as JSONContent).type === 'doc') {
-        return parsed as JSONContent;
-      }
-    } catch {
-      // fall through to the empty document
-    }
-  }
-  return { type: 'doc', content: [{ type: 'paragraph' }] };
-}
 
 /** Keystrokes inside text inputs (or the editor itself) never trigger the
  * global `E` shortcut (card 20). */
@@ -59,11 +50,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * documents render through `PageContent` read-only (card 19). Existing
  * sub-pages are listed under the content; "New" adds a sub-page for editors.
  *
- * Editing (card 20, docs/spec/04): "Edit" or the `E` key switches this same
- * view into the TipTap editor without navigation; the title becomes an
- * inline field. "Publish" posts the editor JSON to `pages.publish` (the
- * server bumps `version`), "Cancel" with unsaved changes asks first, and
- * navigating away or reloading while dirty is guarded.
+ * Editing (cards 20 and 24, docs/spec/04): "Edit" or the `E` key switches
+ * this same view into the TipTap editor without navigation; the title
+ * becomes an inline field saved through `nodes.rename` on blur. The content
+ * lives in the shared Yjs document that the collaboration server persists
+ * live, and "Publish" snapshots that live state into a new version — so
+ * leaving edit mode never needs a confirmation.
  */
 export function PageView() {
   const { t } = useTranslation();
@@ -90,51 +82,45 @@ export function PageView() {
   const tree = useTreeRoot('page', pageId);
   const contentJson = page.data?.contentJson ?? null;
 
-  // --- edit mode (card 20) -------------------------------------------------
+  // --- edit mode (card 20; collaboration in card 24) -----------------------
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
-  const [draftJson, setDraftJson] = useState<string | null>(null);
-  const [showDiscard, setShowDiscard] = useState(false);
   // Failed file uploads surface as a toast (card 22b); the placeholder in
   // the editor is already gone when this fires.
   const pushToast = useToast();
-  // "Clean" baseline captured when the editor becomes ready — dirty is a
-  // comparison against it, never an `onChange fired` boolean.
-  const baselineRef = useRef<string | null>(null);
-  const pendingHrefRef = useRef<string | null>(null);
+  const queryClient = useQueryClient();
+  const me = useAuthMe();
   const publish = usePagePublish();
 
   const canEdit = page.data?.role === 'editor' || page.data?.role === 'admin';
-  const contentDoc = useMemo(() => parseContentDoc(contentJson), [contentJson]);
-  const dirty =
-    (draftJson !== null && draftJson !== baselineRef.current) ||
-    (editing && page.data !== undefined && draftTitle !== page.data.title);
+
+  // One Yjs session while the editor is open (spec 04): the document is
+  // `page:<pageId>` on /collab, the server seeds it from the last publish
+  // and persists every live change — there is no local draft, so dirty
+  // tracking and the discard dialog are gone.
+  const collab = useCollab({
+    enabled: editing && canEdit,
+    pageId,
+    userId: me.data?.user.id,
+    userName: me.data?.user.name,
+  });
 
   const enterEdit = useCallback(() => {
     if (page.data === undefined) {
       return;
     }
     setDraftTitle(page.data.title);
-    setDraftJson(null);
-    baselineRef.current = null;
-    setShowDiscard(false);
     publish.reset();
     setEditing(true);
   }, [page.data, publish]);
 
-  const exitEdit = useCallback(() => {
+  const exitEdit = (): void => {
     setEditing(false);
-    setShowDiscard(false);
-    setDraftJson(null);
-    baselineRef.current = null;
-    pendingHrefRef.current = null;
-  }, []);
-
-  // Leaving the page while dirty: remember the target, ask first.
-  useUnsavedChangesGuard(editing && dirty, (href) => {
-    pendingHrefRef.current = href;
-    setShowDiscard(true);
-  });
+    // Live edits are persisted server-side already: status badge and meta
+    // line (and the tree label after a rename) must refetch.
+    void queryClient.invalidateQueries({ queryKey: ['page', pageId] });
+    void queryClient.invalidateQueries({ queryKey: ['tree'] });
+  };
 
   // `E` enters edit mode (read mode only, never inside inputs). The version
   // and diff views are read-only renderings — editing there would hide the
@@ -162,38 +148,47 @@ export function PageView() {
     };
   }, [canEdit, editing, showNew, enterEdit, view.kind]);
 
-  const handleEditorReady = useCallback((editor: Editor) => {
-    baselineRef.current = JSON.stringify(editor.getJSON());
-  }, []);
-  const handleEditorChange = useCallback((doc: JSONContent) => {
-    setDraftJson(JSON.stringify(doc));
-  }, []);
+  // Title editing stays a plain field: saved via `nodes.rename` on blur
+  // (card 24). An empty field reverts to the stored title.
+  const renamePage = useMutation<void, Error, string>({
+    mutationFn: async (title) => {
+      await api<Record<string, unknown>>(`/api/nodes/page/${pageId}/title`, {
+        method: 'PATCH',
+        body: { title },
+      });
+    },
+    onSuccess: () => {
+      // The server re-derives the slug on a rename; the URL keeps resolving
+      // by id, so refetching page and tree is enough.
+      void queryClient.invalidateQueries({ queryKey: ['page', pageId] });
+      void queryClient.invalidateQueries({ queryKey: ['tree'] });
+    },
+    onError: (error) => {
+      pushToast({
+        text:
+          error instanceof ApiError && error.message !== ''
+            ? error.message
+            : t('tree:renameFailed'),
+      });
+    },
+  });
 
-  const onCancel = (): void => {
-    if (dirty) {
-      setShowDiscard(true);
-    } else {
-      exitEdit();
+  const commitTitle = (): void => {
+    const current = page.data?.title ?? '';
+    const next = draftTitle.trim();
+    if (next === '') {
+      setDraftTitle(current);
+      return;
+    }
+    if (next !== current) {
+      renamePage.mutate(next);
     }
   };
-  const keepEditing = (): void => {
-    setShowDiscard(false);
-    pendingHrefRef.current = null;
-  };
-  const confirmDiscard = (): void => {
-    const href = pendingHrefRef.current;
-    exitEdit();
-    if (href !== null) {
-      navigate(href);
-    }
-  };
+
+  // Publish without contentJson (spec 04 "Publish and versions"): the
+  // server snapshots the live collaboration state itself.
   const onPublish = (): void => {
-    const doc: JSONContent =
-      draftJson === null ? contentDoc : (JSON.parse(draftJson) as JSONContent);
-    publish.mutate(
-      { pageId, contentJson: doc, title: draftTitle },
-      { onSuccess: () => exitEdit() },
-    );
+    publish.mutate({ pageId }, { onSuccess: () => exitEdit() });
   };
   // --------------------------------------------------------------------------
 
@@ -243,6 +238,18 @@ export function PageView() {
         {page.data.status === 'draft' ? t('tree:draft') : t('tree:statusPublished')}
       </span>
     );
+
+  // Card 24 (spec 04 "Publish and versions"): a published page whose live
+  // collaboration state is newer than the last publish. Drafts have no
+  // published version to differ from, so the chip only applies to those.
+  const unpublishedChip =
+    page.data !== undefined &&
+    page.data.status === 'published' &&
+    hasUnpublishedChanges(page.data) ? (
+      <span className="page-status page-status--unpublished" data-testid="unpublished-chip">
+        {t('editor:unpublishedChanges')}
+      </span>
+    ) : null;
 
   // Meta line of Page.dc.html: "Version n · last changed <relative> by
   // <name>". It degrades to the bare version line when the updater is
@@ -298,25 +305,22 @@ export function PageView() {
             value={draftTitle}
             aria-label={t('editor:titleLabel')}
             onChange={(event) => setDraftTitle(event.target.value)}
+            onBlur={commitTitle}
           />
           <div className="page-editor-actions">
-            {/* Connection/save state (Editor.dc.html header): the dot line.
-              Today only the save half exists — the connection state joins
-              with the collaboration card; avatars are card 24's slot. */}
-            <span className="page-edit-status" data-testid="edit-status">
-              <span
-                className={dirty ? 'page-edit-status__dot is-unsaved' : 'page-edit-status__dot'}
-                aria-hidden="true"
-              />
-              {dirty ? t('editor:stateUnsaved') : t('editor:stateSaved')}
-            </span>
-            <button type="button" className="btn" onClick={onCancel}>
+            {/* Editor.dc.html edit header left group: connection dot line
+              and the avatar row of the other editors (card 24). */}
+            <ConnectionIndicator status={collab.status} />
+            <PresenceAvatars peers={collab.peers} />
+            <button type="button" className="btn" onClick={exitEdit}>
               {t('editor:done')}
             </button>
             <button
               type="button"
               className="btn btn--primary"
-              disabled={publish.isPending || !dirty}
+              // Publishing before the document synced would snapshot an
+              // empty state — the button waits for the connection.
+              disabled={publish.isPending || collab.status !== 'connected'}
               onClick={onPublish}
             >
               {publish.isPending ? t('editor:publishing') : t('editor:publish')}
@@ -327,6 +331,7 @@ export function PageView() {
         <header className="page-read">
           <div className="page-read__top">
             {badge}
+            {unpublishedChip}
             <div className="page-actions">
               {/* Page.dc.html header actions: opens the history panel in the
                   right column (card 29). */}
@@ -409,23 +414,29 @@ export function PageView() {
           )}
         </>
       ) : editing ? (
-        <>
-          {publish.isError && (
-            <p className="dialog__error" role="alert">
-              {publish.error instanceof Error ? publish.error.message : String(publish.error)}
-            </p>
-          )}
-          <PageEditor
-            key={pageId}
-            content={contentDoc}
-            pageId={pageId}
-            onUploadError={(filename) =>
-              pushToast({ text: t('editor:uploadFailed', { filename }) })
-            }
-            onChange={handleEditorChange}
-            onReady={handleEditorReady}
-          />
-        </>
+        collab.session === null ? (
+          // The session appears in the same commit that flips editing on;
+          // one frame of loading beats mounting an editor that would then
+          // be torn down and rebuilt with the Yjs bindings.
+          <LoadingNote />
+        ) : (
+          <>
+            {publish.isError && (
+              <p className="dialog__error" role="alert">
+                {publish.error instanceof Error ? publish.error.message : String(publish.error)}
+              </p>
+            )}
+            <PageEditor
+              key={pageId}
+              collab
+              pageId={pageId}
+              extensions={collab.session.extensions}
+              onUploadError={(filename) =>
+                pushToast({ text: t('editor:uploadFailed', { filename }) })
+              }
+            />
+          </>
+        )
       ) : (
         <>
           {contentJson !== null && !isPageContentEmpty(contentJson) ? (
@@ -456,27 +467,6 @@ export function PageView() {
       )}
       {showNew && !editing && (
         <PageDialog placement={{ parentPageId: pageId }} onClose={() => setShowNew(false)} />
-      )}
-      {showDiscard && (
-        <div className="dialog-scrim" data-testid="discard-dialog">
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-label={t('editor:discardTitle')}
-          >
-            <h2 className="dialog__title">{t('editor:discardTitle')}</h2>
-            <p>{t('editor:unsavedWarning')}</p>
-            <div className="dialog__actions">
-              <button type="button" className="btn" onClick={keepEditing}>
-                {t('editor:discardKeep')}
-              </button>
-              <button type="button" className="btn btn--primary" onClick={confirmDiscard}>
-                {t('editor:discardConfirm')}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
       {restoreTarget !== null && (
         <RestoreVersionDialog

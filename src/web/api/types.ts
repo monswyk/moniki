@@ -127,6 +127,9 @@ export interface PageWithContent extends Page {
   breadcrumb: PageBreadcrumb;
   // Read-view meta line (card U6): last change time and updater name.
   updatedAt: number;
+  // Card 24 (spec 04 "Publish and versions"): the live collaboration state
+  // is newer than the last publish.
+  hasUnpublishedChanges: boolean;
   updatedByName: string | null;
 }
 

@@ -78,13 +78,19 @@ export function pageIdFromPath(pathname: string): string | null {
   return id.length === 36 && segment.charAt(36) === '-' ? id : null;
 }
 
-/** Unpublished changes (card 29 point 1): a page that holds content but was
- * never published. Published pages have their live state stored as their
- * newest version, so nothing can be unpublished there. */
+/** Unpublished changes (card 29 point 1): the server field added by card
+ * 24 reports a live collaboration state newer than the last publish. The
+ * fallback keeps the original rule for drafts that predate the field: a
+ * page holding content but never published. Published pages had their live
+ * state as their newest version until collaboration made them diverge. */
 export function hasUnpublishedChanges(page: {
   status: 'draft' | 'published';
   contentJson: string | null;
+  hasUnpublishedChanges?: boolean;
 }): boolean {
+  if (page.hasUnpublishedChanges === true) {
+    return true;
+  }
   if (page.status !== 'draft' || page.contentJson === null) {
     return false;
   }

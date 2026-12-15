@@ -55,6 +55,7 @@ export function pageEditorExtensions(
   t: TFunction,
   injected: Extensions = [],
   media?: MediaUploadOptions,
+  collab = false,
 ): Extensions {
   const shortcuts = Extension.create({
     name: 'pageEditorShortcuts',
@@ -116,6 +117,9 @@ export function pageEditorExtensions(
       // Card 22b: the editing surface renders images through the NodeView
       // (resize/align/caption); the read view stays on the figure HTML.
       imageNodeView: ReactNodeViewRenderer(ImageNodeView),
+      // Card 24 (spec 04): in Yjs mode the collaboration extension drives
+      // undo/redo off the shared document, so the local history is off.
+      history: collab ? false : undefined,
     }),
     Placeholder.configure({ placeholder: t('editor:placeholder') }),
     SlashMenu(
@@ -134,10 +138,14 @@ export function pageEditorExtensions(
 
 export interface PageEditorProps {
   /** Initial document; the component takes ownership from here on (the
-   * caller keeps the published copy elsewhere). */
-  content: JSONContent;
+   * caller keeps the published copy elsewhere). Omitted in Yjs mode: the
+   * collaboration server seeds the document (card 24). */
+  content?: JSONContent;
   /** Extra extensions appended after the core set (collab seam). */
   extensions?: Extensions;
+  /** Yjs mode (card 24): StarterKit history off and no blockId bootstrap —
+   * the shared document arrives with its ids from the server. */
+  collab?: boolean;
   onChange?: (doc: JSONContent) => void;
   /** Fired once the editor exists and existing blocks carry their ids —
    * the moment a caller should capture its "clean" baseline. */
@@ -153,6 +161,7 @@ export interface PageEditorProps {
 export function PageEditor({
   content,
   extensions,
+  collab,
   onChange,
   onReady,
   pageId,
@@ -174,16 +183,24 @@ export function PageEditor({
     [pageId],
   );
   const fullExtensions = useMemo(
-    () => pageEditorExtensions(t, extensions ?? [], media),
-    [t, extensions, media],
+    () => pageEditorExtensions(t, extensions ?? [], media, collab === true),
+    [t, extensions, media, collab],
   );
   const editor = useEditor(
     {
       autofocus: false,
       editable: true,
       extensions: fullExtensions,
-      content,
+      // In Yjs mode omitted: the synced collaboration document fills the
+      // editor instead of a locally loaded snapshot.
+      ...(content === undefined ? {} : { content }),
       onCreate: ({ editor: created }) => {
+        if (collab === true) {
+          // Dispatching into the empty pre-sync document would inject a
+          // ghost block into the shared fragment; the server document
+          // already carries the block ids (card 24).
+          return;
+        }
         // Assign block ids once at mount so the baseline and every later
         // save contain ids (shared/editor/blockId) without the first
         // keystroke counting as an edit.

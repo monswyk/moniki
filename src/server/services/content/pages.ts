@@ -345,6 +345,9 @@ export const pagesGetService = defineService({
     // display name (null when the account left).
     updatedAt: z.number().int(),
     updatedByName: z.string().nullable(),
+    // Card 24 (spec 04 "Publish and versions"): true while the live
+    // collaboration state is newer than the last publish.
+    hasUnpublishedChanges: z.boolean(),
   }),
   // The engine resolves pages through their book and 404s deleted pages or
   // deleted-ancestor chains; `read` maps to reader-or-above (spec 03).
@@ -444,12 +447,36 @@ export const pagesGetService = defineService({
       ])
       .where('pages.id', '=', id)
       .executeTakeFirst();
+    // Card 24 (spec 04 "Publish and versions"): unpublished changes are the
+    // live collaboration state being newer than the last publish. The last
+    // publish time comes from the newest `page_versions` row — every publish
+    // inserts one, while `pages.updated_at` also moves on renames; a page
+    // without versions (draft) counts any stored collab state as unpublished.
+    const collabState = await db
+      .selectFrom('page_collab_state')
+      .select('updated_at')
+      .where('page_id', '=', id)
+      .executeTakeFirst();
+    let hasUnpublishedChanges = false;
+    if (collabState !== undefined) {
+      const lastPublish = await db
+        .selectFrom('page_versions')
+        .select('created_at')
+        .where('page_id', '=', id)
+        .orderBy('version', 'desc')
+        .limit(1)
+        .executeTakeFirst();
+      hasUnpublishedChanges =
+        lastPublish === undefined ||
+        Number(collabState.updated_at) > Number(lastPublish.created_at);
+    }
     return {
       ...page,
       contentJson: contentRow?.content_json ?? null,
       updatedAt: Number(contentRow?.updated_at ?? 0),
       updatedByName:
         (contentRow?.updated_by ?? null) === null ? null : (contentRow?.updated_by_name ?? null),
+      hasUnpublishedChanges,
       role,
       breadcrumb: {
         organization: { id: organization.id, title: organization.name },
