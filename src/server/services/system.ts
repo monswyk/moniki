@@ -16,6 +16,7 @@ import { organizationServices } from './hierarchy/organizations.js';
 import { nodeServices } from './hierarchy/nodes.js';
 import { projectServices } from './hierarchy/projects.js';
 import { permissionServices } from './permissions/permissions.js';
+import { tenantServices } from './tenants/tenants.js';
 import { versionServices } from './versions/versions.js';
 
 /**
@@ -55,4 +56,5 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...versionServices,
   ...preferencesServices,
   ...invitationServices,
+  ...tenantServices,
 ];

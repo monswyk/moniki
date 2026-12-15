@@ -14,7 +14,9 @@ export interface BootstrapLogger {
   warn(message: string): void;
 }
 
-const DEFAULT_TENANT_KEY = 'default';
+/** The bootstrap tenant of docs/spec/03 — the only tenant that can never be
+ * disabled (card U13, `tenants.disable`). */
+export const DEFAULT_TENANT_KEY = 'default';
 const DEFAULT_TENANT_NAME = 'Default';
 
 /**

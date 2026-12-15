@@ -39,7 +39,9 @@ const NAME_MAX = 200;
 const PASSWORD_MIN = 12;
 const PASSWORD_MAX = 1024;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const INVITATION_TTL_MS = 7 * MS_PER_DAY;
+/** Validity of every invitation link — shared with `tenants.create` (card
+ * U13), which creates its first-admin invitation through the same table. */
+export const INVITATION_TTL_MS = 7 * MS_PER_DAY;
 
 /** Fresh invitation token: 32 random bytes as uncompressed base64url — the
  * same shape as session secrets. It only ever travels in the link. */

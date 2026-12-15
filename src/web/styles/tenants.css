@@ -1,0 +1,228 @@
+/**
+ * Tenants page (card U13) — metrics taken from docs/spec/design/screens/
+ * Tenants.dc.html line by line. Every color maps to its token (white fills
+ * and row buttons to --panel, separators to --card, muted text to --muted,
+ * borders to --border, the header band to --side, the active badge to
+ * --success-bg/--success-text, the dark primary fill to --text with
+ * --on-primary); the few radii without a value-identical token (12, 9, 7)
+ * are literals, exactly as card U12 handled the same values. The screen's
+ * input border sits between --border and --soft; --border is the nearest
+ * approved token and is used instead (the token discipline test forbids raw
+ * hex outside tokens.css; recorded as a bounded caveat in the report).
+ */
+
+.tenants-header {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.tenants-primary {
+  background: var(--text);
+  border: 0;
+  border-radius: 9px;
+  color: var(--on-primary);
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  height: 36px;
+  padding: 0 14px;
+}
+
+.tenants-table-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+}
+
+.tenants-table {
+  border-collapse: collapse;
+  font-size: 14px;
+  width: 100%;
+}
+
+.tenants-table thead tr {
+  background: var(--side);
+  text-align: left;
+}
+
+.tenants-table th {
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 11px 16px;
+}
+
+.tenants-table td {
+  border-bottom: 1px solid var(--card);
+  padding: 13px 16px;
+  vertical-align: middle;
+}
+
+.tenants-table__muted {
+  color: var(--muted);
+}
+
+.tenants-name {
+  font-weight: 500;
+}
+
+.tenants-slug {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.tenants-hidden {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+}
+
+.tenants-badge {
+  align-items: center;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  height: 22px;
+  padding: 0 9px;
+}
+
+.tenants-badge--active {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.tenants-badge--disabled {
+  background: var(--card);
+  color: var(--muted);
+}
+
+.tenants-actions-cell {
+  text-align: right;
+}
+
+.tenants-row-action {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  height: 30px;
+  padding: 0 12px;
+}
+
+/* One-time invitation link inside the create dialog (shown after success,
+ * same pattern as the users page of card U12). */
+.tenants-invite-link {
+  display: flex;
+  gap: 8px;
+}
+
+.tenants-invite-link input {
+  flex: 1;
+  min-width: 0;
+}
+
+.tenants-copy {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  flex: none;
+  font-size: 12.5px;
+  height: 36px;
+  padding: 0 12px;
+}
+
+.tenants-copy:disabled {
+  opacity: 0.6;
+}
+
+.tenants-dialog-sub {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Dialog recipe of Tenants.dc.html L79-101, scoped to this page's scrim
+ * class exactly like the users page modifier of card U12: top-aligned at
+ * 120 px, white panel, 28 px padding, 18 px gaps; the doubled class beats
+ * the shared centered look of nav.css. */
+.dialog-scrim.dialog-scrim--tenants {
+  align-items: flex-start;
+  padding-top: 120px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .dialog {
+  background: var(--panel);
+  padding: 28px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .dialog form {
+  gap: 18px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .dialog__title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 6px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .field {
+  gap: 6px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .field__label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dialog-scrim.dialog-scrim--tenants .field input {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 14px;
+  height: 40px;
+  padding: 0 12px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .field input.tenants-input--mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .dialog__actions {
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .dialog__actions .btn {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  height: 38px;
+  padding: 0 16px;
+}
+
+.dialog-scrim.dialog-scrim--tenants .dialog__actions .btn--primary {
+  background: var(--text);
+  border: 0;
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.dialog-scrim.dialog-scrim--tenants .dialog__actions .btn:disabled {
+  opacity: 0.6;
+}
