@@ -14,6 +14,8 @@ import { FormatToolbar } from './format-toolbar';
 import { SlashMenu } from './slash-menu';
 import { BubbleToolbar, applyLinkPrompt } from './toolbar';
 import { TableMenu, shouldShowTableMenu } from './table-menu';
+import { PanelMenu, shouldShowPanelMenu } from './panel-menu';
+import { StatusNodeView } from './status-node-view';
 
 /**
  * The editable page editor (card 20, docs/spec/04). It composes the SHARED
@@ -117,6 +119,9 @@ export function pageEditorExtensions(
       // Card 22b: the editing surface renders images through the NodeView
       // (resize/align/caption); the read view stays on the figure HTML.
       imageNodeView: ReactNodeViewRenderer(ImageNodeView),
+      // Card 25: the status pill opens its text/colour popover through a
+      // NodeView; the read view stays on the plain pill HTML.
+      statusNodeView: ReactNodeViewRenderer(StatusNodeView),
       // Card 24 (spec 04): in Yjs mode the collaboration extension drives
       // undo/redo off the shared document, so the local history is off.
       history: collab ? false : undefined,
@@ -243,6 +248,10 @@ export function PageEditor({
       </BubbleMenu>
       <BubbleMenu editor={editor} shouldShow={shouldShowTableMenu}>
         <TableMenu editor={editor} />
+      </BubbleMenu>
+      {/* Card 25: kind switch and unwrap for the panel under the caret. */}
+      <BubbleMenu editor={editor} shouldShow={shouldShowPanelMenu}>
+        <PanelMenu editor={editor} />
       </BubbleMenu>
     </div>
   );

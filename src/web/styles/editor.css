@@ -600,3 +600,150 @@
   outline: none;
   border-bottom-color: var(--accent);
 }
+
+/* Card 25 — panel toolbar: same bubble box as the table menu, text buttons,
+   the current kind rendered pressed. */
+.panel-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+}
+
+.panel-menu__button {
+  padding: 2px var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.panel-menu__button:hover {
+  background: var(--soft);
+}
+
+.panel-menu__button[aria-pressed='true'] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* Collapsible section while editing: the summary is the toggle target
+   (the editor mirrors the click into the `open` attr). */
+.page-editor .tiptap details.editor-details > summary {
+  cursor: pointer;
+}
+
+/* Status pill while editing: the pill is the popover trigger; the popover
+   hangs under the pill inside the same inline wrapper. */
+.page-editor .editor-status-view {
+  position: relative;
+  display: inline-block;
+}
+
+.page-editor .editor-status-view .editor-status {
+  cursor: pointer;
+}
+
+.editor-status__popover {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+}
+
+.editor-status__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.editor-status__legend {
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.editor-status__input {
+  width: 12rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.editor-status__input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.editor-status__colors {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.editor-status__color {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+
+.editor-status__color[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.editor-status__color[data-color='grey'] {
+  background: var(--soft);
+}
+
+.editor-status__color[data-color='blue'] {
+  background: var(--tint-1-bg);
+}
+
+.editor-status__color[data-color='green'] {
+  background: var(--success-bg);
+}
+
+.editor-status__color[data-color='yellow'] {
+  background: var(--warning-bg);
+}
+
+.editor-status__color[data-color='red'] {
+  background: var(--removed-bg);
+}
+
+.editor-status__done {
+  padding: 2px var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.editor-status__done:hover {
+  background: var(--soft);
+}

@@ -284,16 +284,31 @@
 
 /* Panel block (Page.dc.html info panel): soft-tinted box with a leading
    icon. The masked icon follows the link colour like the attachment chip,
-   so themes need no second asset. The approved screens define only the
-   info panel; note/warning/success keep this look until card 25 styles
-   their own states. */
+   so themes need no second asset. The approved screens define only the info
+   panel; card 25 gave the other kinds their colour states — icon and left
+   border carry the kind, all from existing tokens (no invented hex): note
+   `--muted`, warning `--warning-text`, success `--success-text` (the README
+   fixed state pairs). */
 .page-content .editor-panel {
   display: flex;
   gap: 14px;
   padding: 14px 16px;
+  border-left: 3px solid var(--link);
   border-radius: var(--radius-md);
   background: var(--soft);
   color: var(--text);
+}
+
+.page-content .editor-panel[data-kind='note'] {
+  border-left-color: var(--muted);
+}
+
+.page-content .editor-panel[data-kind='warning'] {
+  border-left-color: var(--warning-text);
+}
+
+.page-content .editor-panel[data-kind='success'] {
+  border-left-color: var(--success-text);
 }
 
 .page-content .editor-panel__icon {
@@ -308,6 +323,18 @@
     no-repeat center / contain;
 }
 
+.page-content .editor-panel[data-kind='note'] .editor-panel__icon {
+  background: var(--muted);
+}
+
+.page-content .editor-panel[data-kind='warning'] .editor-panel__icon {
+  background: var(--warning-text);
+}
+
+.page-content .editor-panel[data-kind='success'] .editor-panel__icon {
+  background: var(--success-text);
+}
+
 .page-content .editor-panel__body {
   min-width: 0;
   font-size: 15px;
@@ -316,6 +343,59 @@
 
 .page-content .editor-panel__body > * + * {
   margin-top: var(--space-2);
+}
+
+/* Collapsible section (card 25, docs/spec/04): the shared `details.ts`
+   renders a native <details>, so collapsing needs no JavaScript — the
+   browser does it in the read view, the editor only mirrors summary clicks
+   into the `open` attr. The native marker stays (it is the affordance). */
+.page-content details.editor-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.page-content details.editor-details > .editor-details__body {
+  margin-top: var(--space-2);
+}
+
+/* Status badge (card 25, docs/spec/04): inline pill; the five colours reuse
+   the README fixed state pairs (grey takes the neutral surface pair), so
+   no colour leaves the token doctrine. */
+.page-content .editor-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.page-content .editor-status[data-color='grey'] {
+  background: var(--soft);
+  color: var(--text);
+}
+
+.page-content .editor-status[data-color='blue'] {
+  background: var(--tint-1-bg);
+  color: var(--tint-1-ink);
+}
+
+.page-content .editor-status[data-color='green'] {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.page-content .editor-status[data-color='yellow'] {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.page-content .editor-status[data-color='red'] {
+  background: var(--removed-bg);
+  color: var(--removed-text);
 }
 
 /* Images (card 22b, docs/spec/04): the stored figure carries the alignment

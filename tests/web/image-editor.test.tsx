@@ -380,6 +380,12 @@ describe('image NodeView (card 22b)', () => {
       'codeBlock',
       'divider',
       'table',
+      'panelInfo',
+      'panelNote',
+      'panelWarning',
+      'panelSuccess',
+      'details',
+      'status',
       'image',
       'file',
     ]);

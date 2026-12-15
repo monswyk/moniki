@@ -13,8 +13,10 @@ import { v7 as uuidv7 } from 'uuid';
  */
 
 /** Block node types that carry a `blockId` (card 19 scope; the image joined
- * with card 22b, panels/mermaid and the remaining custom blocks join with
- * their own cards). */
+ * with card 22b, the panel and the collapsible section with card 25; the
+ * remaining custom blocks follow with their own cards). The inline status
+ * badge is not a block node, so it carries no id (docs/spec/04: "each block
+ * node has a stable blockId"). */
 export const BLOCK_ID_TYPES = [
   'paragraph',
   'heading',
@@ -24,6 +26,8 @@ export const BLOCK_ID_TYPES = [
   'listItem',
   'taskItem',
   'image',
+  'panel',
+  'details',
 ] as const;
 
 const UUID_V7_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

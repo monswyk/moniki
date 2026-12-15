@@ -9,8 +9,10 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { common, createLowlight } from 'lowlight';
 import { BlockId } from './blockId.js';
 import { Attachment } from './attachment.js';
+import { DetailsContent, DetailsSummary, MonikiDetails } from './details.js';
 import { MonikiImage } from './image.js';
 import { MonikiPanel } from './panel.js';
+import { MonikiStatus } from './status.js';
 
 /**
  * The shared editor schema (docs/spec/04 "Editor schema", card 19): one
@@ -45,6 +47,10 @@ export interface CoreExtensionsOptions {
    * read-only view and every DOM-less consumer leave it unset and render the
    * plain `figure.editor-image` HTML. */
   imageNodeView?: NodeViewRenderer;
+  /** Node view factory for the status node (card 25): only the editing web
+   * surface passes one (the click popover). The read-only view renders the
+   * plain `span.editor-status` pill. */
+  statusNodeView?: NodeViewRenderer;
 }
 
 function headingExtension(options: CoreExtensionsOptions): Extensions[number] {
@@ -76,6 +82,12 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     options.imageNodeView === undefined
       ? MonikiImage
       : MonikiImage.extend({ addNodeView: () => options.imageNodeView ?? null });
+  // Same seam for the status pill (card 25): the editor gets the popover
+  // NodeView, every other consumer renders the pill HTML.
+  const status =
+    options.statusNodeView === undefined
+      ? MonikiStatus
+      : MonikiStatus.extend({ addNodeView: () => options.statusNodeView ?? null });
   return [
     StarterKit.configure({
       // Heading is configured separately so the anchor-id rendering can be
@@ -110,9 +122,14 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     // `attachments.get` route; external pasted image URLs keep their src.
     image,
     Attachment,
-    // Panel (docs/spec/04, rendered in card U6): the read view needs the
-    // node today; card 25 adds the editing UX on top of this schema entry.
+    // Custom blocks A (docs/spec/04): the panel arrived read-only with card
+    // U6 and card 25 completed its schema (no nesting) and editing UX; the
+    // collapsible section and the inline status badge joined with card 25.
     MonikiPanel,
+    MonikiDetails,
+    DetailsSummary,
+    DetailsContent,
+    status,
     BlockId,
   ];
 }

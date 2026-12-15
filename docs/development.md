@@ -477,3 +477,13 @@ repository, is never committed, copied in or printed.
 - Tests (Version 0.1.50): 10 in collab.test.tsx (Farbslot-Stabilität pro ID, Initialen, peersFromAwareness ohne eigene Tabs, echter Yjs-Editor: collaboration/collaborationCaret ja, History nein), 8 in page-editing.test.tsx (Indikator-Transitionen, Publish ohne contentJson, Done ohne Dialog + Session-Teardown, Rename on blur, Avatar-Reihe, Badge via Serverfeld), 2 Servertests in pages.test.ts (Zeitstempel-Matrix gegen neueste Version, Draft mit/ohne Collab-Zeile).
 - Entscheidungen: zwei Presence-Slots (Editor.dc.html zeigt genau zwei Farbpaare, Regel s); kein lokaler Draft mehr; Publish vor Sync gesperrt; Provider mit externem WebSocket braucht explizites provider.attach() (Vendor v4), connect()/disconnect() sind dort Deprecated-No-ops.
 - offene Punkte: Caret-Geometrie ist gegen Editor.dc.html metrisch abgeleitet, aber nicht pixelverifiziert; Mehrtab-Sync bleibt Handlung des Providers (Offline-Puffer integriert).
+
+## 2026-12-15 — Moniki 25: Custom blocks A (panel, details, status)
+
+- panel finished for editing: blockId participation, content expression forbids nested panels, commands setPanelKind/unwrapPanel, a plugin that exits the panel on Enter at the end of its empty last paragraph; slash menu gains one entry per kind (Info row mirrors Editor.dc.html, hint "Note, warning, success").
+- details (own implementation, no Pro package): node types details/detailsSummary/detailsContent, attr open (default true in the editor, stored as given), rendered as native `<details>`/`<summary>`, plugin mirrors the browser toggle event into the attr — the read view collapses without JavaScript.
+- status (inline atom): pill with text (cap 30 on edit) and five token colours; clicking it in the editor opens a popover through the statusNodeView seam, the read view shares the identical NodeView-less markup.
+- Panel toolbar as a third BubbleMenu (table-menu role/shouldShow pattern); 25 new keys in the editor namespace.
+- Tests: schema accepts all three and rejects panel-in-panel, a block-positioned status, a missing summary and an empty body; 14 web tests (slash inserts, kind change, unwrap keeps content, status popover, Enter-exits, toggle mirroring, read-view `<details>`); JSON → Y.Doc → JSON via the production conversion functions.
+- Decisions: `details` content is `detailsSummary detailsContent` (ProseMirror renders exactly one content hole); status is inline, so no blockId (spec 04); colour fallback grey, kind fallback info unchanged; popover placed CSS-absolute instead of pulling in @floating-ui.
+- Open points: no markdown shortcuts for panel/details/status (not requested); toc and mermaid follow under card 26.

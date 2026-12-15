@@ -1,9 +1,10 @@
 import type { Editor, Range } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
-import { PluginKey } from '@tiptap/pm/state';
+import { PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion';
 import type { TFunction } from 'i18next';
+import type { PanelKind } from '../../shared/editor/panel.js';
 
 /**
  * Slash menu (docs/spec/04 "Editing UX", card 20): typing `/` at the start
@@ -30,6 +31,19 @@ export interface SlashItem {
 export interface SlashMediaActions {
   pickImage: (editor: Editor) => void;
   pickFile: (editor: Editor) => void;
+}
+
+/** Panel entry of card 25: the kind is the only difference between the four
+ * rows, so the insert logic is one helper. The panel starts with a single
+ * empty paragraph — its content expression requires at least one block. */
+function panelSlashRun(kind: PanelKind): (editor: Editor, range: Range) => void {
+  return (editor, range) =>
+    editor
+      .chain()
+      .focus()
+      .deleteRange(range)
+      .insertContent({ type: 'panel', attrs: { kind }, content: [{ type: 'paragraph' }] })
+      .run();
 }
 
 /** The block set of card 20 plus the table of card 22; the Image and File
@@ -105,6 +119,64 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
           .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
           .run(),
     },
+    // Card 25: the four panel kinds, the collapsible section and the status
+    // badge. Every insert builds schema-valid JSON, so what the menu offers
+    // always survives server-side validation and the Yjs sync.
+    { id: 'panelInfo', title: t('editor:panelInfo'), run: panelSlashRun('info') },
+    { id: 'panelNote', title: t('editor:panelNote'), run: panelSlashRun('note') },
+    { id: 'panelWarning', title: t('editor:panelWarning'), run: panelSlashRun('warning') },
+    { id: 'panelSuccess', title: t('editor:panelSuccess'), run: panelSlashRun('success') },
+    {
+      // Fresh sections start open (card 25); the caret lands in the summary
+      // so the first keystrokes name the section.
+      id: 'details',
+      title: t('editor:details'),
+      run: (editor, range) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .insertContent({
+            type: 'details',
+            attrs: { open: true },
+            content: [
+              { type: 'detailsSummary' },
+              { type: 'detailsContent', content: [{ type: 'paragraph' }] },
+            ],
+          })
+          // The caret belongs in the new section's summary, so the first
+          // keystrokes name it. Locating it by position math would depend on
+          // where `insertContent` landed the node; scanning from the insert
+          // point onwards does not.
+          .command(({ tr }) => {
+            let caret = -1;
+            tr.doc.descendants((node, pos) => {
+              if (caret === -1 && pos >= range.from && node.type.name === 'detailsSummary') {
+                caret = pos + 1;
+              }
+              return caret === -1;
+            });
+            if (caret === -1) {
+              return false;
+            }
+            tr.setSelection(TextSelection.near(tr.doc.resolve(caret), 1));
+            return true;
+          })
+          .run(),
+    },
+    {
+      // The inline pill is inserted with a placeholder word; its text and
+      // colour are edited in the click popover (card 25).
+      id: 'status',
+      title: t('editor:status'),
+      run: (editor, range) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .insertContent({ type: 'status', attrs: { text: t('editor:status'), color: 'grey' } })
+          .run(),
+    },
   ];
   if (media !== undefined) {
     // Card 22b: both entries clear the slash text first, then open the
@@ -149,11 +221,19 @@ const SLASH_ICONS: Record<string, string[]> = {
   table: ['M3 5h18v14H3zM3 10h18M9 5v14'],
   image: ['M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01'],
   file: ['M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z', 'M13 3v6h6'],
+  // Card 25. The Info-Panel glyph is the exact path of Editor.dc.html L125;
+  // the kind variants follow its round-badge language.
+  panelInfo: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01'],
+  panelNote: ['M5 4h14v16H5z', 'M9 9h6M9 13h4'],
+  panelWarning: ['M12 4 3 19h18zM12 10v4M12 17h.01'],
+  panelSuccess: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'm8.5 12 2.5 2.5 4.5-5'],
+  details: ['m6 9 6 6 6-6'],
+  status: ['M7 5h10a5 5 0 0 1 0 14H7a5 5 0 0 1 0-14z'],
 };
 
 /** Hint line of each row — the `editor:*` key of the 12 px muted text.
  * The keys reach `t()` through the map lookup, hence the declaration line. */
-// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile
+// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile editor:hintPanelInfo editor:hintPanelNote editor:hintPanelWarning editor:hintPanelSuccess editor:hintDetails editor:hintStatus
 const SLASH_HINT_KEYS: Record<string, string> = {
   heading1: 'editor:hintHeading1',
   heading2: 'editor:hintHeading2',
@@ -168,6 +248,15 @@ const SLASH_HINT_KEYS: Record<string, string> = {
   table: 'editor:hintTable',
   image: 'editor:hintImage',
   file: 'editor:hintFile',
+  // Card 25. The Info-Panel hint is the translated screen copy of
+  // Editor.dc.html L125 ("Hinweis, Warnung, Erfolg") — the screen entry
+  // names the whole kind family the four rows stand for.
+  panelInfo: 'editor:hintPanelInfo',
+  panelNote: 'editor:hintPanelNote',
+  panelWarning: 'editor:hintPanelWarning',
+  panelSuccess: 'editor:hintPanelSuccess',
+  details: 'editor:hintDetails',
+  status: 'editor:hintStatus',
 };
 
 /** Fills one slash row with icon tile + title column (plain DOM APIs keep

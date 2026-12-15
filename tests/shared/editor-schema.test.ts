@@ -214,6 +214,130 @@ describe('editor schema (card 19)', () => {
     ).toThrow();
   });
 
+  it('validateDoc accepts the card 25 custom blocks (panel, details, status)', () => {
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'panel',
+            attrs: { kind: 'warning', blockId: '01987abc-0000-7000-8000-000000000001' },
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  { type: 'text', text: 'Careful: ' },
+                  { type: 'status', attrs: { text: 'Blocked', color: 'red' } },
+                ],
+              },
+            ],
+          },
+          {
+            type: 'details',
+            attrs: { open: false, blockId: '01987abc-0000-7000-8000-000000000002' },
+            content: [
+              { type: 'detailsSummary', content: [{ type: 'text', text: 'More' }] },
+              {
+                type: 'detailsContent',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hidden' }] }],
+              },
+            ],
+          },
+        ],
+      }),
+    ).not.toThrow();
+    // The `open` attr round-trips both ways and an empty summary is valid.
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'details',
+            attrs: { open: true },
+            content: [
+              { type: 'detailsSummary' },
+              { type: 'detailsContent', content: [{ type: 'paragraph' }] },
+            ],
+          },
+        ],
+      }),
+    ).not.toThrow();
+  });
+
+  it('validateDoc rejects a panel inside a panel (card 25)', () => {
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'panel',
+            content: [
+              {
+                type: 'panel',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(Error);
+    // The status badge is inline: it lives in text, never as a block child.
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [{ type: 'panel', content: [{ type: 'status', attrs: { text: 'x' } }] }],
+      }),
+    ).toThrow(Error);
+  });
+
+  it('validateDoc keeps the collapsible structure strict but composable (card 25)', () => {
+    // A details without its summary is invalid …
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'details',
+            content: [{ type: 'detailsContent', content: [{ type: 'paragraph' }] }],
+          },
+        ],
+      }),
+    ).toThrow(Error);
+    // … and so is an empty detailsContent (block+).
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [
+          { type: 'details', content: [{ type: 'detailsSummary' }, { type: 'detailsContent' }] },
+        ],
+      }),
+    ).toThrow(Error);
+    // Both containers compose the other way round though: a details inside a
+    // panel and a panel inside a details section.
+    expect(() =>
+      validateDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'panel',
+            content: [
+              {
+                type: 'details',
+                content: [
+                  { type: 'detailsSummary' },
+                  {
+                    type: 'detailsContent',
+                    content: [{ type: 'panel', content: [{ type: 'paragraph' }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ).not.toThrow();
+  });
+
   it('validateDoc accepts the canonical empty document', () => {
     expect(() => validateDoc(emptyDoc())).not.toThrow();
     expect(emptyDoc()).toEqual({ type: 'doc', content: [] });
