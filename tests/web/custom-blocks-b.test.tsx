@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageContent } from '../../src/web/components/PageContent';
 import { PageEditor } from '../../src/web/editor/PageEditor';
 import { installCleanup, renderWithProviders } from './helpers';
+import { finalIndexForDropGap, moveBlockTransaction } from '../../src/web/editor/block-move';
 
 /**
  * Card 26 — custom blocks B in the web surfaces: the live `toc` list, the
@@ -220,6 +221,17 @@ describe('block move keyboard alternative (card 26)', () => {
     return texts;
   };
 
+  // Shrink the document to exactly the two named blocks so a downward move
+  // aims at the final slot (review round 1: that slot was unreachable).
+  const trimTrailingEmptyBlock = (editor: Editor): void => {
+    const last = editor.state.doc.lastChild;
+    if (last !== null && last.textContent === '' && editor.state.doc.childCount > 2) {
+      const size = editor.state.doc.content.size;
+      editor.view.dispatch(editor.state.tr.delete(size - last.nodeSize, size));
+    }
+    expect(editor.state.doc.childCount).toBe(2);
+  };
+
   it('Alt+Shift+ArrowDown moves the current top-level block down', async () => {
     const editor = await renderEditor({
       type: 'doc',
@@ -245,5 +257,72 @@ describe('block move keyboard alternative (card 26)', () => {
       cancelable: true,
     });
     await waitFor(() => expect(topLevelTexts(editor)).toEqual(['first', 'second', 'kept']));
+  });
+
+  it('Alt+Shift+ArrowDown moves a block into the FINAL slot ([A,B] -> [B,A])', async () => {
+    // Review round 1: with exactly two blocks the keyboard move reported
+    // "handled" but left the document unchanged, because the insertion
+    // index childCount (append at the end) was clamped away.
+    const editor = await renderEditor({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'alpha' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'omega' }] },
+      ],
+    });
+    trimTrailingEmptyBlock(editor);
+    editor.commands.setTextSelection(2);
+    fireEvent.keyDown(editor.view.dom, {
+      key: 'ArrowDown',
+      altKey: true,
+      shiftKey: true,
+      cancelable: true,
+    });
+    await waitFor(() => expect(topLevelTexts(editor)).toEqual(['omega', 'alpha']));
+  });
+});
+
+describe('moveBlockTransaction index semantics (card 26 review round)', () => {
+  const textDoc = (...texts: string[]): JSONContent => ({
+    type: 'doc',
+    content: texts.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
+  });
+
+  it('moveBlockTransaction can insert at the post-delete childCount (last slot)', async () => {
+    const editor = await renderEditor(textDoc('A', 'B', 'C'));
+    const last = editor.state.doc.lastChild;
+    if (last !== null && last.textContent === '' && editor.state.doc.childCount > 3) {
+      const size = editor.state.doc.content.size;
+      editor.view.dispatch(editor.state.tr.delete(size - last.nodeSize, size));
+    }
+    expect(editor.state.doc.childCount).toBe(3);
+    // [A,B,C], move index 1 to the final index 2 -> [A,C,B].
+    const tr = moveBlockTransaction(editor, 1, 2);
+    if (tr === null) {
+      throw new Error('expected a move transaction into the final slot');
+    }
+    editor.view.dispatch(tr);
+    const texts: string[] = [];
+    editor.state.doc.forEach((node) => texts.push(node.textContent));
+    expect(texts).toEqual(['A', 'C', 'B']);
+    // The index AFTER the last slot stays out of range (no-op contract).
+    expect(moveBlockTransaction(editor, 0, editor.state.doc.childCount)).toBeNull();
+  });
+
+  it('a drop gap in the original document maps to the block-adjacent final index', () => {
+    // Four blocks [A,B,C,D], gap indices as dropBlock computes them
+    // (upper half of block i -> gap i, lower half -> gap i+1, doc end -> gap 4).
+    // Dragging A (0) onto B's lower half (gap 2) lands DIRECTLY behind B.
+    expect(finalIndexForDropGap(0, 2, 4)).toBe(1);
+    // Dragging A onto the lower half of the LAST block (gap 4) appends at
+    // the end (index 3) instead of stopping in front of it (round-1 defect).
+    expect(finalIndexForDropGap(0, 4, 4)).toBe(3);
+    // Dragging A onto B's upper half keeps its slot (no-op via moveBlockTransaction).
+    expect(finalIndexForDropGap(0, 1, 4)).toBe(0);
+    // Upward drags (block before the gap removed nothing left of it): D (3)
+    // onto B's lower half (gap 2) lands directly behind B at index 2.
+    expect(finalIndexForDropGap(3, 2, 4)).toBe(2);
+    // Dropped into the very gap the block itself occupies -> same slot.
+    expect(finalIndexForDropGap(1, 1, 4)).toBe(1);
   });
 });

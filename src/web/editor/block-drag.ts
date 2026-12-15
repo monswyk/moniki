@@ -2,6 +2,7 @@ import { Extension, type Editor } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import {
+  finalIndexForDropGap,
   indexOfTopLevelChild,
   moveBlockTransaction,
   moveCurrentTopLevelBlock,
@@ -193,11 +194,10 @@ function dropBlock(editor: Editor, view: EditorView, event: DragEvent, fromPos: 
     return;
   }
   const $pos = doc.resolve(coords.pos);
-  let targetIndex: number;
+  let gapIndex: number;
   if ($pos.depth === 0) {
-    // Dropped into the gap between blocks: insert at that gap (clamped to
-    // the last slot below).
-    targetIndex = $pos.index(0);
+    // Dropped into the gap between blocks: the gap right there.
+    gapIndex = $pos.index(0);
   } else {
     const currentIndex = $pos.index(0);
     const nodeStart = $pos.before(1);
@@ -209,10 +209,19 @@ function dropBlock(editor: Editor, view: EditorView, event: DragEvent, fromPos: 
     } else {
       afterMidpoint = coords.pos > nodeStart;
     }
-    targetIndex = afterMidpoint ? currentIndex + 1 : currentIndex;
+    // Upper half inserts before the hovered block, lower half after it.
+    gapIndex = afterMidpoint ? currentIndex + 1 : currentIndex;
   }
-  targetIndex = Math.min(targetIndex, doc.childCount - 1);
-  const tr = moveBlockTransaction(editor, fromIndex, targetIndex);
+  // Gaps are original-document coordinates; the move works with final
+  // indices. finalIndexForDropGap adjusts for the removed block and caps at
+  // `childCount - 1` — the confirmed "append at the end" limit (review
+  // round 1: a drop into the lower half of the last block must land AFTER
+  // it, e.g. [A,B,C] dropping A below C gives [B,C,A]).
+  const tr = moveBlockTransaction(
+    editor,
+    fromIndex,
+    finalIndexForDropGap(fromIndex, gapIndex, doc.childCount),
+  );
   if (tr === null) {
     return;
   }
