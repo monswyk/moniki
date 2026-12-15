@@ -79,6 +79,9 @@ export interface AppLayoutProps {
   fullWidth?: boolean;
   pageHeader?: ReactNode;
   rightSidebar?: ReactNode;
+  /** Extra class on the right aside, e.g. `app-rightbar--versions` for the
+   * history panel (screen-specific widths, versions.css). */
+  rightSidebarClassName?: string;
   sidebar?: ReactNode;
   tenantKey: string;
   tenantName: string;
@@ -100,6 +103,7 @@ export function AppLayout({
   fullWidth = false,
   pageHeader,
   rightSidebar,
+  rightSidebarClassName,
   sidebar,
   tenantKey,
   tenantName,
@@ -347,7 +351,10 @@ export function AppLayout({
           <div className={`app-content${fullWidth ? ' is-full-width' : ''}`}>{children}</div>
         </main>
         {rightSidebar !== undefined && (
-          <aside className="app-rightbar" aria-label={t('common:sidePanelLabel')}>
+          <aside
+            className={`app-rightbar${rightSidebarClassName !== undefined ? ` ${rightSidebarClassName}` : ''}`}
+            aria-label={t('common:sidePanelLabel')}
+          >
             {rightSidebar}
           </aside>
         )}

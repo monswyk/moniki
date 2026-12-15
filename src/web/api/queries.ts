@@ -1,9 +1,12 @@
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
   type QueryKey,
+  type UseInfiniteQueryResult,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
@@ -22,6 +25,9 @@ import type {
   ProjectWithRole,
   TreeNode,
   TreeResponse,
+  VersionDetail,
+  VersionDiffResponse,
+  VersionsListResponse,
 } from './types';
 
 /**
@@ -185,6 +191,83 @@ export function usePagePublish(): UseMutationResult<
     onSuccess: (_result, vars) => {
       void queryClient.invalidateQueries({ queryKey: ['page', vars.pageId] });
       void queryClient.invalidateQueries({ queryKey: ['tree'] });
+    },
+  });
+}
+
+/**
+ * Versions UI (card 29, docs/spec/04 "History"). `versions.list` pages
+ * newest-first; the infinite query keeps a stable ['page', id, 'versions']
+ * prefix so a restore invalidates exactly the list, and the page's own
+ * `['page', id]` entry covers the detail and diff caches below.
+ */
+const VERSIONS_PAGE_SIZE = 20;
+
+export const versionsKey = (pageId: string) => ['page', pageId, 'versions'] as const;
+
+export function useVersionsPage(
+  pageId: string | undefined,
+): UseInfiniteQueryResult<InfiniteData<VersionsListResponse, unknown>, Error> {
+  return useInfiniteQuery<VersionsListResponse, Error>({
+    queryKey: versionsKey(pageId ?? ''),
+    queryFn: ({ pageParam }) =>
+      api<VersionsListResponse>(
+        `/api/pages/${pageId}/versions?limit=${VERSIONS_PAGE_SIZE}&offset=${pageParam}`,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => {
+      const seen = allPages.reduce((count, page) => count + page.items.length, 0);
+      return seen < lastPage.total ? seen : undefined;
+    },
+    enabled: pageId !== undefined,
+  });
+}
+
+export function useVersion(
+  pageId: string | undefined,
+  version: number | undefined,
+): UseQueryResult<VersionDetail> {
+  return useQuery({
+    queryKey: ['page', pageId ?? null, 'version', version ?? null],
+    queryFn: () => api<VersionDetail>(`/api/pages/${pageId}/versions/${version}`),
+    enabled: pageId !== undefined && version !== undefined,
+  });
+}
+
+/** `versions.diff` — `to` may be the string 'live' (published page state). */
+export function useVersionDiff(
+  pageId: string | undefined,
+  from: number | undefined,
+  to: number | 'live' | undefined,
+): UseQueryResult<VersionDiffResponse> {
+  return useQuery({
+    queryKey: ['page', pageId ?? null, 'diff', from ?? null, to ?? null],
+    queryFn: () => api<VersionDiffResponse>(`/api/pages/${pageId}/diff?from=${from}&to=${to}`),
+    enabled: pageId !== undefined && from !== undefined && to !== undefined,
+  });
+}
+
+/** `versions.restore`: publishes the stored content as a NEW version; the
+ * page cache and the version list are both stale afterwards. */
+export interface RestoreVersionVariables {
+  pageId: string;
+  version: number;
+}
+
+export function useVersionRestore(): UseMutationResult<
+  { version: number },
+  Error,
+  RestoreVersionVariables
+> {
+  const queryClient = useQueryClient();
+  return useMutation<{ version: number }, Error, RestoreVersionVariables>({
+    mutationFn: (vars) =>
+      api<{ version: number }>(`/api/pages/${vars.pageId}/versions/${vars.version}/restore`, {
+        method: 'POST',
+      }),
+    onSuccess: (_result, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['page', vars.pageId] });
+      void queryClient.invalidateQueries({ queryKey: versionsKey(vars.pageId) });
     },
   });
 }

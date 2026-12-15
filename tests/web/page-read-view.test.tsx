@@ -122,9 +122,10 @@ describe('Page read view (card U6)', () => {
     expect(title.className).toBe('page-read__title');
     // The status badge exists in the data model, so the screen chip shows.
     expect(await screen.findByText('Published')).toBeDefined();
-    // The screen's two right-aligned actions; Versions is staged for card 29.
+    // The screen's two right-aligned actions; Versions opens the history
+    // panel since card 29.
     const versions = screen.getByRole('button', { name: 'Versions' });
-    expect(versions.hasAttribute('disabled')).toBe(true);
+    expect(versions.hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDefined();
     // Meta line: version, relative day and updater in one muted line.
     expect(await screen.findByText('Version 3 · last changed today by Ann')).toBeDefined();
@@ -137,11 +138,11 @@ describe('Page read view (card U6)', () => {
     expect(await screen.findByText('Version 3')).toBeDefined();
   });
 
-  it('keeps the disabled Versions action for readers without Edit', async () => {
+  it('keeps the Versions action for readers without Edit', async () => {
     fetchMock = mockFetch(stubs('reader', 'Ann'));
     await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
     await screen.findByRole('heading', { level: 1, name: 'Release Notes' });
-    expect(screen.getByRole('button', { name: 'Versions' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Versions' }).hasAttribute('disabled')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });

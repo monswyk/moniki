@@ -1,0 +1,357 @@
+/* Versions UI (card 29) — Versions.dc.html is the binding screen.
+ * All colors are tokens: the mock's greens/reds map 1:1 onto the fixed
+ * status pairs (--success-bg/-text, --removed-bg/-text), its panel fills
+ * onto --side/--card, and the selection frames onto --accent/--text. */
+
+/* --- history panel (screen aside: 320 px, --side fill, 24/16 padding) --- */
+.app-rightbar--versions {
+  background: var(--side);
+  flex: 0 1 20rem;
+  padding: 24px 16px;
+}
+
+.history-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* h2 "VERSIONS": 11 px/600, wide tracking, uppercase, muted. */
+.history-panel__heading {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 0 8px;
+  text-transform: uppercase;
+}
+
+.history-panel__note {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+/* Version card: column, 4 px gaps, 12/14 padding, radius 10, 2 px frame.
+ * The frame is transparent by default; the comparison picks it up in
+ * accent (--accent, left side) or ink (--text, right side). */
+.history-card {
+  border: 2px solid transparent;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.history-card.is-from,
+.history-card.is-selected {
+  background: var(--card);
+  border-color: var(--accent);
+}
+
+.history-card.is-to {
+  background: var(--card);
+  border-color: var(--text);
+}
+
+.history-card__select {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+  width: 100%;
+}
+
+.history-card__top {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.history-card__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Source badge: pill, white fill, hairline, muted 11 px/600. */
+.history-card__source {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+}
+
+.history-card__meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Restore button (screen: ink fill, white 12 px/600, 30 px, radius 7). */
+.history-card__restore {
+  align-self: flex-start;
+  background: var(--text);
+  border: 0;
+  border-radius: 7px;
+  color: var(--on-primary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  height: 30px;
+  margin-top: 6px;
+  padding: 0 12px;
+}
+
+/* --- diff view (screen main column) ------------------------------------- */
+.diff-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.diff-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.diff-head__title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.diff-title {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.diff-stats {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 14px;
+}
+
+.diff-stats strong {
+  font-weight: 600;
+}
+
+.diff-stat--added {
+  color: var(--success-text);
+}
+
+.diff-stat--removed {
+  color: var(--removed-text);
+}
+
+.diff-head__controls {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.diff-select-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.diff-head__controls select {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  height: 34px;
+  padding: 0 10px;
+}
+
+/* Reading column of the screen: 76 ch, 16 px/1.65, 10 px row gaps. */
+.diff-article {
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  font-size: 16px;
+  gap: 10px;
+  line-height: 1.65;
+  max-width: 76ch;
+}
+
+/* Collapsed unchanged run: 13 px muted strip, token link. */
+.diff-strip {
+  background: var(--side);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 10px 14px;
+}
+
+.diff-strip__link {
+  background: none;
+  border: 0;
+  color: var(--link);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.diff-row {
+  border-radius: 8px;
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.diff-row__label {
+  color: var(--muted);
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding-top: 3px;
+  width: 64px;
+}
+
+.diff-row__label--added {
+  color: var(--success-text);
+}
+
+.diff-row__label--removed {
+  color: var(--removed-text);
+}
+
+.diff-row__text {
+  margin: 0;
+  min-width: 0;
+}
+
+.diff-row__keys {
+  color: var(--muted);
+}
+
+.diff-row--changed {
+  background: var(--card);
+  border-left: 3px solid var(--border);
+}
+
+.diff-row--moved {
+  background: var(--card);
+  border-left: 3px solid var(--border);
+}
+
+.diff-row--added {
+  background: var(--success-bg);
+}
+
+.diff-row--removed {
+  background: var(--removed-bg);
+}
+
+.diff-row--removed .diff-row__text {
+  color: var(--removed-text);
+  text-decoration: line-through;
+}
+
+.diff-row--plain {
+  padding: 0;
+}
+
+/* Inline word diff of changed blocks (screen: soft fills, ink text). */
+.diff-article del {
+  background: var(--removed-bg);
+  color: var(--removed-text);
+}
+
+.diff-article ins {
+  background: var(--success-bg);
+  color: var(--success-text);
+  text-decoration: none;
+}
+
+/* --- version banner (read view below the page header) -------------------- */
+.version-banner {
+  align-items: center;
+  background: var(--side);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+}
+
+.version-banner__text {
+  margin: 0;
+}
+
+.version-banner__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* --- restore confirm dialog (dialog recipe, U12/U13 modifier pattern) ---- */
+.dialog-scrim.dialog-scrim--versions {
+  align-items: flex-start;
+  padding-top: 120px;
+}
+
+.dialog-scrim.dialog-scrim--versions .dialog {
+  background: var(--panel);
+  padding: 28px;
+}
+
+.dialog-scrim.dialog-scrim--versions .dialog form {
+  gap: 18px;
+}
+
+.dialog-scrim.dialog-scrim--versions .dialog__title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 6px;
+}
+
+.dialog-scrim.dialog-scrim--versions .dialog__actions {
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.dialog-scrim.dialog-scrim--versions .dialog__actions .btn {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  height: 38px;
+  padding: 0 16px;
+}
+
+.dialog-scrim.dialog-scrim--versions .dialog__actions .btn--primary {
+  background: var(--text);
+  border: 0;
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.dialog-scrim.dialog-scrim--versions .dialog__actions .btn:disabled {
+  opacity: 0.6;
+}

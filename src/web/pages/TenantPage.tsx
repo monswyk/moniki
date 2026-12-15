@@ -1,9 +1,11 @@
 import { Outlet, useLocation, useParams } from 'react-router';
 import { useAuthMe } from '../auth';
 import { AppLayout } from '../components/AppLayout';
+import { HistoryPanel } from '../components/HistoryPanel';
 import { NavTree } from '../components/NavTree';
 import { NodeActionsProvider } from '../components/node-actions';
 import { PageInfoPanel, usePageToc } from '../components/page-info-panel';
+import { isVersionsView, pageIdFromPath, parseVersionsView } from '../components/versions-state';
 
 /**
  * Shell for every tenant route: application layout with the navigation tree
@@ -13,6 +15,10 @@ import { PageInfoPanel, usePageToc } from '../components/page-info-panel';
  * share the react-query cache with the tree). The node-actions provider wraps
  * both columns so the context menu, rename, move and delete work from tree
  * rows and overview tiles alike (card 18b).
+ *
+ * While a versions search-param is set (card 29), the right column shows the
+ * history panel instead of the TOC — the panel and the content area both
+ * read the same URL, so the selection stays in sync.
  */
 export function TenantPage() {
   const { tenantKey } = useParams<{ tenantKey: string }>();
@@ -22,10 +28,15 @@ export function TenantPage() {
   const userName = me.data?.user.name ?? '';
   const toc = usePageToc();
   const activeId = location.hash.replace('#', '');
-  const rightPanel =
-    toc.length > 0 ? (
-      <PageInfoPanel items={toc} activeId={activeId !== '' ? activeId : undefined} />
-    ) : undefined;
+  const pageId = pageIdFromPath(location.pathname);
+  const versionsView =
+    pageId !== null ? parseVersionsView(location.search) : ({ kind: 'page' } as const);
+  const showHistory = pageId !== null && isVersionsView(versionsView);
+  const rightPanel = showHistory ? (
+    <HistoryPanel pageId={pageId} view={versionsView} />
+  ) : toc.length > 0 ? (
+    <PageInfoPanel items={toc} activeId={activeId !== '' ? activeId : undefined} />
+  ) : undefined;
   return (
     <NodeActionsProvider>
       <AppLayout
@@ -34,6 +45,7 @@ export function TenantPage() {
         userName={userName}
         sidebar={<NavTree />}
         rightSidebar={rightPanel}
+        rightSidebarClassName={showHistory ? 'app-rightbar--versions' : undefined}
       >
         <Outlet />
       </AppLayout>

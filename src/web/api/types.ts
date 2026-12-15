@@ -3,7 +3,9 @@
  * mirror the service output schemas on the server (`tree.get`, the `*.get` /
  * `*.list` / `*.create` services) without importing server code — the web
  * bundle compiles under its own tsconfig and never reaches into src/server.
+ * The `versions.*` shapes reuse the shared pure diff module's types directly.
  */
+import type { DocsDiff } from '../../shared/editor/diff';
 
 export type NodeType = 'organization' | 'project' | 'book' | 'chapter' | 'page';
 
@@ -126,6 +128,44 @@ export interface PageWithContent extends Page {
   // Read-view meta line (card U6): last change time and updater name.
   updatedAt: number;
   updatedByName: string | null;
+}
+
+// --- versions (card 29, mirrors `versions.*` service outputs of card 28) ---
+
+/** Publication source of a stored version; the UI labels are i18n keys. */
+export type VersionSource = 'ui' | 'mcp' | 'import';
+
+/** One row of `versions.list` (newest first, paged). */
+export interface VersionListItem {
+  version: number;
+  title: string;
+  /** null when the stored author id has no user row. */
+  author: { id: string; name: string } | null;
+  source: VersionSource;
+  createdAt: number;
+}
+
+export interface VersionsListResponse {
+  items: VersionListItem[];
+  total: number;
+}
+
+/** One stored version with its full document (`versions.get`). */
+export interface VersionDetail {
+  version: number;
+  title: string;
+  contentJson: string;
+}
+
+export interface DiffSide {
+  version: number | 'live';
+  title: string;
+}
+
+/** `versions.diff` — the shared `DocsDiff` shape plus the resolved sides. */
+export interface VersionDiffResponse extends DocsDiff {
+  from: DiffSide;
+  to: DiffSide;
 }
 
 /** True when a page document carries no blocks yet (card 17: the page view

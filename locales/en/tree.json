@@ -8,7 +8,6 @@
   "statusPublished": "Published",
   "versions": "Versions",
   "subpages": "Subpages",
-  "versionsSoon": "Version history is coming soon",
   "versionLine": "Version {{version}}",
   "metaLine": "Version {{version}} · last changed {{when}}{{by}}",
   "byUser": " by {{name}}",

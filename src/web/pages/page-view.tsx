@@ -1,11 +1,21 @@
 import type { Editor, JSONContent } from '@tiptap/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
-import { rootChildren, usePage, usePagePublish, useTreeRoot } from '../api/queries';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import {
+  rootChildren,
+  usePage,
+  usePagePublish,
+  useTreeRoot,
+  useVersion,
+  useVersionsPage,
+} from '../api/queries';
 import { isPageContentEmpty } from '../api/types';
 import { pageHref, parsePageParam } from '../routes';
 import { PageContent } from '../components/PageContent';
+import { DiffView } from '../components/DiffView';
+import { RestoreVersionDialog } from '../components/HistoryPanel';
+import { parseVersionsView, versionTimeTitle } from '../components/versions-state';
 import { PageEditor } from '../editor/PageEditor';
 import { useUnsavedChangesGuard } from '../editor/unsaved-guard';
 import { lastChangeLabel, OverviewList, type OverviewItem } from '../components/OverviewList';
@@ -60,6 +70,20 @@ export function PageView() {
   const { tenantKey = '', pageParam = '' } = useParams<{ tenantKey: string; pageParam: string }>();
   const { pageId } = parsePageParam(pageParam);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Versions UI (card 29): the whole history state lives in the search
+  // params (`?history=1`, `?version=n`, `?diff=a..b`), so every view is a
+  // deep link and Back/Forward work without extra state.
+  const view = parseVersionsView(location.search);
+  const viewingVersion = view.kind === 'version' ? view.version : null;
+  const [restoreTarget, setRestoreTarget] = useState<number | null>(null);
+  const versionList = useVersionsPage(
+    viewingVersion !== null && typeof viewingVersion === 'number' ? pageId : undefined,
+  );
+  const versionDetail = useVersion(
+    pageId,
+    viewingVersion !== null && typeof viewingVersion === 'number' ? viewingVersion : undefined,
+  );
   const [showNew, setShowNew] = useState(false);
   const tenantCrumb = useTenantCrumb(tenantKey);
   const page = usePage(pageId);
@@ -112,9 +136,11 @@ export function PageView() {
     setShowDiscard(true);
   });
 
-  // `E` enters edit mode (read mode only, never inside inputs).
+  // `E` enters edit mode (read mode only, never inside inputs). The version
+  // and diff views are read-only renderings — editing there would hide the
+  // selected state behind the editor, so the shortcut is off there.
   useEffect(() => {
-    if (!canEdit || editing || showNew) {
+    if (!canEdit || editing || showNew || view.kind === 'version' || view.kind === 'diff') {
       return;
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -134,7 +160,7 @@ export function PageView() {
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [canEdit, editing, showNew, enterEdit]);
+  }, [canEdit, editing, showNew, enterEdit, view.kind]);
 
   const handleEditorReady = useCallback((editor: Editor) => {
     baselineRef.current = JSON.stringify(editor.getJSON());
@@ -192,6 +218,13 @@ export function PageView() {
     ];
   })();
 
+  // In the version/diff views the page crumb is replaced by "Versions"
+  // (the breadcrumb of Versions.dc.html).
+  const displayCrumbs =
+    view.kind === 'version' || view.kind === 'diff'
+      ? [...crumbs.slice(0, -1), { label: t('history:crumb') }]
+      : crumbs;
+
   const subpages: OverviewItem[] =
     tree.data !== undefined
       ? (rootChildren(tree.data, 'page') ?? []).map((node) => ({
@@ -234,9 +267,30 @@ export function PageView() {
     });
   })();
 
+  // Banner line of the version view: "Viewing version n of <date>" — the
+  // absolute timestamp comes from the (shared, cached) version list; a deep
+  // link beyond the loaded pages degrades to the bare version line.
+  const viewingItem =
+    typeof viewingVersion === 'number'
+      ? (versionList.data?.pages.flatMap((list) => list.items) ?? []).find(
+          (item) => item.version === viewingVersion,
+        )
+      : undefined;
+  const versionBannerText =
+    viewingVersion === 'live'
+      ? t('history:viewingLive')
+      : typeof viewingVersion === 'number'
+        ? viewingItem !== undefined
+          ? t('history:viewingVersion', {
+              version: viewingVersion,
+              when: versionTimeTitle(viewingItem.createdAt),
+            })
+          : t('history:viewingVersionShort', { version: viewingVersion })
+        : '';
+
   return (
     <>
-      <BreadcrumbTrail crumbs={crumbs} />
+      <BreadcrumbTrail crumbs={displayCrumbs} />
       {editing ? (
         <div className="page-edit-header">
           <input
@@ -269,19 +323,32 @@ export function PageView() {
             </button>
           </div>
         </div>
-      ) : (
+      ) : view.kind === 'diff' ? null : (
         <header className="page-read">
           <div className="page-read__top">
             {badge}
             <div className="page-actions">
-              {/* Page.dc.html header actions. `versions.list` has been served
-                  since card 28 and card 29 builds the history view — the
-                  button stays visible but disabled until that card wires it. */}
-              <button type="button" className="btn" disabled title={t('tree:versionsSoon')}>
+              {/* Page.dc.html header actions: opens the history panel in the
+                  right column (card 29). */}
+              <button
+                type="button"
+                className="btn"
+                onClick={() => navigate(`${location.pathname}?history=1`)}
+              >
                 {t('tree:versions')}
               </button>
               {canEdit ? (
-                <button type="button" className="btn btn--primary" onClick={enterEdit}>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => {
+                    // Editing from a version view returns to the live page.
+                    if (view.kind === 'version') {
+                      navigate(location.pathname);
+                    }
+                    enterEdit();
+                  }}
+                >
                   {t('editor:edit')}
                 </button>
               ) : null}
@@ -291,10 +358,56 @@ export function PageView() {
           {metaText === '' ? null : <p className="page-read__meta">{metaText}</p>}
         </header>
       )}
-      {page.isPending ? (
+      {view.kind === 'diff' ? (
+        <DiffView pageId={pageId} from={view.from} to={view.to} />
+      ) : page.isPending ? (
         <LoadingNote />
       ) : page.isError ? (
         <ErrorNote error={page.error} />
+      ) : view.kind === 'version' ? (
+        <>
+          <div className="version-banner" data-testid="version-banner">
+            <p className="version-banner__text">{versionBannerText}</p>
+            <div className="version-banner__actions">
+              <button type="button" className="btn" onClick={() => navigate(location.pathname)}>
+                {t('history:back')}
+              </button>
+              {canEdit && typeof viewingVersion === 'number' ? (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setRestoreTarget(viewingVersion)}
+                >
+                  {t('history:bannerRestore')}
+                </button>
+              ) : null}
+              {typeof viewingVersion === 'number' ? (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => navigate(`${location.pathname}?diff=${viewingVersion}..live`)}
+                >
+                  {t('history:compareWithCurrent')}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {viewingVersion === 'live' ? (
+            contentJson !== null && !isPageContentEmpty(contentJson) ? (
+              <PageContent contentJson={contentJson} />
+            ) : (
+              <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
+            )
+          ) : versionDetail.isPending ? (
+            <LoadingNote />
+          ) : versionDetail.isError ? (
+            <ErrorNote error={versionDetail.error} />
+          ) : isPageContentEmpty(versionDetail.data.contentJson) ? (
+            <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
+          ) : (
+            <PageContent contentJson={versionDetail.data.contentJson} />
+          )}
+        </>
       ) : editing ? (
         <>
           {publish.isError && (
@@ -364,6 +477,17 @@ export function PageView() {
             </div>
           </div>
         </div>
+      )}
+      {restoreTarget !== null && (
+        <RestoreVersionDialog
+          pageId={pageId}
+          version={restoreTarget}
+          onClose={() => setRestoreTarget(null)}
+          onDone={() => {
+            setRestoreTarget(null);
+            navigate(location.pathname);
+          }}
+        />
       )}
     </>
   );

@@ -2,7 +2,7 @@
 
 - English is the only language in the core (`locales/en/<namespace>.json`) and the fallback.
 - No hard-coded user-visible strings (server messages, e-mails, web UI, default templates). `scripts/check-i18n` (part of `npm run gate`) checks: every key used in code exists in `locales/en`; no unused keys; language packs contain only known keys.
-- Namespaces: `common`, `auth`, `tree`, `editor`, `search`, `admin`, `errors`, `mcp`, `templates`.
+- Namespaces: `common`, `auth`, `tree`, `editor`, `search`, `admin`, `errors`, `mcp`, `templates`, `history`.
 - Dates and numbers via `Intl` with the user locale.
 - User language: user setting, else browser `Accept-Language`, else English.
 
