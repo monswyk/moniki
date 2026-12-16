@@ -40,6 +40,6 @@
   "view": "View",
   "viewList": "List",
   "viewTiles": "Tiles",
-  "versionLine": "Moniki {{version}} · {{commit}}",
+  "versionLine": "Moniki {{version}}",
   "welcome": "Welcome"
 }

@@ -175,33 +175,38 @@
   position: relative;
 }
 
+/* Avatar popover menu (card U13): card surface, hairline border, 10 px
+ * radius and the shared popover shadow, two plain menuitems that take the
+ * soft row colour on hover. */
 .user-menu__panel {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: 2px;
+  min-width: 200px;
+  padding: 4px;
   position: absolute;
   right: 0;
   top: calc(100% + var(--space-2));
-  width: max-content;
   z-index: var(--z-menu);
 }
 
-.user-menu__logout {
+.user-menu__item {
   background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: 8px;
   color: var(--text);
-  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 8px 10px;
   text-align: start;
 }
 
-.user-menu__logout:hover {
-  border-color: var(--removed-text);
-  color: var(--removed-text);
+.user-menu__item:hover:not(:disabled),
+.user-menu__item:focus-visible {
+  background: var(--soft);
 }
 
 /* Body row */

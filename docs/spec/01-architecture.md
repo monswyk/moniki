@@ -76,7 +76,7 @@ Missing required values: start aborts with a clear English message.
 ## Versioning
 - SemVer in `package.json`, start `0.1.0`. Each code card bumps the patch version (rule o).
 - Tag `v<version>` on `main` after a card chain; only Torsten sets tags.
-- Version and short commit SHA are embedded at build (`src/server/version.ts`, env `MONIKI_COMMIT` in the image build) and shown in the UI footer, `/healthz` and MCP `serverInfo`.
+- Version and short commit SHA are embedded at build (`src/server/version.ts`, env `MONIKI_COMMIT` in the image build). The UI footer shows the version only (`Moniki <version>`, card U13); the commit SHA appears in `/healthz` and MCP `serverInfo`.
 
 ## Resource targets
 Target < 250 MB RSS; acceptance ≤ 512 MB with 20 open editor sessions. Unload idle Yjs documents. No in-memory caches without a size limit.

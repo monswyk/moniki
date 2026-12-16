@@ -508,3 +508,11 @@ repository, is never committed, copied in or printed.
 - `data:` images in a paste ride the card-22b upload lifecycle (newly exported `uploadOne`): placeholder decoration, node inserted after the pasted content, onError on failure; external sources stay external, and image-only paragraphs promote to blocks (Word wraps images in `<p>`).
 - idempotence over the schema's own markup is a contract — internal copies travel the same transform; tests: four hand-written fixtures with expected JSON through a headless schema, unit tests for removal/link/table rules, PageEditor seam tests including upload success and failure.
 - no new dependencies; no new i18n keys (the `editor:uploading` placeholder is reused).
+
+## 2026-12-16 — Moniki U13: Avatar menu (Einstellungen, Abmelden) and footer shows version only
+
+- Avatar button in the top bar (aria-haspopup=menu, aria-expanded) opens a popover menu (`--card`, `--border`, radius 10, `--shadow-md`) with «Einstellungen» (routes to `/settings`, the existing index route redirects to Darstellung) and «Abmelden» (existing `useLogout`, then `/login`).
+- Keyboard: Enter/Space open (native button activation), ArrowDown/ArrowUp open and move focus with wrap (WAI-ARIA menu button, focus enters the menu on open), Home/End jump to the ends, Esc closes and returns focus to the button, outside pointerdown closes. No new i18n keys (`settings:title`, `common:logout` reused; the repo ships EN sources only — DE/ES/FR are external language packs per spec 07).
+- Footer: `common:versionLine` is now `Moniki {{version}}`; the commit SHA stays in `GET /healthz` (tested) and MCP `serverInfo` (spec 06; the MCP server code lands with its own card). Spec updates: design/README, 09-ui-design, 01-architecture.
+- Decisions: menu items are plain buttons with `role=menuitem` (Space activation); the menu CSS moved from bordered chip buttons to soft-hover rows. Test changes mandated by the card: footer/layout now assert the version without the commit.
+- Open points: none.

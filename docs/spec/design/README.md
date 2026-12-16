@@ -75,5 +75,6 @@ All fonts are self-hosted (OFL or Apache licence; npm `@fontsource/*` packages);
 - Type scale (Inter default): page title 36/700 (read), 28/600 (settings), h2 24/700, body 16/1.65, small 13–14, section labels 11/600 uppercase 0.06em.
 - Settings menu groups: personal (Mein Konto, Darstellung, Schriften, Sprache, API-Tokens), MANDANT (Benutzer und Gruppen, Standard-Theme und -Schrift; tenant admins), INSTANZ (Mandanten; instance admins).
 - Dialogs: top-aligned (120 px from top) on scrim `rgba(5,6,8,0.45)`, width 480 px, radius 14.
-- Footer: `Moniki <version> · <commit>`.
+- Header avatar menu: the initials chip opens a popover (`--card`, hairline `--border`, radius 10, popover shadow) with the entries «Einstellungen» (routes to `/settings`) and «Abmelden»; keyboard-operable (Enter/Space open, arrows move, Esc closes).
+- Footer: `Moniki <version>` (version only, no commit SHA — the commit lives in `/healthz` and MCP `serverInfo`).
 - Responsive to 375 px: side areas wrap below the content.

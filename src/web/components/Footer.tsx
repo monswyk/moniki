@@ -3,7 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
 import type { SystemInfo } from '../auth';
 
-/** Build stamp from `GET /api/system/info` (docs/spec/01: version + commit). */
+/**
+ * Build stamp from `GET /api/system/info` (docs/spec/01: the footer shows
+ * the version only; the commit SHA stays in `/healthz` and MCP `serverInfo`).
+ */
 export function Footer() {
   const { t } = useTranslation();
   const info = useQuery({
@@ -19,9 +22,5 @@ export function Footer() {
   if (info.isError || info.data === undefined) {
     return null;
   }
-  return (
-    <footer>
-      {t('common:versionLine', { version: info.data.version, commit: info.data.commit })}
-    </footer>
-  );
+  return <footer>{t('common:versionLine', { version: info.data.version })}</footer>;
 }

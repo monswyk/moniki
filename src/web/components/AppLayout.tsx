@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Footer } from './Footer';
 import { IconChevronDown, IconMoon, IconSearch } from './icons';
 import { Wordmark } from './Wordmark';
@@ -92,7 +92,8 @@ export interface AppLayoutProps {
  * Three-column application shell in the approved visual (docs/spec/design
  * README §Layout, Overview.dc.html + Page.dc.html headers): 56 px top bar
  * with wordmark link, tenant switcher, search field (⌘K focuses it), theme
- * toggle and avatar initials; left navigation column (272 px default,
+ * toggle and an avatar initials button that opens the user menu (card U13:
+ * Settings and Sign out); left navigation column (272 px default,
  * resizable 220–480 px, persisted), centered reading column, 260 px right
  * info column that wraps below the content under 1024 px, drawer tree under
  * 768 px, and the version footer.
@@ -112,6 +113,7 @@ export function AppLayout({
   const { t } = useTranslation();
   const { toggleTheme } = useTheme();
   const logout = useLogout();
+  const navigate = useNavigate();
   const isNarrow = useMediaQuery(NARROW_QUERY);
 
   const [leftCollapsed, setLeftCollapsed] = useState(() => readFlag(STORAGE_KEYS.leftCollapsed));
@@ -123,6 +125,16 @@ export function AppLayout({
   const bodyRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const avatarRef = useRef<HTMLButtonElement>(null);
+  /** Set when ArrowUp opened the menu so focus lands on the last item. */
+  const focusLastOnOpen = useRef(false);
+
+  /** The menuitems of the open user menu, in DOM order. */
+  function menuItems(): HTMLButtonElement[] {
+    return Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+    );
+  }
 
   useEffect(() => {
     writeItem(STORAGE_KEYS.leftCollapsed, leftCollapsed ? '1' : '0');
@@ -190,6 +202,66 @@ export function AppLayout({
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [menuOpen]);
+
+  // Card U13 (WAI-ARIA menu button): opening moves focus into the menu, so
+  // arrow keys can move between the items right away. ArrowUp opens at the end.
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const items = menuItems();
+    if (items.length === 0) {
+      return;
+    }
+    const target = focusLastOnOpen.current ? items[items.length - 1] : items[0];
+    focusLastOnOpen.current = false;
+    target?.focus();
+  }, [menuOpen]);
+
+  const onAvatarKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusLastOnOpen.current = event.key === 'ArrowUp';
+      setMenuOpen(true);
+    }
+  };
+
+  // Arrow keys (with wrap), Home/End move between menuitems; Escape closes
+  // the menu and returns focus to the avatar button (card U13).
+  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = menuItems();
+    if (items.length === 0) {
+      return;
+    }
+    const active = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const from = active === -1 ? (event.key === 'ArrowDown' ? -1 : items.length) : active;
+      const next =
+        event.key === 'ArrowDown'
+          ? items[(from + 1) % items.length]
+          : items[(from - 1 + items.length) % items.length];
+      next?.focus();
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const target = event.key === 'Home' ? items[0] : items[items.length - 1];
+      target?.focus();
+    } else if (event.key === 'Escape') {
+      setMenuOpen(false);
+      avatarRef.current?.focus();
+    }
+  };
+
+  /** Menu action: leave the menu open state behind and navigate. */
+  const openSettings = () => {
+    setMenuOpen(false);
+    navigate('/settings');
+  };
+
+  const signOut = () => {
+    setMenuOpen(false);
+    logout.mutate();
+  };
 
   const onResizerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -281,21 +353,32 @@ export function AppLayout({
           </button>
           <div className="user-menu" ref={menuRef}>
             <button
+              ref={avatarRef}
               type="button"
               className="app-topbar__avatar"
               aria-label={userName}
-              aria-haspopup="true"
+              aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
+              onKeyDown={onAvatarKeyDown}
             >
               {avatarInitials}
             </button>
             {menuOpen && (
-              <div className="user-menu__panel">
+              <div className="user-menu__panel" role="menu" onKeyDown={onMenuKeyDown}>
                 <button
                   type="button"
-                  className="user-menu__logout"
-                  onClick={() => logout.mutate()}
+                  role="menuitem"
+                  className="user-menu__item"
+                  onClick={openSettings}
+                >
+                  {t('settings:title')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="user-menu__item"
+                  onClick={signOut}
                   disabled={logout.isPending}
                 >
                   {t('common:logout')}

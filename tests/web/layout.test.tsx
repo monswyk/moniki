@@ -72,9 +72,9 @@ describe('app layout', () => {
     expect(await screen.findByText('Welcome')).toBeTruthy();
     expect(query('.app-topbar__brand')?.textContent).toBe('Acme');
     expect(query('main.app-main')).toBeTruthy();
-    await waitFor(() =>
-      expect(query('.app-footer')?.textContent).toContain('Moniki 0.0.0-test · deadbee'),
-    );
+    await waitFor(() => expect(query('.app-footer')?.textContent).toContain('Moniki 0.0.0-test'));
+    // Card U13: the footer shows the version only, never the commit SHA.
+    expect(query('.app-footer')?.textContent).not.toContain('deadbee');
   });
 
   it('header carries wordmark, tenant switcher, search field and theme toggle', async () => {
