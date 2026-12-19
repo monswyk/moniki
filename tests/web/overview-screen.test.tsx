@@ -122,7 +122,10 @@ describe('project overview (Overview.dc.html)', () => {
       'Software Dev',
     );
     expect(screen.getByText('Project description line.')).toBeTruthy();
-    expect(document.querySelector('.page-actions .btn--primary')?.textContent).toBe('New book');
+    // Card L5 (spec 10 §4): no create button in the content area anymore —
+    // structure is created in the tree; the header only toggles the view.
+    expect(screen.queryByText('New book')).toBeNull();
+    expect(document.querySelector('.page-actions .btn--primary')).toBeNull();
   });
 
   it('switches between tiles and list and remembers the choice', async () => {

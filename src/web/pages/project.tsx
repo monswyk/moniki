@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import {
@@ -17,12 +16,10 @@ import {
   ViewToggle,
   type OverviewItem,
 } from '../components/OverviewList';
-import { BookDialog } from '../components/create-dialogs';
 import {
   BreadcrumbTrail,
   ErrorNote,
   LoadingNote,
-  NewButton,
   SectionHeader,
   descriptionMap,
   treeItems,
@@ -30,8 +27,8 @@ import {
 } from './shared';
 
 /** `/o/:orgKey/p/:projectKey` — the books (and book-top pages) of a project
- * as tiles or list; "New" opens the book dialog when the project role
- * permits it (`books.create` needs `manage` on the project). */
+ * as tiles or list, navigation only (spec 10 §4): no create button, no
+ * create dialog (card L5); books are created with "+" in the tree. */
 export function ProjectPage() {
   const { t } = useTranslation();
   const {
@@ -43,7 +40,6 @@ export function ProjectPage() {
     orgKey: string;
     projectKey: string;
   }>();
-  const [showNew, setShowNew] = useState(false);
   const tenantCrumb = useTenantCrumb(tenantKey);
 
   const orgs = useOrganizations();
@@ -84,14 +80,7 @@ export function ProjectPage() {
         className="app-page-header app-page-header--overview"
         title={project.data?.name ?? t('common:loading')}
         description={project.data?.description}
-        actions={
-          <>
-            {project.data?.role === 'admin' && (
-              <NewButton onClick={() => setShowNew(true)} label={t('tree:newBook')} />
-            )}
-            <ViewToggle />
-          </>
-        }
+        actions={<ViewToggle />}
       />
       {project.isPending ? (
         <LoadingNote />
@@ -110,9 +99,6 @@ export function ProjectPage() {
             projectKey: resolvedProjectKey,
           }}
         />
-      )}
-      {showNew && projectId !== undefined && (
-        <BookDialog projectId={projectId} onClose={() => setShowNew(false)} />
       )}
     </ViewModeProvider>
   );

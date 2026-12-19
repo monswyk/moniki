@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -38,15 +39,6 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { nodeHref, pageHref } from '../routes';
 import { useAuthMe } from '../auth';
-import {
-  BookDialog,
-  ChapterDialog,
-  OrganizationDialog,
-  PageDialog,
-  ProjectDialog,
-  useMutationError,
-  type PagePlacement,
-} from './create-dialogs';
 import { FormDialog } from './Dialog';
 import { ContextMenu, type MenuEntry } from './context-menu';
 import { TypeIcon } from './icons';
@@ -55,20 +47,37 @@ import { planDrop, type DropRow } from './tree-drop';
 import type { NodeRef } from '../../shared/hierarchy/moveRules';
 
 /**
- * Node actions (card 18b): the context menu, inline rename, the move
- * dialog and the delete confirm shared by the navigation tree and the
- * overview tiles. A single provider owns the menu, the dialogs and the
- * mutations; rows and tiles only describe their node via `NodeCtx` and
- * hand it to `openMenu`.
+ * Node actions (card 18b, spec 10 §2/§4): the context menu, inline rename,
+ * the move dialog and the delete confirm popover shared by the navigation
+ * tree and the overview tiles. A single provider owns the menu, the inline
+ * create draft and the mutations; rows and tiles only describe their node
+ * via `NodeCtx` and hand it to `openMenu`. Create dialogs are gone (card
+ * L5) — the "New" submenu starts the inline draft row (spec 10 §2).
  */
 
-/** Which create dialog the "New" submenu opens (the card-17 dialogs). */
-export type DialogRequest =
+/** Exactly one placement, mirroring `pages.create` (docs/spec/02). */
+export type PagePlacement = { bookId: string } | { chapterId: string } | { parentPageId: string };
+
+/** The child kind an inline create draft or the "New" submenu produces. */
+export type CreateRequest =
   | { kind: 'organization' }
   | { kind: 'project'; orgId: string; orgKey: string }
   | { kind: 'book'; projectId: string }
   | { kind: 'chapter'; bookId: string }
   | { kind: 'page'; placement: PagePlacement };
+
+/** Translated failure text of a failed mutation: the server already
+ * translated its envelope (card 09); a rejected fetch (network failure)
+ * gets its own text, anything else falls back to the generic message. */
+export function useMutationError() {
+  const { t } = useTranslation();
+  return (err: unknown): string =>
+    err instanceof ApiError
+      ? err.message
+      : err instanceof TypeError
+        ? t('errors:network')
+        : t('errors:internal');
+}
 
 /** Everything the provider needs to know about one node to act on it. */
 export interface NodeCtx {
@@ -82,8 +91,8 @@ export interface NodeCtx {
   /** Role of the acting user on this node (unknown until a probe lands). */
   role: ObjectRole | undefined;
   tenantAdmin: boolean;
-  /** Create dialogs this node offers, already filtered by role. */
-  create: DialogRequest[];
+  /** Child creates this node offers, already filtered by role. */
+  create: CreateRequest[];
   /** True when this node is the page currently shown in the content area. */
   isCurrent: boolean;
   /** Surface rendering this context. The inline rename editor opens only on
@@ -101,7 +110,7 @@ export interface NodeCtx {
  * draft's text. */
 export interface CreateDraft {
   seq: number;
-  request: DialogRequest;
+  request: CreateRequest;
   parentId: string | null;
 }
 
@@ -118,12 +127,9 @@ export interface NodeActionsApi {
   createPending: boolean;
   /** Server message shown under the draft input; the input stays editable. */
   createError: string | null;
-  startCreate: (request: DialogRequest, parentId: string | null) => void;
+  startCreate: (request: CreateRequest, parentId: string | null) => void;
   commitCreate: (title: string) => void;
   cancelCreate: () => void;
-  openMove: (ctx: NodeCtx) => void;
-  openDelete: (ctx: NodeCtx) => void;
-  requestDialog: (request: DialogRequest) => void;
   runMove: (vars: MoveVariables) => void;
 }
 
@@ -245,7 +251,7 @@ export function canRenameNode(ctx: NodeCtx): boolean {
 
 /** Label of a create request — doubles as the inline create prefill, the
  * i18n default name of the new node (spec 10 §2). */
-export function createRequestLabel(t: TFunction, request: DialogRequest): string {
+export function createRequestLabel(t: TFunction, request: CreateRequest): string {
   switch (request.kind) {
     case 'organization':
       return t('tree:newOrganization');
@@ -270,7 +276,7 @@ export function childCreateRequests(
     bookRole: (id: string | undefined) => ObjectRole | undefined;
     bookIdFor: (node: Pick<TreeNode, 'type' | 'id'>) => string | undefined;
   },
-): DialogRequest[] {
+): CreateRequest[] {
   const edit = (role: ObjectRole | undefined) => role === 'editor' || role === 'admin';
   switch (node.type) {
     case 'organization':
@@ -445,17 +451,30 @@ function countDescendants(nodes: readonly TreeNode[]): number {
   return total;
 }
 
-/** Delete confirm stating how many nested items go with the node (point 1). */
-function DeleteDialog({
-  ctx,
+/** Where the delete confirm popover sits: the node plus the anchor point
+ * (left/bottom of the row or tile that opened the menu, spec 10 §2). */
+interface DeleteState {
+  ctx: NodeCtx;
+  x: number;
+  y: number;
+}
+
+/** Delete confirm popover (spec 10 §2): one small popover anchored to the
+ * row, stating how many nested items go with the node. No modal form —
+ * outside clicks and Escape dismiss it without any request. */
+function DeleteConfirm({
+  state,
   onClose,
   onDeleted,
 }: {
-  ctx: NodeCtx;
+  state: DeleteState;
   onClose: () => void;
   onDeleted: () => void;
 }) {
   const { t } = useTranslation();
+  const ctx = state.ctx;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const subtree = useQuery({
     queryKey: ['tree', ctx.node.type, ctx.node.id, 'subtree'],
     queryFn: () => api<TreeResponse>(treeUrl(ctx.node.type, ctx.node.id, 10)),
@@ -470,16 +489,50 @@ function DeleteDialog({
       ? null
       : countDescendants(rootChildren(subtree.data, ctx.node.type) ?? []);
   const error = mutation.error !== null ? mutation.error.message : null;
+  const title = t('tree:deleteTitle', { title: ctx.node.title });
+
+  // Focus lands on Cancel — the destructive button stays deliberate.
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, []);
+
+  // Keep the popover inside the viewport (no-op in jsdom, where boxes are 0).
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (el !== null && el.offsetWidth > 0) {
+      const left = Math.max(8, Math.min(state.x, window.innerWidth - el.offsetWidth - 8));
+      const top = Math.max(8, Math.min(state.y, window.innerHeight - el.offsetHeight - 8));
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+    }
+  }, [state.x, state.y]);
+
+  // Any pointer press outside dismisses without a request.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current !== null && !rootRef.current.contains(event.target as Node)) {
+        onClose();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [onClose]);
+
   return (
-    <FormDialog
-      title={t('tree:deleteTitle', { title: ctx.node.title })}
-      submitLabel={t('common:delete')}
-      canSubmit={count !== null}
-      pending={mutation.isPending}
-      error={error}
-      onClose={onClose}
-      onSubmit={() => mutation.mutate()}
+    <div
+      ref={rootRef}
+      className="confirm-popover"
+      role="dialog"
+      aria-label={title}
+      style={{ left: `${state.x}px`, top: `${state.y}px` }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
+      }}
     >
+      <p className="confirm-popover__title">{title}</p>
       <p>
         {count === null
           ? t('tree:loading')
@@ -489,7 +542,25 @@ function DeleteDialog({
               ? t('tree:deleteWithOne')
               : t('tree:deleteWithMany', { count })}
       </p>
-    </FormDialog>
+      {error !== null && (
+        <p className="confirm-popover__error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="confirm-popover__actions">
+        <button ref={cancelRef} type="button" className="btn" onClick={onClose}>
+          {t('common:cancel')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--danger confirm-popover__delete"
+          disabled={count === null || mutation.isPending}
+          onClick={() => mutation.mutate()}
+        >
+          {t('common:delete')}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -653,21 +724,6 @@ function MoveDialog({
   );
 }
 
-function TreeDialog({ request, onClose }: { request: DialogRequest; onClose: () => void }) {
-  switch (request.kind) {
-    case 'organization':
-      return <OrganizationDialog onClose={onClose} />;
-    case 'project':
-      return <ProjectDialog orgId={request.orgId} orgKey={request.orgKey} onClose={onClose} />;
-    case 'book':
-      return <BookDialog projectId={request.projectId} onClose={onClose} />;
-    case 'chapter':
-      return <ChapterDialog bookId={request.bookId} onClose={onClose} />;
-    case 'page':
-      return <PageDialog placement={request.placement} onClose={onClose} />;
-  }
-}
-
 interface OpenMenuState {
   entries: MenuEntry[];
   x: number;
@@ -688,8 +744,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<OpenMenuState | null>(null);
   const [renameId, setRenameId] = useState<string | null>(null);
   const [moveCtx, setMoveCtx] = useState<NodeCtx | null>(null);
-  const [deleteCtx, setDeleteCtx] = useState<NodeCtx | null>(null);
-  const [dialog, setDialog] = useState<DialogRequest | null>(null);
+  const [deleteState, setDeleteState] = useState<DeleteState | null>(null);
 
   const closeMenu = useCallback(() => setMenu(null), []);
 
@@ -739,15 +794,15 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
 
   // Inline create (spec 10 §2): one draft row at a time; starting a new one
   // silently discards the old (nothing was sent for it). Only name/title is
-  // typed — keys are server-generated (card L3), descriptions stay in the
-  // dialogs until those go away (card L5).
+  // typed — keys are server-generated (card L3), descriptions stay out of
+  // the creation flow entirely (spec 10 §2).
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const draftSeq = useRef(0);
   const errorMessage = useMutationError();
 
   const startCreate = useCallback(
-    (request: DialogRequest, parentId: string | null) => {
+    (request: CreateRequest, parentId: string | null) => {
       closeMenu();
       setCreateError(null);
       draftSeq.current += 1;
@@ -761,7 +816,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
     setCreateError(null);
   }, []);
 
-  const createMutation = useMutation<unknown, Error, { request: DialogRequest; title: string }>({
+  const createMutation = useMutation<unknown, Error, { request: CreateRequest; title: string }>({
     mutationFn: ({ request, title }) => {
       switch (request.kind) {
         case 'organization':
@@ -838,10 +893,9 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
           children: ctx.create.map((request, index) => ({
             id: `create-${index}`,
             label: createRequestLabel(t, request),
-            onSelect: () => {
-              closeMenu();
-              setDialog(request);
-            },
+            // Spec 10 §2/§7: no create dialog — the menu starts the same
+            // inline draft row the hover "+" uses, under this node.
+            onSelect: () => startCreate(request, ctx.node.id),
           })),
         });
       }
@@ -868,8 +922,12 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
             label: t('common:delete'),
             danger: true,
             onSelect: () => {
+              // The confirm popover anchors to the bottom-left of the row
+              // that opened the menu (spec 10 §2); the opener is still
+              // mounted at selection time, so its box is measurable.
+              const rect = opener?.getBoundingClientRect();
               closeMenu();
-              setDeleteCtx(ctx);
+              setDeleteState({ ctx, x: rect?.left ?? x, y: rect?.bottom ?? y });
             },
           });
         }
@@ -879,28 +937,12 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
       }
       setMenu({ entries, x, y, label: t('tree:actionsFor', { title: ctx.node.title }), opener });
     },
-    [closeMenu, startRename, t],
-  );
-
-  const openMove = useCallback(
-    (ctx: NodeCtx) => {
-      closeMenu();
-      setMoveCtx(ctx);
-    },
-    [closeMenu],
-  );
-
-  const openDelete = useCallback(
-    (ctx: NodeCtx) => {
-      closeMenu();
-      setDeleteCtx(ctx);
-    },
-    [closeMenu],
+    [closeMenu, startCreate, startRename, t],
   );
 
   const onDeleted = useCallback(() => {
-    const ctx = deleteCtx;
-    setDeleteCtx(null);
+    const ctx = deleteState?.ctx ?? null;
+    setDeleteState(null);
     invalidate();
     // The trash card will add restore; for now the toast carries no undo.
     toast({ text: t('tree:deleted') });
@@ -911,9 +953,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
           : nodeHref(tenantKey, ctx.parent, { orgKey: ctx.orgKey, projectKey: ctx.projectKey });
       navigate(path);
     }
-  }, [deleteCtx, invalidate, navigate, t, tenantKey, toast]);
-
-  const requestDialog = useCallback((request: DialogRequest) => setDialog(request), []);
+  }, [deleteState, invalidate, navigate, t, tenantKey, toast]);
 
   const apiValue: NodeActionsApi = {
     openMenu,
@@ -928,9 +968,6 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
     startCreate,
     commitCreate,
     cancelCreate,
-    openMove,
-    openDelete,
-    requestDialog,
     runMove,
   };
 
@@ -958,10 +995,15 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
           onMove={(vars) => runMove(vars)}
         />
       )}
-      {deleteCtx !== null && (
-        <DeleteDialog ctx={deleteCtx} onClose={() => setDeleteCtx(null)} onDeleted={onDeleted} />
-      )}
-      {dialog !== null && <TreeDialog request={dialog} onClose={() => setDialog(null)} />}
+      {deleteState !== null &&
+        createPortal(
+          <DeleteConfirm
+            state={deleteState}
+            onClose={() => setDeleteState(null)}
+            onDeleted={onDeleted}
+          />,
+          document.body,
+        )}
     </NodeActionsContext.Provider>
   );
 }

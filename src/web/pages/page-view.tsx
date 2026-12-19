@@ -26,9 +26,8 @@ import { PageEditor } from '../editor/PageEditor';
 import { ConnectionIndicator, PresenceAvatars } from '../editor/presence';
 import { useCollab } from '../editor/use-collab';
 import { lastChangeLabel, OverviewList, type OverviewItem } from '../components/OverviewList';
-import { PageDialog } from '../components/create-dialogs';
 import { useToast } from '../components/toast';
-import { BreadcrumbTrail, ErrorNote, LoadingNote, NewButton, useTenantCrumb } from './shared';
+import { BreadcrumbTrail, ErrorNote, LoadingNote, useTenantCrumb } from './shared';
 
 /** Keystrokes inside text inputs (or the editor itself) never trigger the
  * global `E` shortcut (card 20). */
@@ -76,7 +75,7 @@ export function PageView() {
     pageId,
     viewingVersion !== null && typeof viewingVersion === 'number' ? viewingVersion : undefined,
   );
-  const [showNew, setShowNew] = useState(false);
+
   const tenantCrumb = useTenantCrumb(tenantKey);
   const page = usePage(pageId);
   const tree = useTreeRoot('page', pageId);
@@ -126,7 +125,7 @@ export function PageView() {
   // and diff views are read-only renderings — editing there would hide the
   // selected state behind the editor, so the shortcut is off there.
   useEffect(() => {
-    if (!canEdit || editing || showNew || view.kind === 'version' || view.kind === 'diff') {
+    if (!canEdit || editing || view.kind === 'version' || view.kind === 'diff') {
       return;
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -146,7 +145,7 @@ export function PageView() {
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [canEdit, editing, showNew, enterEdit, view.kind]);
+  }, [canEdit, editing, enterEdit, view.kind]);
 
   // Title editing stays a plain field: saved via `nodes.rename` on blur
   // (card 24). An empty field reverts to the stored title.
@@ -444,29 +443,21 @@ export function PageView() {
           ) : (
             <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
           )}
-          {subpages.length > 0 || canEdit ? (
+          {subpages.length > 0 ? (
             <section className="subpages">
               <div className="subpages__head">
                 <h2 className="subpages__label">{t('tree:subpages')}</h2>
-                {canEdit ? (
-                  <NewButton onClick={() => setShowNew(true)} label={t('tree:newSubpage')} />
-                ) : null}
               </div>
-              {subpages.length > 0 ? (
-                <OverviewList
-                  items={subpages}
-                  scope={{
-                    parent: page.data !== undefined ? { type: 'page', id: page.data.id } : null,
-                    bookId: page.data?.bookId,
-                  }}
-                />
-              ) : null}
+              <OverviewList
+                items={subpages}
+                scope={{
+                  parent: page.data !== undefined ? { type: 'page', id: page.data.id } : null,
+                  bookId: page.data?.bookId,
+                }}
+              />
             </section>
           ) : null}
         </>
-      )}
-      {showNew && !editing && (
-        <PageDialog placement={{ parentPageId: pageId }} onClose={() => setShowNew(false)} />
       )}
       {restoreTarget !== null && (
         <RestoreVersionDialog

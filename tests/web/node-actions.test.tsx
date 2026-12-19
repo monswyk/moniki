@@ -311,7 +311,7 @@ describe('context menu (card 18b)', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('opens the New submenu with the allowed child types', async () => {
+  it('opens the New submenu and starts the inline draft, not a dialog', async () => {
     mockFetch(bookStubs('editor'));
     renderApp(`/t/acme/b/${book1}`);
     const tree = await treeReady();
@@ -319,7 +319,20 @@ describe('context menu (card 18b)', () => {
 
     const menu = await openRowMenu(pg2);
     await openSubmenu(menu, 'New');
-    await screen.findByRole('menuitem', { name: 'New sub-page' });
+    const item = await screen.findByRole('menuitem', { name: 'New sub-page' });
+    fireEvent.click(item);
+    // Card L5 (spec 10 §2/§7): no create dialog — the menu item opens the
+    // inline draft row with the i18n default name prefilled.
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const input = await waitFor(() => {
+      const field = screen.getByRole('textbox', { name: 'New sub-page' });
+      if (!(field instanceof HTMLInputElement)) {
+        throw new Error('draft is not an input');
+      }
+      return field;
+    });
+    expect(input.value).toBe('New sub-page');
   });
 
   it('reaches the menu from the keyboard with Shift+F10', async () => {
@@ -502,7 +515,7 @@ describe('move dialog (card 18b)', () => {
   });
 });
 
-describe('delete confirm (card 18b)', () => {
+describe('delete confirm popover (card 18b, spec 10 §2)', () => {
   it('states the descendant count and deletes without an undo offer', async () => {
     const fetchMock = mockFetch({
       ...bookStubs('editor'),
@@ -515,6 +528,8 @@ describe('delete confirm (card 18b)', () => {
     const menu = await openRowMenu(ch1);
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
+    // Spec 10 §2: one small confirm popover, not a modal form.
+    expect(dialog.classList.contains('confirm-popover')).toBe(true);
     expect(within(dialog).getByText('Delete "Chapter One"?')).toBeTruthy();
     // The chapter subtree has exactly one page.
     expect(await within(dialog).findByText('This also deletes one nested item.')).toBeTruthy();
@@ -532,6 +547,7 @@ describe('delete confirm (card 18b)', () => {
     expect(await screen.findByText('Deleted.')).toBeTruthy();
     // Restore arrives with the trash card — the toast must NOT offer undo.
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('says a leaf has no nested items', async () => {
@@ -547,6 +563,36 @@ describe('delete confirm (card 18b)', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('It has no nested items.')).toBeTruthy();
+  });
+
+  it('Cancel closes the popover and sends nothing', async () => {
+    const fetchMock = mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Alpha Page');
+
+    const menu = await openRowMenu(pg1);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('It has no nested items.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(fetchMock, 'DELETE')).toBe(0);
+  });
+
+  it('Escape closes the popover and sends nothing', async () => {
+    const fetchMock = mockFetch(bookStubs('editor'));
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Alpha Page');
+
+    const menu = await openRowMenu(pg1);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('It has no nested items.');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(fetchMock, 'DELETE')).toBe(0);
   });
 });
 

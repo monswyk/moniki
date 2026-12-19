@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import {
@@ -17,23 +16,15 @@ import {
   ViewToggle,
   type OverviewItem,
 } from '../components/OverviewList';
-import { ChapterDialog, PageDialog } from '../components/create-dialogs';
 import {
   BreadcrumbTrail,
   ErrorNote,
   LoadingNote,
-  NewButton,
   SectionHeader,
   descriptionMap,
   treeItems,
   useTenantCrumb,
 } from './shared';
-
-/** Role gate for `chapters.create`/`pages.create` (docs/spec/03: `edit` on
- * the book; `admin` includes `edit`). */
-function bookEditor(role: string | undefined): boolean {
-  return role === 'editor' || role === 'admin';
-}
 
 function useBookChain(bookId: string | undefined) {
   const book = useBook(bookId);
@@ -71,12 +62,11 @@ function chainCrumbs(
   ];
 }
 
-/** `/b/:bookId` — chapters and book-top pages as tiles or list. Header
- * offers both create kinds the book accepts (page, chapter). */
+/** `/b/:bookId` — chapters and book-top pages as tiles or list, navigation
+ * only (spec 10 §4): no create buttons, no create dialogs (card L5). */
 export function BookPage() {
   const { t } = useTranslation();
   const { tenantKey = '', bookId = '' } = useParams<{ tenantKey: string; bookId: string }>();
-  const [dialog, setDialog] = useState<'page' | 'chapter' | null>(null);
   const tenantCrumb = useTenantCrumb(tenantKey);
   const chain = useBookChain(bookId);
   const chapters = useChapters(bookId);
@@ -108,17 +98,7 @@ export function BookPage() {
         className="app-page-header app-page-header--overview"
         title={chain.book.data?.name ?? t('common:loading')}
         description={chain.book.data?.description}
-        actions={
-          <>
-            {bookEditor(chain.book.data?.role) && (
-              <>
-                <NewButton onClick={() => setDialog('page')} label={t('tree:newPage')} />
-                <NewButton onClick={() => setDialog('chapter')} label={t('tree:newChapter')} />
-              </>
-            )}
-            <ViewToggle />
-          </>
-        }
+        actions={<ViewToggle />}
       />
       {chain.book.isPending ? (
         <LoadingNote />
@@ -131,18 +111,15 @@ export function BookPage() {
       ) : (
         <OverviewList items={items} scope={{ parent: { type: 'book', id: bookId }, bookId }} />
       )}
-      {dialog === 'page' && <PageDialog placement={{ bookId }} onClose={() => setDialog(null)} />}
-      {dialog === 'chapter' && <ChapterDialog bookId={bookId} onClose={() => setDialog(null)} />}
     </ViewModeProvider>
   );
 }
 
-/** `/c/:chapterId` — the pages of a chapter; "New" adds a page into the
- * chapter. */
+/** `/c/:chapterId` — the pages of a chapter, navigation only (spec 10 §4);
+ * pages are created with "+" in the tree (card L5). */
 export function ChapterPage() {
   const { t } = useTranslation();
   const { tenantKey = '', chapterId = '' } = useParams<{ tenantKey: string; chapterId: string }>();
-  const [showNew, setShowNew] = useState(false);
   const tenantCrumb = useTenantCrumb(tenantKey);
   const chapter = useChapter(chapterId);
   const chain = useBookChain(chapter.data?.bookId);
@@ -173,14 +150,7 @@ export function ChapterPage() {
         className="app-page-header app-page-header--overview"
         title={chapter.data?.title ?? t('common:loading')}
         description={chapter.data?.description}
-        actions={
-          <>
-            {bookEditor(chain.book.data?.role) && (
-              <NewButton onClick={() => setShowNew(true)} label={t('tree:newPage')} />
-            )}
-            <ViewToggle />
-          </>
-        }
+        actions={<ViewToggle />}
       />
       {chapter.isPending ? (
         <LoadingNote />
@@ -196,7 +166,6 @@ export function ChapterPage() {
           scope={{ parent: { type: 'chapter', id: chapterId }, bookId: chapter.data?.bookId }}
         />
       )}
-      {showNew && <PageDialog placement={{ chapterId }} onClose={() => setShowNew(false)} />}
     </ViewModeProvider>
   );
 }

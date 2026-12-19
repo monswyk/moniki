@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import {
   rootChildren,
   useOrganization,
@@ -16,17 +15,10 @@ import {
   ViewToggle,
   type OverviewItem,
 } from '../components/OverviewList';
-import { IconPlus } from '../components/icons';
-import {
-  OrganizationDialog,
-  ProjectDialog,
-  useCanCreateOrganization,
-} from '../components/create-dialogs';
 import {
   BreadcrumbTrail,
   ErrorNote,
   LoadingNote,
-  NewButton,
   SectionHeader,
   descriptionMap,
   treeItems,
@@ -34,17 +26,17 @@ import {
 } from './shared';
 
 /**
- * Organization level of the tenant routes (card 17): the tenant root is the
- * organization overview, `/o/:orgKey` shows the projects of one organization
- * as tiles or list. Organizations are created on their own page (`/new-org`)
- * via the same dialog the header button uses.
+ * Organization level of the tenant routes (card 17, spec 10 §4): the tenant
+ * root is the organization overview, `/o/:orgKey` shows the projects of one
+ * organization as tiles or list — navigation only. There are no create
+ * buttons and no create dialogs here (card L5); structure is created in the
+ * tree, so an empty tenant points at its "+" instead.
  */
 
 export function TenantRootPage() {
   const { t } = useTranslation();
   const { tenantKey = '' } = useParams<{ tenantKey: string }>();
   const orgs = useOrganizations();
-  const canCreate = useCanCreateOrganization();
   const tenantCrumb = useTenantCrumb(tenantKey);
 
   const items: OverviewItem[] = (orgs.data ?? []).map((org: Organization) => ({
@@ -62,22 +54,14 @@ export function TenantRootPage() {
         className="app-page-header app-page-header--overview"
         title={t('common:appName')}
         description={t('common:welcome')}
-        actions={
-          <>
-            {canCreate && (
-              <Link className="btn btn--primary" to={`/t/${tenantKey}/new-org`}>
-                <IconPlus />
-                {t('tree:newOrganization')}
-              </Link>
-            )}
-            <ViewToggle />
-          </>
-        }
+        actions={<ViewToggle />}
       />
       {orgs.isPending ? (
         <LoadingNote />
       ) : orgs.isError ? (
         <ErrorNote error={orgs.error} />
+      ) : items.length === 0 ? (
+        <p className="overview__empty">{t('common:emptyTenantHint')}</p>
       ) : (
         <OverviewList items={items} scope={{ parent: null }} />
       )}
@@ -85,22 +69,9 @@ export function TenantRootPage() {
   );
 }
 
-export function NewOrganizationPage() {
-  const { t } = useTranslation();
-  const { tenantKey = '' } = useParams<{ tenantKey: string }>();
-  const navigate = useNavigate();
-  return (
-    <>
-      <SectionHeader title={t('tree:newOrganization')} />
-      <OrganizationDialog onClose={() => navigate(`/t/${tenantKey}`)} />
-    </>
-  );
-}
-
 export function OrganizationPage() {
   const { t } = useTranslation();
   const { tenantKey = '', orgKey = '' } = useParams<{ tenantKey: string; orgKey: string }>();
-  const [showNew, setShowNew] = useState(false);
   const tenantCrumb = useTenantCrumb(tenantKey);
 
   const orgs = useOrganizations();
@@ -127,14 +98,7 @@ export function OrganizationPage() {
         className="app-page-header app-page-header--overview"
         title={org.data?.name ?? t('common:loading')}
         description={org.data?.description}
-        actions={
-          <>
-            {org.data?.role === 'admin' && (
-              <NewButton onClick={() => setShowNew(true)} label={t('tree:newProject')} />
-            )}
-            <ViewToggle />
-          </>
-        }
+        actions={<ViewToggle />}
       />
       {org.isPending ? (
         <LoadingNote />
@@ -152,9 +116,6 @@ export function OrganizationPage() {
             orgKey: resolvedKey,
           }}
         />
-      )}
-      {showNew && orgId !== undefined && (
-        <ProjectDialog orgId={orgId} orgKey={resolvedKey} onClose={() => setShowNew(false)} />
       )}
     </ViewModeProvider>
   );

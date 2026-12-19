@@ -564,3 +564,12 @@ repository, is never committed, copied in or printed.
 - Shared helpers `canRenameNode`/`menuAvailable`/`createRequestLabel` centralise the gate and the i18n default names previously inlined in the context menu; the dialogs and their flows stay untouched (card L5 removes them).
 - Test changes mandated by the card: new `tests/web/tree-inline-create.test.tsx` (12 tests) covers creating each type inline, the book popover with type icons, Esc discards with zero requests, the error-keeps-input path and rename via F2 and double-click including the unchanged-title blur no-op.
 - Open points: none.
+
+## 2026-12-19 — Moniki L5: Remove create dialogs and create buttons; delete via tree context menu
+
+- Removed `src/web/components/create-dialogs.tsx` and every content-area create button (tenant root, organization/project/book/chapter overviews, the page view "New sub-page", the shared `NewButton`): overview pages show their children as navigation only (spec 10 §4); the `new-org` route is gone and an empty tenant shows "Use + in the tree to create an organization".
+- The context menu "New" submenu now starts the L4 inline draft for the chosen child type under the node instead of opening a dialog; NavTree expands the target parent for drafts started through the provider too.
+- Delete from the row/tile context menu opens one small confirm popover anchored at the row (spec 10 §2): focus lands on Cancel, Escape and outside clicks close without a request, Delete uses the existing DELETE service call with the unchanged toast and navigation behaviour.
+- Dropped the now-unused i18n keys (`common:fieldKey`, `fieldKeyHint`, `fieldDescription`, `fieldTitle`, `fieldIsPublic`, `keyExists`, `noPermission`) and unused role helpers; added `common:emptyTenantHint` plus `.confirm-popover`/`.btn--danger` styles on existing tokens.
+- Test changes mandated by the card: deleted `tests/web/create-dialog.test.tsx` and `tests/web/create-dialog-feedback.test.tsx`; added `tests/web/overview-no-create.test.tsx` (7 tests); the node-actions menu suite asserts New-submenu-to-draft and the popover cancel/Escape no-request paths; nav-tree and overview-screen assertions flipped from create-button presence to absence.
+- Open points: the Edit/Done mode buttons from spec 10 §7 belong to card L6.

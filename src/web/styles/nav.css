@@ -366,6 +366,42 @@
   color: var(--muted);
 }
 
+/* Delete confirm popover anchored to the row (spec 10 §2, card L5): the
+   same surface as the context menu, but a small confirm card. */
+.confirm-popover {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  max-width: 300px;
+  padding: var(--space-3);
+  position: fixed;
+  z-index: var(--z-menu);
+}
+
+.confirm-popover p {
+  margin: 0 0 var(--space-2);
+}
+
+.confirm-popover__title {
+  font-weight: 600;
+}
+
+.confirm-popover__error {
+  color: var(--removed-text);
+}
+
+.confirm-popover__actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* Destructive button: same tone as the danger menu item (tokens only). */
+.btn--danger {
+  color: var(--removed-text);
+}
+
 .tiles,
 .rows {
   list-style: none;

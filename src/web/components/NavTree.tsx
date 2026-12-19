@@ -66,7 +66,7 @@ import {
   RenameField,
   useNodeActions,
   type CreateDraft,
-  type DialogRequest,
+  type CreateRequest,
   type NodeCtx,
 } from './node-actions';
 
@@ -135,7 +135,6 @@ interface DragView {
 }
 
 interface TreeActions {
-  requestDialog: (dialog: DialogRequest) => void;
   isExpanded: (node: TreeNode) => boolean;
   toggle: (id: string) => void;
   currentId: string | undefined;
@@ -159,7 +158,7 @@ interface TreeActions {
   hint: { key: string; zone: MovePosition } | null;
   /** Inline create (spec 10 §2): start a draft row under `parent` (null =
    * the tenant root list); the parent is expanded so the row appears. */
-  startCreate: (request: DialogRequest, parent: TreeNode | null) => void;
+  startCreate: (request: CreateRequest, parent: TreeNode | null) => void;
   draft: CreateDraft | null;
   draftPending: boolean;
   draftError: string | null;
@@ -391,12 +390,25 @@ export function NavTree() {
     });
   };
 
-  const startCreate = (request: DialogRequest, parent: TreeNode | null) => {
+  const startCreate = (request: CreateRequest, parent: TreeNode | null) => {
     if (parent !== null) {
       ensureExpanded(parent.id);
     }
     nodeActions.startCreate(request, parent !== null ? parent.id : null);
   };
+
+  // A draft started from the shared context menu ("New" submenu) goes
+  // through the provider directly — expand the target parent here too so
+  // the draft row always lands in the visible tree.
+  useEffect(() => {
+    const draft = nodeActions.createDraft;
+    if (draft !== null && draft.parentId !== null) {
+      ensureExpanded(draft.parentId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a changed
+    // draft (its seq changes with it) matters; ensureExpanded is a stable
+    // state updater.
+  }, [nodeActions.createDraft]);
 
   // Keyboard navigation works directly on the rendered rows: document order
   // of the row elements IS the visible row order, so nothing can drift.
@@ -603,7 +615,6 @@ export function NavTree() {
 
   // Shared role probes (all served from the cache the pages already fill).
   const actions: TreeActions = {
-    requestDialog: nodeActions.requestDialog,
     isExpanded,
     toggle,
     currentId,

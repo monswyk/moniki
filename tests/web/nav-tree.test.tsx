@@ -344,13 +344,16 @@ describe('role-gated buttons', () => {
     expect(within(tree).queryByLabelText('New in page')).toBeNull();
   });
 
-  it('shows create entry points for editors', async () => {
+  it('shows the tree create entry points for editors and no content buttons', async () => {
     mockFetch(bookStubs('editor'));
     renderApp(`/t/acme/b/${book1}`);
     const tree = await treeReady();
     await within(tree).findByText('Chapter One');
-    expect(screen.getByRole('button', { name: 'New page' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'New chapter' })).toBeTruthy();
+    // Card L5 (spec 10 §4/§7): the content-area create buttons are gone;
+    // only the tree's hover "+" entry points remain.
+    expect(screen.queryByRole('button', { name: 'New page' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New chapter' })).toBeNull();
+    expect(within(tree).getByLabelText('New in book')).toBeTruthy();
     expect(within(tree).getByLabelText('New in chapter')).toBeTruthy();
     expect(within(tree).getByLabelText('New in page')).toBeTruthy();
   });

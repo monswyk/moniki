@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../api/client';
 import { useAuthMe } from '../auth';
 import { Breadcrumbs, type Crumb } from '../components/Breadcrumbs';
-import { IconPlus } from '../components/icons';
 import type { OverviewItem } from '../components/OverviewList';
 import type { TreeNode } from '../api/types';
 
@@ -24,10 +23,11 @@ export function BreadcrumbTrail({ crumbs }: { crumbs: Crumb[] }) {
   );
 }
 
-/** Page title row with the create buttons on the right (card 17: "New" in
- * the overview header). Overview.dc.html adds the entity description under
- * the title and sizes the overview header via `className`; the page view
- * keeps the default header. */
+/** Page title row with secondary actions on the right. The overview headers
+ * carry no create button anymore (spec 10 §4, card L5) — only the view
+ * toggle. Overview.dc.html adds the entity description under the title and
+ * sizes the overview header via `className`; the page view keeps the default
+ * header. */
 export function SectionHeader({
   title,
   badge,
@@ -69,15 +69,6 @@ export function ErrorNote({ error }: { error: unknown }) {
     <p className="error-text" role="alert">
       {error instanceof ApiError ? error.message : String(error)}
     </p>
-  );
-}
-
-export function NewButton({ onClick, label }: { onClick: () => void; label: string }) {
-  return (
-    <button type="button" className="btn btn--primary" onClick={onClick}>
-      <IconPlus />
-      {label}
-    </button>
   );
 }
 
