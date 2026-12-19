@@ -11,6 +11,7 @@ import {
   nameSchema,
   descriptionSchema,
 } from '../../../shared/hierarchy/createFields.js';
+import { firstFreeKey } from './generateKey.js';
 import { nextPosition } from './position.js';
 import { computeVisibility, requireTenantContext } from './organizations.js';
 
@@ -105,10 +106,13 @@ async function requireLiveOrganization(
 export const projectsCreateService = defineService({
   name: 'projects.create',
   description:
-    'Creates a project inside an organization. The key is lowercase a-z, 0-9 and hyphens, 2-32 characters, and unique per organization. Requires manage on the organization.',
+    'Creates a project inside an organization. The key is optional: without it the server ' +
+    'generates one from the name (slugified, `-2`, `-3` … on conflict within the ' +
+    'organization). An explicit key is lowercase a-z, 0-9 and hyphens, 2-32 characters, ' +
+    'and unique per organization. Requires manage on the organization.',
   input: z.object({
     orgId: idSchema,
-    key: keySchema,
+    key: keySchema.optional(),
     name: nameSchema,
     description: descriptionSchema.optional(),
   }),
@@ -119,21 +123,34 @@ export const projectsCreateService = defineService({
   },
   http: { method: 'POST', path: '/api/organizations/:orgId/projects' },
   mcp: { tool: 'create_project' },
-  handler: async (ctx, { orgId, key, name, description }) => {
+  handler: async (ctx, { orgId, key: requestedKey, name, description }) => {
     const { tenantId } = requireTenantContext(ctx, 'Project administration');
     // `manage` allowDeleted semantics make soft-deleted organizations pass
     // the checker, so the handler enforces visibility here.
     await requireLiveOrganization(ctx.db, tenantId, orgId);
-    // Duplicate check spans soft-deleted rows on purpose: the unique
-    // constraint on (tenant_id, organization_id, key) covers them too.
-    const duplicate = await scoped(ctx.db, tenantId)
-      .selectFrom('projects')
-      .select('id')
-      .where('organization_id', '=', orgId)
-      .where('key', '=', key)
-      .executeTakeFirst();
-    if (duplicate !== undefined) {
-      throw new KeyTakenError();
+    let key = requestedKey;
+    if (key !== undefined) {
+      // Duplicate check spans soft-deleted rows on purpose: the unique
+      // constraint on (tenant_id, organization_id, key) covers them too.
+      const duplicate = await scoped(ctx.db, tenantId)
+        .selectFrom('projects')
+        .select('id')
+        .where('organization_id', '=', orgId)
+        .where('key', '=', key)
+        .executeTakeFirst();
+      if (duplicate !== undefined) {
+        throw new KeyTakenError();
+      }
+    } else {
+      // No key in the input: the server generates one from the name
+      // (spec 10 §2). The taken set covers soft-deleted rows for the same
+      // reason the duplicate check above does.
+      const takenRows = await scoped(ctx.db, tenantId)
+        .selectFrom('projects')
+        .select('key')
+        .where('organization_id', '=', orgId)
+        .execute();
+      key = firstFreeKey(name, 'project', new Set(takenRows.map((row) => row.key)));
     }
     const siblings = await scoped(ctx.db, tenantId)
       .selectFrom('projects')

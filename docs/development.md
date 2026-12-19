@@ -544,3 +544,12 @@ repository, is never committed, copied in or printed.
 - Test changes mandated by the card: the invalid-target test's indicator selector now excludes the new drag-start frame classes (it asserts hover indicators only); the hover-expand test pins the 600 ms deadline (still collapsed at 450 ms, children appear after).
 - Open points: none.
 - Round-1 review fixes: an unrelated L1 history line in this file was silently altered ("left of their own book" → "left of its own book") and has been restored byte-for-byte from f7904fe; the fix round changed no code, tests or styles and carries no second version bump.
+
+## 2026-12-19 — Moniki L3: Server generates organization/project keys from the name
+
+- `organizations.create` and `projects.create` take the key optionally: without one the server derives it from the name with the shared `slugifyKey`, falls back to the type name (`org`/`project`) when the slug is shorter than two characters and appends `-2`, `-3`, … on conflict within the scope (organizations: tenant, projects: organization), keeping every candidate inside the 32-character cap; the taken set spans soft-deleted rows, mirroring the unique constraint.
+- Explicit keys keep today's validation and the 409 `key_taken` untouched; the pure candidate rule lives in a new `src/server/services/hierarchy/generateKey.ts` (`firstFreeKey`) that both services call after loading their scope's taken keys.
+- REST and MCP share the service definition (input schema = the Zod schema, tool description = the service description, spec 06), so both surfaces changed with it; `docs/spec/06-mcp.md` documents no per-tool key field and stayed unchanged.
+- Descriptions were verified optional at every organization/project create and update input already — no change was needed.
+- Test changes mandated by the card: the projects validation loop no longer asserts "missing key → 400" (a missing key now generates); new key-generation tests for both endpoints plus a `firstFreeKey` unit suite cover generated keys, conflict suffixes, the unchanged explicit path, the too-short fallback and the cap.
+- Open points: none.

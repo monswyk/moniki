@@ -11,6 +11,7 @@ import {
   nameSchema,
   descriptionSchema,
 } from '../../../shared/hierarchy/createFields.js';
+import { firstFreeKey } from './generateKey.js';
 import { nextPosition } from './position.js';
 
 /**
@@ -260,9 +261,12 @@ export async function computeVisibility(
 export const organizationsCreateService = defineService({
   name: 'organizations.create',
   description:
-    'Creates an organization in the current tenant. The key is lowercase a-z, 0-9 and hyphens, 2-32 characters, and unique per tenant.',
+    'Creates an organization in the current tenant. The key is optional: without it the ' +
+    'server generates one from the name (slugified, `-2`, `-3` … on conflict within the ' +
+    'tenant). An explicit key is lowercase a-z, 0-9 and hyphens, 2-32 characters, and ' +
+    'unique per tenant.',
   input: z.object({
-    key: keySchema,
+    key: keySchema.optional(),
     name: nameSchema,
     description: descriptionSchema.optional(),
   }),
@@ -270,18 +274,30 @@ export const organizationsCreateService = defineService({
   permission: { action: 'tenantAdmin' },
   http: { method: 'POST', path: '/api/organizations' },
   mcp: { tool: 'create_organization' },
-  handler: async (ctx, { key, name, description }) => {
+  handler: async (ctx, { key: requestedKey, name, description }) => {
     const { tenantId } = requireTenantContext(ctx, 'Organization administration');
-    // Duplicate check spans soft-deleted rows on purpose: the unique
-    // constraint on (tenant_id, key) covers them too, so a key of a trashed
-    // organization stays taken (restore/rename arrive with card 14b).
-    const duplicate = await scoped(ctx.db, tenantId)
-      .selectFrom('organizations')
-      .select('id')
-      .where('key', '=', key)
-      .executeTakeFirst();
-    if (duplicate !== undefined) {
-      throw new KeyTakenError();
+    let key = requestedKey;
+    if (key !== undefined) {
+      // Duplicate check spans soft-deleted rows on purpose: the unique
+      // constraint on (tenant_id, key) covers them too, so a key of a trashed
+      // organization stays taken (restore/rename arrive with card 14b).
+      const duplicate = await scoped(ctx.db, tenantId)
+        .selectFrom('organizations')
+        .select('id')
+        .where('key', '=', key)
+        .executeTakeFirst();
+      if (duplicate !== undefined) {
+        throw new KeyTakenError();
+      }
+    } else {
+      // No key in the input: the server generates one from the name
+      // (spec 10 §2). The taken set covers soft-deleted rows for the same
+      // reason the duplicate check above does.
+      const takenRows = await scoped(ctx.db, tenantId)
+        .selectFrom('organizations')
+        .select('key')
+        .execute();
+      key = firstFreeKey(name, 'org', new Set(takenRows.map((row) => row.key)));
     }
     const siblings = await scoped(ctx.db, tenantId)
       .selectFrom('organizations')

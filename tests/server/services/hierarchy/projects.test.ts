@@ -299,8 +299,13 @@ describe('Project services over HTTP', () => {
       position: 1024,
     });
 
-    // Validation: bad keys, empty patches; the key stays immutable.
-    for (const payload of [{ key: 'A_b', name: 'X' }, { key: 'ok', name: '' }, { name: 'X' }]) {
+    // Validation: bad keys, empty patches; the key stays immutable. An absent
+    // key is no longer a validation error — the server generates one from the
+    // name instead (card L3; see the key-generation test below).
+    for (const payload of [
+      { key: 'A_b', name: 'X' },
+      { key: 'ok', name: '' },
+    ]) {
       const response = await create(payload);
       expect(response.statusCode, JSON.stringify(payload)).toBe(400);
       expect(errorCode(response)).toBe('validation_error');
@@ -341,6 +346,75 @@ describe('Project services over HTTP', () => {
       headers: { cookie },
     });
     expect(listTrashed.statusCode).toBe(404);
+
+    await app.close();
+  }, 60_000);
+
+  it('generates keys from the name when the input omits the key', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+
+    const createOrg = async (payload: object) =>
+      await app.inject({
+        method: 'POST',
+        url: '/api/organizations',
+        payload,
+        headers: { cookie },
+      });
+    const orgId = ((await createOrg({ key: 'org-one', name: 'Org One' })).json() as { id: string })
+      .id;
+    const otherOrgId = (
+      (await createOrg({ key: 'org-two', name: 'Org Two' })).json() as { id: string }
+    ).id;
+
+    const create = async (payload: object, org = orgId) =>
+      await app.inject({
+        method: 'POST',
+        url: `/api/organizations/${org}/projects`,
+        payload,
+        headers: { cookie },
+      });
+    const createdKey = async (name: string, org = orgId) => {
+      const response = await create({ name }, org);
+      expect(response.statusCode, name).toBe(200);
+      return response.json() as ProjectJson;
+    };
+
+    // Generated from the slugified name; the rest of the create is unchanged.
+    const first = await createdKey('Alpha Docs');
+    expect(first).toEqual({
+      id: first.id,
+      organizationId: orgId,
+      key: 'alpha-docs',
+      name: 'Alpha Docs',
+      description: null,
+      position: 1024,
+    });
+    // Conflicts inside the organization get -2, -3, … suffixes.
+    expect((await createdKey('Alpha Docs')).key).toBe('alpha-docs-2');
+    expect((await createdKey('Alpha Docs')).key).toBe('alpha-docs-3');
+    // The scope is the organization: the same name elsewhere stays clean.
+    expect((await createdKey('Alpha Docs', otherOrgId)).key).toBe('alpha-docs');
+
+    // Explicit keys are untouched: validation and the 409 stay as they are.
+    expect((await create({ key: 'alpha-docs', name: 'Explicit' })).statusCode).toBe(409);
+    expect(errorCode(await create({ key: 'alpha-docs', name: 'Explicit' }))).toBe('key_taken');
+    expect((await create({ key: 'no good', name: 'Explicit' })).statusCode).toBe(400);
+    expect(errorCode(await create({ key: 'no good', name: 'Explicit' }))).toBe('validation_error');
+    // The suffix chain skips keys taken by explicit creates too.
+    expect((await create({ key: 'alpha-docs-4', name: 'Explicit' })).statusCode).toBe(200);
+    expect((await createdKey('Alpha Docs')).key).toBe('alpha-docs-5');
+
+    // Slugs shorter than two characters fall back to the type name.
+    expect((await createdKey('Ä')).key).toBe('project');
+    expect((await createdKey('§')).key).toBe('project-2');
+
+    // The name stays required — dropping the key does not drop it.
+    expect((await create({})).statusCode).toBe(400);
+    expect(errorCode(await create({}))).toBe('validation_error');
 
     await app.close();
   }, 60_000);

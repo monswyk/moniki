@@ -355,6 +355,72 @@ describe('Organization services over HTTP', () => {
     await app.close();
   }, 60_000);
 
+  it('generates keys from the name when the input omits the key', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+
+    const post = async (payload: object) =>
+      await app.inject({
+        method: 'POST',
+        url: '/api/organizations',
+        payload,
+        headers: { cookie },
+      });
+    const createdKey = async (name: string) => {
+      const response = await post({ name });
+      expect(response.statusCode, name).toBe(200);
+      return response.json() as OrganizationJson;
+    };
+
+    // Generated from the slugified name; everything else behaves like a
+    // regular create (name kept, description null, appended position).
+    const first = await createdKey('Acme Corp');
+    expect(first).toEqual({
+      id: first.id,
+      key: 'acme-corp',
+      name: 'Acme Corp',
+      description: null,
+      position: 1024,
+    });
+    // Conflicts inside the tenant get -2, -3, … suffixes.
+    expect((await createdKey('Acme Corp')).key).toBe('acme-corp-2');
+    expect((await createdKey('Acme Corp')).key).toBe('acme-corp-3');
+
+    // Explicit keys are untouched: validation and the 409 stay as they are.
+    expect((await post({ key: 'acme-corp', name: 'Explicit' })).statusCode).toBe(409);
+    expect(errorCode(await post({ key: 'acme-corp', name: 'Explicit' }))).toBe('key_taken');
+    expect((await post({ key: 'AB', name: 'Explicit' })).statusCode).toBe(400);
+    expect(errorCode(await post({ key: 'AB', name: 'Explicit' }))).toBe('validation_error');
+    // The suffix chain skips keys taken by explicit creates too.
+    expect((await post({ key: 'acme-corp-4', name: 'Explicit' })).statusCode).toBe(200);
+    expect((await createdKey('Acme Corp')).key).toBe('acme-corp-5');
+
+    // Slugs shorter than two characters fall back to the type name.
+    expect((await createdKey('Ä')).key).toBe('org');
+    expect((await createdKey('§')).key).toBe('org-2');
+
+    // Soft-deleted rows hold their keys for generated names as well (the
+    // unique constraint covers them).
+    await seedOrganization(db, tenantId, 'ghost-org', { deletedAt: nowMs() });
+    expect((await createdKey('Ghost Org')).key).toBe('ghost-org-2');
+
+    // Long names are capped at 32 characters, suffixes included.
+    const long = 'x'.repeat(40);
+    expect((await createdKey(long)).key).toBe('x'.repeat(32));
+    const capped = await createdKey(long);
+    expect(capped.key).toBe('x'.repeat(30) + '-2');
+    expect(capped.key.length).toBe(32);
+
+    // The name stays required — dropping the key does not drop it.
+    expect((await post({})).statusCode).toBe(400);
+    expect(errorCode(await post({}))).toBe('validation_error');
+
+    await app.close();
+  }, 60_000);
+
   it('shows organizations only where the caller has reader somewhere inside', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');
