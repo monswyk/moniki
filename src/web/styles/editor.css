@@ -783,6 +783,45 @@
   cursor: grabbing;
 }
 
+/* Card L7 (docs/spec/10 §5): long-press block drag. The hold outline fades
+   in over the hold duration (--block-hold-ms, written by the plugin from
+   its LONG_PRESS_MS constant); the lifted block and its ghost carry a
+   shadow, the 2 px accent line marks the drop gap between top-level
+   blocks. All overlays are pointer-transparent and viewport-positioned. */
+.block-hold {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color var(--block-hold-ms, 1000ms) linear;
+}
+
+.block-hold--active {
+  outline-color: var(--accent);
+}
+
+.block-lift {
+  box-shadow: var(--shadow-md);
+}
+
+.block-drag-source {
+  user-select: none;
+}
+
+.block-ghost {
+  position: fixed;
+  opacity: 0.6;
+  pointer-events: none;
+  background: var(--panel);
+  z-index: 31;
+}
+
+.block-drop-line {
+  position: fixed;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 31;
+}
+
 /* Card 26: mermaid split view — source textarea left, live preview right
    (spec 04 "code rendered as diagram"). */
 .editor-mermaid__split {

@@ -581,3 +581,11 @@ repository, is never committed, copied in or printed.
 - Decision: publish stays the explicit toolbar button in the header actions row (no autosave-on-idle) — identical card-24 mechanism: the server snapshots the live state, the button waits for a synced provider, and page/tree queries invalidate after publishing.
 - Dropped the unused i18n key `editor:edit` (`editor:done` remains for the status-block editor); card-mandated test changes: page-editing drives the directly-editable page (10 tests, incl. session-preserving history panel and the read-only version view), page-read-view covers the viewer read header and the editor inline title, the page-info empty-page hint moved to the viewer role.
 - Open points: none.
+
+## 2026-12-19 — Moniki L7: Move a block by holding the mouse 1 s
+
+- Extended the block-drag extension with a long-press drag (spec 10 §5): pressing a top-level block starts a `LONG_PRESS_MS` (1000 ms) hold during which the outline fades in to `accent` over exactly that duration; moving > 5 px or releasing before 1 s cancels and normal text selection continues.
+- At the lift the block gets a shadow class, a ghost clone follows the pointer and a 2 px accent line marks the drop gap; the drop reuses the grip path (`gapIndexAtPointer` extracted, `finalIndexForDropGap`/`moveBlockTransaction`) — one transaction, collaboration-safe. Esc cancels; grip and Alt+Shift+Up/Down are untouched. Text selection is cleared when the lift starts.
+- Decisions: the fade duration reaches CSS through a `--block-hold-ms` custom property so the constant stays the single source of truth; the hold does not start on the grip, on form controls (input/textarea/select/button) or while a text selection is in progress inside a code block; the insertion line hides when the pointer leaves the block stack.
+- Tests: new `tests/web/block-longpress.test.tsx` (5 tests, fake timers): timer lift + selection clear + overlays, cancel by movement, drop in one document-changing transaction, Escape cancel, code-block selection guard. Full gate green: 101 files / 824 tests.
+- Open points: remote edits arriving mid-lift can invalidate the captured block position — the drop then no-ops, same exposure as the grip drag has today.
