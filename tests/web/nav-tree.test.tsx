@@ -193,6 +193,21 @@ describe('navigation tree', () => {
       ch1,
       pg1,
     ]);
+    // Spec 10 §1: the nesting must also read from the indentation — every
+    // level sits deeper than its parent and siblings share one indent. The
+    // dropped chapter exception of the book-anchored tree broke exactly this
+    // (a chapter rendered at 8 px, left of its own book at 52 px).
+    const indentOf = (id: string): number => {
+      const row = document.querySelector<HTMLElement>(`.tree-row[data-node-id="${id}"]`);
+      if (row === null) {
+        throw new Error(`row ${id} missing`);
+      }
+      return parseFloat(row.style.paddingLeft);
+    };
+    expect(indentOf(org1)).toBeLessThan(indentOf(prj1));
+    expect(indentOf(prj1)).toBeLessThan(indentOf(book1));
+    expect(indentOf(book1)).toBeLessThan(indentOf(ch1));
+    expect(indentOf(ch1)).toBe(indentOf(pg1));
   });
 
   it('loads children lazily on expand and marks drafts', async () => {

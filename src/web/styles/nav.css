@@ -16,33 +16,6 @@
   flex: 1;
 }
 
-/* Section header above the tree (Page.dc.html: 28 px icon chip + 15/600). */
-.nav-tree__section {
-  align-items: center;
-  color: var(--text);
-  display: flex;
-  font-size: 15px;
-  font-weight: 600;
-  gap: 10px;
-  margin: 0;
-  overflow: hidden;
-  padding: 8px 10px 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nav-tree__section-icon {
-  align-items: center;
-  background: var(--soft);
-  border-radius: 8px;
-  color: var(--link);
-  display: inline-flex;
-  flex: none;
-  height: 28px;
-  justify-content: center;
-  width: 28px;
-}
-
 .tree,
 .tree-group {
   list-style: none;
@@ -671,19 +644,6 @@
 /* Node actions (card 18b): "…" trigger, inline rename, context menu   */
 /* ------------------------------------------------------------------ */
 
-/* Section label row: the label shares the line with the section's "…". */
-.nav-tree__section-host {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding-right: var(--space-2);
-}
-
-.nav-tree__section-host > .nav-tree__section {
-  flex: 1;
-  min-width: 0;
-}
-
 /* The "…" button mirrors the "+" button: revealed on row hover/focus.
  * In overviews (tiles/list) it sits in the card corner and is always
  * visible as the only per-item affordance. */
@@ -715,9 +675,7 @@
 }
 
 .tree-row:hover .tree-more,
-.tree-row:focus-within .tree-more,
-.nav-tree__section-host:hover .tree-more,
-.nav-tree__section-host:focus-within .tree-more {
+.tree-row:focus-within .tree-more {
   visibility: visible;
 }
 

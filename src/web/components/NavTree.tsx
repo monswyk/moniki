@@ -929,10 +929,12 @@ function TreeRow({
         data-type={node.type}
         data-has-children={node.hasChildren ? '1' : '0'}
         style={{
-          // Indents from Page.dc.html: chapters 8 px, top-level pages 10 px,
-          // nested pages 30 px (deeper levels keep the same 22 px rhythm).
-          paddingLeft:
-            node.type === 'chapter' ? '8px' : depth === 1 ? '10px' : `${8 + (depth - 1) * 22}px`,
+          // Indent comes from the depth alone: level 1 sits at 10 px, every
+          // deeper level adds the 22 px rhythm of Page.dc.html (30/52/74/96).
+          // The screen's 8 px chapter value anchored the tree at the book;
+          // in the tenant-rooted tree (spec 10 §1) it would render a chapter
+          // left of its own book, so no type gets a special case.
+          paddingLeft: depth === 1 ? '10px' : `${8 + (depth - 1) * 22}px`,
         }}
         onContextMenu={(event) => {
           event.preventDefault();

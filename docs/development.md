@@ -534,3 +534,4 @@ repository, is never committed, copied in or printed.
 - Decisions: `tree:rootTenant` i18n key dropped with the section label; `scrolledIntoView` recording stub added to the web test helpers (jsdom throws on `scrollIntoView`).
 - Test changes mandated by the card: nav-tree fixture is now a server-shaped tenant-rooted chain (full structure + levels, keyboard walk, wrapped-root regression, aria-current + scroll); node-actions section-label rename test became a row rename.
 - Open points: none.
+- Round-1 review fixes: tree-row indentation now comes from the depth alone (10 px at level 1, +22 px per deeper level); the kept-over chapter exception (8 px from the book-anchored screen) rendered chapters left of their own book in the tenant-rooted tree — a regression test now asserts the monotone indent across the chain; the orphaned `.nav-tree__section*` CSS rules of the removed section label were deleted.
