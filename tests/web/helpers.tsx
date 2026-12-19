@@ -30,6 +30,15 @@ if (!window.localStorage) {
   });
 }
 
+// jsdom's Element.prototype.scrollIntoView throws "not implemented"; the
+// tree reveals the current row with it (spec 10 §1), so tests record the
+// calls instead of scrolling.
+export const scrolledIntoView: Element[] = [];
+
+Element.prototype.scrollIntoView = function scrollIntoView(this: Element): void {
+  scrolledIntoView.push(this);
+};
+
 interface MockResponse {
   status?: number;
   body: unknown;
@@ -126,6 +135,7 @@ export function installCleanup(): void {
     vi.unstubAllGlobals();
     narrowMatches = false;
     delete document.documentElement.dataset.theme;
+    scrolledIntoView.length = 0;
     try {
       window.localStorage.clear();
     } catch {

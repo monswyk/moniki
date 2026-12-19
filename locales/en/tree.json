@@ -28,7 +28,6 @@
   "positionEnd": "At the end of \"{{title}}\"",
   "positionBefore": "Before \"{{title}}\"",
   "positionAfter": "After \"{{title}}\"",
-  "rootTenant": "All organizations",
   "newOrganization": "New organization",
   "newProject": "New project",
   "newBook": "New book",

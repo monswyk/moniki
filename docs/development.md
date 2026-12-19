@@ -524,3 +524,13 @@ repository, is never committed, copied in or printed.
 - `docs/spec/design/README.md`: supersession note added under the title (visual style stays binding).
 - Decisions: spec text taken verbatim from the card (wording already English, meaning preserved).
 - Open points: page → book conversion pending decision (spec 10 §6, own card).
+
+## 2026-12-19 — Moniki L1: Left tree shows the whole structure on every route
+
+- NavTree never re-roots at the routed object again: it always starts at the tenant root (organizations) and nests project > book > chapter > page > sub-page (spec 10 §1); the section label above the tree and its menu host are gone, the routed node is a normal row.
+- Children load lazily per node via `tree.get` depth 2 (the existing `useTreeRoot` handles org/project/book/chapter/page roots); expanded ids persist in localStorage under the new key `moniki:nav-tree:expanded` (fresh key so stale section-rooted ids cannot resurrect).
+- The ancestor chain of the current route (path ids from the page breadcrumb / book / chapter / org / project queries) auto-expands, and a MutationObserver scrolls the current row into view once its lazy row renders; explicit collapse still wins per node.
+- Drag & drop unchanged in rules; drop plans now carry the full rendered ancestor chain (`ancestorIds` from the root) in the deeper tree.
+- Decisions: `tree:rootTenant` i18n key dropped with the section label; `scrolledIntoView` recording stub added to the web test helpers (jsdom throws on `scrollIntoView`).
+- Test changes mandated by the card: nav-tree fixture is now a server-shaped tenant-rooted chain (full structure + levels, keyboard walk, wrapped-root regression, aria-current + scroll); node-actions section-label rename test became a row rename.
+- Open points: none.

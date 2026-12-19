@@ -90,7 +90,8 @@ const chapterTree = {
   ],
 };
 
-// The move picker loads the whole tenant tree at depth 10.
+// The move picker loads the whole tenant tree at depth 10; the tree itself
+// starts at the tenant root and walks down one lazy payload per expansion.
 const tenantTree = {
   nodes: [
     {
@@ -129,6 +130,34 @@ const tenantTree = {
           ],
         },
       ],
+    },
+  ],
+};
+
+// Nav root payload (depth 2, server shape): organization rows with their
+// projects nested inside; the book arrives with the project's lazy payload.
+const tenantDepth2 = {
+  nodes: [
+    {
+      type: 'organization',
+      id: org1,
+      title: 'Org',
+      position: 1024,
+      hasChildren: true,
+      children: [{ type: 'project', id: prj1, title: 'Proj', position: 1024, hasChildren: true }],
+    },
+  ],
+};
+
+const projectDepth2 = {
+  nodes: [
+    {
+      type: 'project',
+      id: prj1,
+      title: 'Proj',
+      position: 1024,
+      hasChildren: true,
+      children: [{ type: 'book', id: book1, title: 'Handbuch', position: 1024, hasChildren: true }],
     },
   ],
 };
@@ -173,6 +202,8 @@ function bookStubs(bookRole: string) {
       },
     },
     [`GET /api/books/${book1}/chapters`]: { body: { chapters: [] } },
+    'GET /api/tree?rootType=tenant&depth=2': { body: tenantDepth2 },
+    [`GET /api/tree?rootType=project&rootId=${prj1}&depth=2`]: { body: projectDepth2 },
     [`GET /api/tree?rootType=book&rootId=${book1}&depth=2`]: { body: bookTree },
     [`GET /api/tree?rootType=chapter&rootId=${ch1}&depth=2`]: { body: chapterTree },
     // Delete confirm walks the subtree at the maximum depth.
@@ -372,7 +403,7 @@ describe('inline rename (card 18b)', () => {
     expect(countCalls(fetchMock, 'PATCH')).toBe(0);
   });
 
-  it('renames the root node from the section label menu', async () => {
+  it('renames the routed book through its own tree row', async () => {
     const fetchMock = mockFetch({
       ...bookStubs('admin'),
       [`PATCH /api/nodes/book/${book1}/title`]: { body: { ok: true } },
@@ -381,17 +412,14 @@ describe('inline rename (card 18b)', () => {
     const tree = await treeReady();
     await within(tree).findByText('Beta Page');
 
-    // The root node has no tree row — the section label hosts its menu and
-    // its inline editor.
-    const host = tree.querySelector<HTMLElement>('.nav-tree__section-host');
-    if (host === null) {
-      throw new Error('section label host missing');
-    }
-    expect(host.textContent).toContain('Handbuch');
-    fireEvent.contextMenu(host, { clientX: 60, clientY: 80 });
+    // The whole-structure tree (spec 10 §1) keeps the routed book as a
+    // regular row: its context menu and inline editor live inside the row.
+    const row = rowOf(book1);
+    expect(row.textContent).toContain('Handbuch');
+    fireEvent.contextMenu(row, { clientX: 60, clientY: 80 });
     const menu = await screen.findByRole('menu');
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Rename' }));
-    const input = await within(host).findByRole('textbox');
+    const input = await within(rowOf(book1)).findByRole('textbox');
     fireEvent.change(input, { target: { value: '  Handbuch neu  ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
@@ -400,7 +428,7 @@ describe('inline rename (card 18b)', () => {
         { title: 'Handbuch neu' },
       ]),
     );
-    await waitFor(() => expect(host.querySelector('.rename-input')).toBeNull());
+    await waitFor(() => expect(rowOf(book1).querySelector('.rename-input')).toBeNull());
   });
 
   it('renames a node from its overview tile without the sidebar row', async () => {

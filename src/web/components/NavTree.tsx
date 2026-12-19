@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import {
   DndContext,
@@ -22,23 +22,21 @@ import {
   rootChildren,
   treeKey,
   treeUrl,
+  useBook,
+  useChapter,
   useOrganizations,
   usePage,
+  useProject,
   useProjects,
   useTreeRoot,
   type MoveVariables,
-  type TreeRootType,
 } from '../api/queries';
 import type {
-  Book,
   BookWithRole,
   Chapter,
-  NodeType,
   ObjectRole,
   OrganizationWithRole,
-  Page,
   PageWithContent,
-  Project,
   ProjectWithRole,
   TreeNode,
   TreeResponse,
@@ -54,7 +52,7 @@ import {
 } from './tree-drop';
 import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
-import { IconChevron, IconMore, IconPlus, TypeIcon, typeLabel } from './icons';
+import { IconChevron, IconMore, IconPlus, typeLabel } from './icons';
 import { useAuthMe } from '../auth';
 import {
   childCreateRequests,
@@ -66,17 +64,21 @@ import {
 } from './node-actions';
 
 /**
- * Navigation tree in the left sidebar. It follows the current section like a
- * wiki sidebar: the tree is rooted at the object the route points at and
- * loads via `tree.get` (depth 2 from the server, one lazy `tree.get` per
- * expanded node). The root's own level is represented by the section label
- * above the tree. A non-tenant `tree.get` response wraps the root itself in
- * `nodes` and nests its children in `nodes[0].children`; `rootChildren`
- * unwraps both shapes everywhere this component consumes the API.
+ * Navigation tree in the left sidebar (spec 10 §1). It shows the whole
+ * structure on every tenant route: always rooted at the tenant root
+ * (organizations) and nesting project, book, chapter, page and sub-page —
+ * it never re-roots to the current section. The root payload comes from
+ * `tree.get` (depth 2 from the server); every deeper level lazy-loads one
+ * `tree.get` per expanded node. A non-tenant `tree.get` response wraps the
+ * root itself in `nodes` and nests its children in `nodes[0].children`;
+ * `rootChildren` unwraps both shapes everywhere this component consumes the
+ * API.
  *
  * Expand/collapse states are remembered per node id in localStorage
- * (try/catch via storage.ts); an explicit user choice always wins over the
- * automatic expansion of the ancestors of the current node. Keyboard:
+ * (try/catch via storage.ts). Arriving on a route expands its ancestor
+ * chain — including the current node itself, so its children stay visible —
+ * and the current row is highlighted and scrolled into view; a later manual
+ * collapse wins until the next route change re-applies the chain. Keyboard:
  * ArrowUp/ArrowDown and Home/End move through visible rows, ArrowRight/
  * ArrowLeft expand/collapse (ArrowRight steps into the first child when the
  * node is already open), Enter opens the node. ARIA tree roles are used.
@@ -90,7 +92,9 @@ import {
  * collapsed container auto-expands after 700 ms of valid hover; dragging
  * near the sidebar edges scrolls it via dnd-kit's built-in auto-scroller
  * (enabled on `DndContext` by default); the drag overlay shows the node
- * title. The context menu and keyboard moves follow in card 18b.
+ * title. The context menu and keyboard moves follow in card 18b; every
+ * rendered row carries its full rendered ancestor chain, so the move rules
+ * work identically at every nesting depth.
  */
 
 /** Card 18: hovering a collapsed valid `inside` target for this long expands
@@ -102,6 +106,12 @@ interface Trail {
   projectKey?: string;
   bookId?: string;
 }
+
+/** Root rows hang directly under the tenant root (spec 10 §1): no trail
+ * above them, no rendered ancestors, `null` parent meaning the tenant's
+ * organization list. */
+const EMPTY_TRAIL: Trail = {};
+const EMPTY_ANCESTORS: readonly string[] = [];
 
 interface TreeActions {
   requestDialog: (dialog: DialogRequest) => void;
@@ -161,96 +171,94 @@ function pathMatch(pathname: string, tenantKey: string) {
   return null;
 }
 
-/** Ids of ancestors (within the already-loaded data) whose subtree contains
- * `currentId` — they get expanded automatically. */
-function collectAncestors(
-  nodes: TreeNode[],
-  currentId: string,
-  loaded: (n: TreeNode) => TreeNode[] | undefined,
-  acc: Set<string>,
-): boolean {
-  let contains = false;
-  for (const node of nodes) {
-    const childContains =
-      node.hasChildren && loaded(node) !== undefined
-        ? collectAncestors(loaded(node) ?? [], currentId, loaded, acc)
-        : false;
-    if (node.id === currentId || childContains) {
-      acc.add(node.id);
-      contains = true;
-    }
-  }
-  return contains;
-}
-
 export function NavTree() {
   const { t } = useTranslation();
   const location = useLocation();
   const queryClient = useQueryClient();
   const { tenantKey = '' } = useParams<{ tenantKey: string }>();
   const match = pathMatch(location.pathname, tenantKey);
+  const routeSection = match !== null ? match.section : undefined;
+  const routeId = match !== null && 'id' in match ? match.id : undefined;
 
+  // Ancestor resolution (spec 10 §1): the id-length URL segment is the
+  // entity id; short keys resolve through the list queries. The entity row
+  // of the route shares the react-query cache with the routed page — its FK
+  // fields (page breadcrumb, chapter -> book, book -> project,
+  // project -> organization) expose the id chain from the tenant root down
+  // to the current row.
   const organizations = useOrganizations();
   const orgSeg = match !== null && 'orgSeg' in match ? match.orgSeg : undefined;
   const orgId = orgSeg !== undefined ? resolveSegment(orgSeg, organizations.data) : undefined;
-  const orgRow = organizations.data?.find((row) => row.id === orgId);
-  const orgKey = orgRow?.key ?? orgSeg;
 
   const projects = useProjects(orgId);
   const projectSeg = match !== null && 'projectSeg' in match ? match.projectSeg : undefined;
   const currentProjectId =
     projectSeg !== undefined ? resolveSegment(projectSeg, projects.data) : undefined;
 
-  // Reactive access to the current page row (shared query with the page
-  // view) — the page root below derives from its parent references.
-  const pageRow = usePage(match !== null && match.section === 'page' ? match.id : undefined);
+  const pageRow = usePage(routeSection === 'page' ? routeId : undefined);
+  const chapterRow = useChapter(routeSection === 'chapter' ? routeId : undefined);
+  const routeBookId = routeSection === 'book' ? routeId : chapterRow.data?.bookId;
+  const bookRow = useBook(routeBookId);
+  const projectRow = useProject(bookRow.data?.projectId);
 
-  // Which object the tree is rooted at.
-  let rootType: TreeRootType = 'tenant';
-  let rootId: string | undefined;
-  let rootPending = false;
-  if (match !== null) {
-    if (match.section === 'organization') {
-      rootType = 'organization';
-      rootId = orgId;
-      rootPending = orgId === undefined && organizations.isPending;
-    } else if (match.section === 'project') {
-      rootType = 'project';
-      rootId = currentProjectId;
-      rootPending =
-        currentProjectId === undefined && (organizations.isPending || projects.isPending);
-    } else if (match.section === 'page') {
-      // Card U4 (Page.dc.html): the sidebar shows the CONTAINING tree with
-      // the current page as active row, so the root is the page's
-      // structural parent (parent page, else chapter, else book) instead of
-      // the page itself — subpages stay listed by the page view. Fetching
-      // stays disabled until the page row resolves.
-      const row = pageRow.data;
-      rootPending = row === undefined;
-      if (row !== undefined) {
-        if (row.parentPageId !== null) {
-          rootType = 'page';
-          rootId = row.parentPageId;
-        } else if (row.chapterId !== null) {
-          rootType = 'chapter';
-          rootId = row.chapterId;
-        } else {
-          rootType = 'book';
-          rootId = row.bookId;
+  // The id chain from the tenant root down to the current node (inclusive),
+  // as far as the resolved references reach; it is expanded automatically.
+  const pathIds = useMemo((): string[] => {
+    const ids: string[] = [];
+    if (routeSection === 'organization' && orgId !== undefined) {
+      ids.push(orgId);
+    } else if (routeSection === 'project') {
+      if (orgId !== undefined) {
+        ids.push(orgId);
+      }
+      if (currentProjectId !== undefined) {
+        ids.push(currentProjectId);
+      }
+    } else if (routeSection === 'book' || routeSection === 'chapter') {
+      if (projectRow.data !== undefined) {
+        ids.push(projectRow.data.organizationId);
+      }
+      if (bookRow.data !== undefined) {
+        ids.push(bookRow.data.projectId);
+      }
+      if (routeBookId !== undefined) {
+        ids.push(routeBookId);
+      }
+      if (routeSection === 'chapter' && routeId !== undefined) {
+        ids.push(routeId);
+      }
+    } else if (routeSection === 'page') {
+      const crumb = pageRow.data?.breadcrumb;
+      if (crumb !== undefined) {
+        ids.push(crumb.organization.id, crumb.project.id, crumb.book.id);
+        if (crumb.chapter !== null) {
+          ids.push(crumb.chapter.id);
+        }
+        for (const parent of crumb.parents) {
+          ids.push(parent.id);
         }
       }
-    } else {
-      rootType = match.section;
-      rootId = match.id;
+      if (routeId !== undefined) {
+        ids.push(routeId);
+      }
     }
-  }
+    return ids;
+  }, [
+    routeSection,
+    routeId,
+    orgId,
+    currentProjectId,
+    routeBookId,
+    pageRow.data,
+    chapterRow.data,
+    bookRow.data,
+    projectRow.data,
+  ]);
 
-  const root = useTreeRoot(rootType, rootId, rootId !== undefined || rootType === 'tenant');
-
-  // Rows directly under the section root: for a tenant root that is the
-  // organization list itself, for every other root the children nested
-  // inside the wrapped root node (`rootChildren` knows both shapes).
-  const rootKids = useMemo(() => rootChildren(root.data, rootType) ?? [], [root.data, rootType]);
+  // The tree never re-roots (spec 10 §1): it always starts at the tenant
+  // root and every deeper level lazy-loads its own `tree.get` on expand.
+  const root = useTreeRoot('tenant');
+  const rootKids = useMemo(() => rootChildren(root.data, 'tenant') ?? [], [root.data]);
 
   // Drag & drop (card 18): structural context per rendered row, live drag
   // state, and the optimistic move mutation with its result toasts.
@@ -263,43 +271,6 @@ export function NavTree() {
   const me = useAuthMe();
   const tenantAdmin = me.data?.tenant?.role === 'admin';
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
-
-  const rootParent: NodeRef | null =
-    rootType === 'tenant' || rootId === undefined ? null : { type: rootType, id: rootId };
-  const rootAncestors: readonly string[] =
-    rootType === 'tenant' || rootId === undefined ? [] : [rootId];
-
-  // Parent of the root node for the keyboard outdent and the delete
-  // navigation: FK lookup in the entity cache the pages already fill;
-  // `undefined` while the row is not cached yet (move stays withheld).
-  const rootAnchor: NodeRef | null | undefined = useMemo(() => {
-    if (rootType === 'tenant' || rootType === 'organization' || rootId === undefined) {
-      return null;
-    }
-    if (rootType === 'project') {
-      const row = queryClient.getQueryData<Project>(['project', rootId]);
-      return row === undefined ? undefined : { type: 'organization', id: row.organizationId };
-    }
-    if (rootType === 'book') {
-      const row = queryClient.getQueryData<Book>(['book', rootId]);
-      return row === undefined ? undefined : { type: 'project', id: row.projectId };
-    }
-    if (rootType === 'chapter') {
-      const row = queryClient.getQueryData<Chapter>(['chapter', rootId]);
-      return row === undefined ? undefined : { type: 'book', id: row.bookId };
-    }
-    const row = queryClient.getQueryData<PageWithContent>(['page', rootId]);
-    if (row === undefined) {
-      return undefined;
-    }
-    return row.parentPageId !== null
-      ? { type: 'page', id: row.parentPageId }
-      : row.chapterId !== null
-        ? { type: 'chapter', id: row.chapterId }
-        : { type: 'book', id: row.bookId };
-    // `root.data` re-runs the lookup after every tree refresh, by which time
-    // the page fetches have typically landed in the cache.
-  }, [rootType, rootId, queryClient, root.data]);
 
   useEffect(
     () => () => {
@@ -344,40 +315,33 @@ export function NavTree() {
     return {};
   });
 
-  const loadedChildren = useMemo(
-    () =>
-      (node: TreeNode): TreeNode[] | undefined => {
-        if (!node.hasChildren) {
-          return undefined;
-        }
-        if (node.children !== undefined) {
-          return node.children;
-        }
-        return rootChildren(
-          queryClient.getQueryData<TreeResponse>(treeKey(node.type, node.id)),
-          node.type,
-        );
-      },
-    [queryClient],
-  );
-
-  const autoExpanded = useMemo(() => {
-    const acc = new Set<string>();
-    if (rootId !== undefined) {
-      acc.add(rootId);
+  // Spec 10 §1: the ancestor chain of the route (including the current node
+  // itself, so its children stay visible) is expanded when it resolves and
+  // merged into the persisted state — a later manual collapse wins until the
+  // next route change re-applies it.
+  useEffect(() => {
+    if (pathIds.length === 0) {
+      return;
     }
-    if (currentId !== undefined && root.data !== undefined) {
-      collectAncestors(rootKids, currentId, loadedChildren, acc);
-    }
-    return acc;
-  }, [rootKids, root.data, rootId, currentId, loadedChildren]);
+    setExpandedState((prev) => {
+      const missing = pathIds.filter((id) => prev[id] !== true);
+      if (missing.length === 0) {
+        return prev;
+      }
+      const next = { ...prev };
+      for (const id of missing) {
+        next[id] = true;
+      }
+      writeItem(STORAGE_KEYS.treeExpanded, JSON.stringify(next));
+      return next;
+    });
+  }, [pathIds]);
 
-  const isExpanded = (node: TreeNode): boolean =>
-    expandedState[node.id] ?? autoExpanded.has(node.id);
+  const isExpanded = (node: TreeNode): boolean => expandedState[node.id] === true;
 
   const toggle = (id: string) => {
     setExpandedState((prev) => {
-      const next = { ...prev, [id]: !(prev[id] ?? autoExpanded.has(id)) };
+      const next = { ...prev, [id]: !(prev[id] ?? false) };
       writeItem(STORAGE_KEYS.treeExpanded, JSON.stringify(next));
       return next;
     });
@@ -387,6 +351,38 @@ export function NavTree() {
   // of the row elements IS the visible row order, so nothing can drift.
   const treeRef = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | undefined>(undefined);
+
+  // Spec 10 §1: reveal the current row once its ancestors have expanded and
+  // it is rendered — deeper rows arrive with lazy payloads after the route
+  // resolved, so a MutationObserver waits for the row instead of guessing
+  // render timing. jsdom has no scrollIntoView; the typeof guard keeps the
+  // effect inert wherever the DOM cannot scroll.
+  useEffect(() => {
+    const container = treeRef.current;
+    if (currentId === undefined || container === null) {
+      return;
+    }
+    const reveal = (): boolean => {
+      const row = container.querySelector<HTMLElement>(`.tree-row[data-node-id="${currentId}"]`);
+      if (row === null) {
+        return false;
+      }
+      if (typeof row.scrollIntoView === 'function') {
+        row.scrollIntoView({ block: 'nearest' });
+      }
+      return true;
+    };
+    if (reveal()) {
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (reveal()) {
+        observer.disconnect();
+      }
+    });
+    observer.observe(container, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [currentId, pathIds]);
 
   interface RowInfo {
     el: HTMLElement;
@@ -666,95 +662,9 @@ export function NavTree() {
     nodeActions.runMove(resolved.plan);
   };
 
-  const initialTrail: Trail =
-    match === null
-      ? {}
-      : match.section === 'organization'
-        ? { orgKey: orgKey ?? '' }
-        : match.section === 'project'
-          ? { orgKey: orgKey ?? '', projectKey: currentProjectId ?? projectSeg }
-          : match.section === 'book'
-            ? { bookId: match.id }
-            : {};
-
-  // Menu context for the root node itself — the section label is its only
-  // menu host, and deleting the node currently on screen navigates to its
-  // parent afterwards. FK and role probes hit the caches the pages fill.
-  const labelBookId =
-    rootType === 'chapter'
-      ? queryClient.getQueryData<Chapter>(['chapter', rootId ?? ''])?.bookId
-      : rootType === 'page'
-        ? queryClient.getQueryData<PageWithContent>(['page', rootId ?? ''])?.bookId
-        : undefined;
-  const labelTitle =
-    rootType === 'organization'
-      ? (orgRow?.name ?? '')
-      : rootType === 'project'
-        ? (projects.data?.find((row) => row.id === rootId)?.name ?? '')
-        : rootType === 'book'
-          ? (queryClient.getQueryData<BookWithRole>(['book', rootId ?? ''])?.name ?? '')
-          : rootType === 'chapter'
-            ? (queryClient.getQueryData<Chapter>(['chapter', rootId ?? ''])?.title ?? '')
-            : rootType === 'page'
-              ? (queryClient.getQueryData<PageWithContent>(['page', rootId ?? ''])?.title ?? '')
-              : '';
-  const labelRole: ObjectRole | undefined =
-    rootType === 'organization'
-      ? rootId !== undefined
-        ? actions.orgRole(rootId)
-        : undefined
-      : rootType === 'project'
-        ? rootId !== undefined
-          ? actions.projectRole(rootId)
-          : undefined
-        : rootType === 'book'
-          ? actions.bookRole(rootId)
-          : rootType === 'chapter'
-            ? actions.bookRole(labelBookId)
-            : rootType === 'page'
-              ? queryClient.getQueryData<PageWithContent>(['page', rootId ?? ''])?.role
-              : undefined;
-  const labelCtx: NodeCtx | null =
-    rootId === undefined || rootType === 'tenant'
-      ? null
-      : {
-          node: { type: rootType, id: rootId, title: labelTitle, position: 0, hasChildren: true },
-          parent: rootAnchor ?? null,
-          ancestorIds: [],
-          siblings: [],
-          role: labelRole,
-          tenantAdmin,
-          create: childCreateRequests(
-            { type: rootType, id: rootId },
-            {
-              orgKeyFor: actions.orgKeyFor,
-              orgRole: actions.orgRole,
-              projectRole: actions.projectRole,
-              bookRole: actions.bookRole,
-              bookIdFor: () => labelBookId,
-            },
-          ),
-          isCurrent: true,
-          host: 'label',
-          orgKey: initialTrail.orgKey,
-          projectKey: initialTrail.projectKey,
-        };
-
   return (
     <div className="nav-tree" ref={treeRef} onKeyDown={onKeyDown}>
-      {/* `match` narrows here; SectionLabel is module-scope on purpose — an
-       * inline component would get a fresh identity per render and remount
-       * the label (killing the open rename editor). */}
-      {match === null ? null : (
-        <SectionLabel
-          match={match}
-          orgName={orgRow?.name}
-          projectName={projects.data?.find((row) => row.id === currentProjectId)?.name}
-          queryClient={queryClient}
-          ctx={labelCtx}
-        />
-      )}
-      {root.isPending && (rootId !== undefined || rootType === 'tenant') ? (
+      {root.isPending ? (
         <p className="tree-status" data-testid="tree-status">
           {t('tree:loading')}
         </p>
@@ -796,11 +706,11 @@ export function NavTree() {
                   key={node.id}
                   node={node}
                   depth={1}
-                  trail={initialTrail}
+                  trail={EMPTY_TRAIL}
                   actions={actions}
-                  parent={rootParent}
-                  grandparent={rootAnchor}
-                  ancestorIds={rootAncestors}
+                  parent={null}
+                  grandparent={null}
+                  ancestorIds={EMPTY_ANCESTORS}
                   siblings={rootKids}
                 />
               ))}
@@ -814,120 +724,6 @@ export function NavTree() {
             )}
           </DragOverlay>
         </DndContext>
-      )}
-    </div>
-  );
-}
-
-type SectionMatch = NonNullable<ReturnType<typeof pathMatch>>;
-
-/**
- * Icon tile of the section header row above the tree (Page.dc.html: 28 px
- * rounded chip with the book glyph). The tenant root has no node type and
- * therefore no icon.
- */
-function SectionIcon({ type }: { type: 'tenant' | NodeType }) {
-  if (type === 'tenant') {
-    return null;
-  }
-  return (
-    <span className="nav-tree__section-icon" aria-hidden="true">
-      <TypeIcon type={type} />
-    </span>
-  );
-}
-
-/** Best-effort section title; the names come from the queries the pages
- * already run (shared react-query cache). The label doubles as the only
- * reachable menu host for the root node itself — deleting the page
- * currently on screen starts here (card 18b). */
-function SectionLabel({
-  match,
-  orgName,
-  projectName,
-  queryClient,
-  ctx,
-}: {
-  match: SectionMatch;
-  orgName: string | undefined;
-  projectName: string | undefined;
-  queryClient: QueryClient;
-  ctx: NodeCtx | null;
-}) {
-  const { t } = useTranslation();
-  const nodeActions = useNodeActions();
-  let label = t('tree:loading');
-  switch (match.section) {
-    case 'tenant':
-      label = t('tree:rootTenant');
-      break;
-    case 'organization':
-      label = orgName ?? t('tree:loading');
-      break;
-    case 'project':
-      label = projectName ?? t('tree:loading');
-      break;
-    case 'book':
-      label = queryClient.getQueryData<BookWithRole>(['book', match.id])?.name ?? t('tree:loading');
-      break;
-    case 'chapter':
-      label =
-        queryClient.getQueryData<{ title: string }>(['chapter', match.id])?.title ??
-        t('tree:loading');
-      break;
-    case 'page': {
-      // Design (Page.dc.html): the label above the tree names the book,
-      // not the page — the page itself is the active row inside the tree.
-      const row = queryClient.getQueryData<PageWithContent>(['page', match.id]);
-      label = row?.breadcrumb.book?.title ?? row?.title ?? t('tree:loading');
-      break;
-    }
-  }
-  if (ctx === null) {
-    return (
-      <p className="nav-tree__section">
-        <SectionIcon type={match.section} />
-        {label}
-      </p>
-    );
-  }
-  // The root node has no tree row, so the label is where its inline rename
-  // editor lives — without it the menu's Rename entry would do nothing here.
-  const renaming = nodeActions.renameId === `label:${nodeKey(ctx.node)}`;
-  return (
-    <div
-      className="nav-tree__section-host"
-      onContextMenu={(event) => {
-        event.preventDefault();
-        nodeActions.openMenu(event.clientX, event.clientY, ctx, null);
-      }}
-    >
-      {renaming ? (
-        <RenameField
-          initial={ctx.node.title}
-          pending={nodeActions.renamePending}
-          onCommit={(title) => nodeActions.commitRename(ctx, title)}
-          onCancel={nodeActions.cancelRename}
-        />
-      ) : (
-        <p className="nav-tree__section">
-          <SectionIcon type={ctx.node.type} />
-          {label}
-        </p>
-      )}
-      {menuAvailable(ctx) && (
-        <button
-          type="button"
-          className="tree-more"
-          aria-label={t('tree:actionsFor', { title: ctx.node.title })}
-          aria-haspopup="menu"
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            nodeActions.openMenu(rect.left, rect.bottom + 2, ctx, event.currentTarget);
-          }}
-        >
-          <IconMore />
-        </button>
       )}
     </div>
   );
@@ -1086,14 +882,16 @@ function TreeRow({
           : trail;
 
   // Node-action context (card 18b): role probe mirrors CreateButton —
-  // organizations/projects read their own `get`-role, book/chapter/page
-  // rows inherit the book role through the trail.
+  // organizations/projects read their own `get`-role, the book row its own,
+  // chapter/page rows inherit the book role through the trail.
   const role: ObjectRole | undefined =
     node.type === 'organization'
       ? actions.orgRole(node.id)
       : node.type === 'project'
         ? actions.projectRole(node.id)
-        : actions.bookRole(trail.bookId);
+        : node.type === 'book'
+          ? actions.bookRole(node.id)
+          : actions.bookRole(trail.bookId);
   const ctx: NodeCtx = {
     node,
     parent,

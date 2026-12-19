@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { installCleanup, mockFetch, renderApp } from './helpers';
+import { installCleanup, mockFetch, renderApp, scrolledIntoView } from './helpers';
 
 installCleanup();
 
 /**
  * Card 17: the navigation tree consumes `tree.get` — nested rendering from a
  * mocked API, lazy expansion on user action, keyboard navigation per the
- * ARIA tree pattern, draft marking and role-gated "+" buttons. The book
- * route is the fixture: the tree roots at the book and shows its chapters
- * and top-level pages.
+ * ARIA tree pattern, draft marking and role-gated "+" buttons — under the
+ * whole-structure rule of spec 10 §1: the book route is the fixture and the
+ * tree shows the entire chain organization > project > book > chapters and
+ * pages, the ancestor part of it auto-expanded.
  */
 
 // Entity ids are UUIDv7 (36 characters); the page route splits id and slug
@@ -119,6 +120,41 @@ function bookStubs(bookRole: string) {
       },
     },
     [`GET /api/books/${book1}/chapters`]: { body: { chapters: [] } },
+    // Tenant root payload (depth 2, server shape): the organization rows ARE
+    // the top-level `nodes` with their projects nested inside.
+    'GET /api/tree?rootType=tenant&depth=2': {
+      body: {
+        nodes: [
+          {
+            type: 'organization',
+            id: org1,
+            title: 'Org',
+            position: 1024,
+            hasChildren: true,
+            children: [
+              { type: 'project', id: prj1, title: 'Proj', position: 1024, hasChildren: true },
+            ],
+          },
+        ],
+      },
+    },
+    // Project root (wrapped shape): the book rows with `hasChildren` only.
+    [`GET /api/tree?rootType=project&rootId=${prj1}&depth=2`]: {
+      body: {
+        nodes: [
+          {
+            type: 'project',
+            id: prj1,
+            title: 'Proj',
+            position: 1024,
+            hasChildren: true,
+            children: [
+              { type: 'book', id: book1, title: 'Handbuch', position: 1024, hasChildren: true },
+            ],
+          },
+        ],
+      },
+    },
     [`GET /api/tree?rootType=book&rootId=${book1}&depth=2`]: { body: bookTree },
     [`GET /api/tree?rootType=chapter&rootId=${ch1}&depth=2`]: { body: chapterTree },
   };
@@ -140,17 +176,23 @@ async function treeReady(): Promise<HTMLElement> {
 }
 
 describe('navigation tree', () => {
-  it('renders nested nodes from the mocked tree service', async () => {
+  it('renders the whole structure from the tenant root on every route', async () => {
     mockFetch(bookStubs('editor'));
     renderApp(`/t/acme/b/${book1}`);
     const tree = await treeReady();
     await within(tree).findByText('Chapter One');
     expect(within(tree).getByText('Release Notes')).toBeTruthy();
+    // The tree never re-roots: the book route shows organization > project >
+    // book > chapter/page at their true levels (spec 10 §1).
     const items = within(tree).getAllByRole('treeitem');
-    expect(items.length).toBe(2);
-    for (const item of items) {
-      expect(item.getAttribute('aria-level')).toBe('1');
-    }
+    expect(items.map((item) => item.getAttribute('aria-level'))).toEqual(['1', '2', '3', '4', '4']);
+    expect(items.map((item) => item.closest('.tree-row')?.getAttribute('data-node-id'))).toEqual([
+      org1,
+      prj1,
+      book1,
+      ch1,
+      pg1,
+    ]);
   });
 
   it('loads children lazily on expand and marks drafts', async () => {
@@ -167,7 +209,10 @@ describe('navigation tree', () => {
     const calls = fetchMock.mock.calls.slice(before).map((call) => String(call[0]));
     expect(calls).toContain(`/api/tree?rootType=chapter&rootId=${ch1}&depth=2`);
     expect(within(tree).getByText('Draft')).toBeTruthy();
-    expect(window.localStorage.getItem('moniki:tree:expanded')).toContain(ch1);
+    const persisted = window.localStorage.getItem('moniki:nav-tree:expanded');
+    expect(persisted).toContain(ch1);
+    // The auto-expanded ancestor chain lives in the same persisted state.
+    expect(persisted).toContain(book1);
   });
 
   it('moves focus with the arrow keys and expands with ArrowRight', async () => {
@@ -176,11 +221,16 @@ describe('navigation tree', () => {
     const tree = await treeReady();
     await within(tree).findByText('Chapter One');
 
-    fireEvent.keyDown(tree, { key: 'ArrowDown' });
     const items = within(tree).getAllByRole('treeitem');
+    fireEvent.keyDown(tree, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(items[0]);
 
-    // Expand the focused chapter, then step into its first child.
+    // Walk the auto-expanded chain down to the chapter, then expand the
+    // focused chapter and step into its first child.
+    fireEvent.keyDown(tree, { key: 'ArrowDown' }); // project row
+    fireEvent.keyDown(tree, { key: 'ArrowDown' }); // book row
+    fireEvent.keyDown(tree, { key: 'ArrowDown' }); // chapter row
+    expect(document.activeElement).toBe(items[3]);
     fireEvent.keyDown(tree, { key: 'ArrowRight' });
     await within(tree).findByText('Child Page');
     fireEvent.keyDown(tree, { key: 'ArrowRight' });
@@ -200,18 +250,21 @@ describe('navigation tree', () => {
     await waitFor(() => expect(within(tree).queryByText('Child Page')).toBeNull());
   });
 
-  it('never renders the root node inside its own tree (server root shape)', async () => {
+  it('unwraps every wrapped route payload without recursion (server root shape)', async () => {
     mockFetch(bookStubs('editor'));
     renderApp(`/t/acme/b/${book1}`);
     const tree = await treeReady();
     await within(tree).findByText('Chapter One');
-    // Regression (review round 1): consuming the wrapped root response as a
-    // flat children list rendered the book as its own child and recursed
-    // until `RangeError: Maximum call stack size exceeded`.
-    expect(document.querySelectorAll(`[data-node-id="${book1}"]`).length).toBe(0);
+    // Regression (review round 1, now covering the whole chain): consuming a
+    // wrapped root response as a flat children list rendered the root as its
+    // own child and recursed until `RangeError: Maximum call stack size
+    // exceeded`. With the tenant root every node — including the wrapped
+    // project and book root rows — still renders exactly once.
+    for (const id of [org1, prj1, book1, ch1, pg1]) {
+      expect(document.querySelectorAll(`[data-node-id="${id}"]`).length).toBe(1);
+    }
     const rows = within(tree).getAllByRole('treeitem');
-    expect(rows.length).toBe(2);
-    expect(rows.some((row) => row.textContent?.includes('Handbuch'))).toBe(false);
+    expect(rows.length).toBe(5);
   });
 });
 
@@ -446,7 +499,7 @@ describe('drag & drop (card 18)', () => {
 
     // Rollback: the optimistic removal is undone, the row sits where it was.
     expect(within(tree).getByText('Release Notes')).toBeTruthy();
-    expect(within(tree).getAllByRole('treeitem').length).toBe(2);
+    expect(within(tree).getAllByRole('treeitem').length).toBe(5);
     expect(postedBodies(fetchMock, 'POST', `/api/nodes/page/${pg1}/reorder`)).toEqual([
       { afterId: ch1 },
     ]);
@@ -522,8 +575,9 @@ describe('drag & drop (card 18)', () => {
       },
     });
 
-    // The sidebar tree of a page route shows the containing book; the row
-    // of the page itself is the active one (card U4). The tree only mounts
+    // The sidebar tree of a page route auto-expands the ancestor chain from
+    // the breadcrumb (organization > project > book) and the row of the page
+    // itself is the active one (card U4, spec 10 §1). The tree only mounts
     // once the page row resolved its parent references, so wait via queries.
     renderApp(`/t/acme/page/${pg1}-release-notes`);
 
@@ -536,5 +590,11 @@ describe('drag & drop (card 18)', () => {
       name: 'Chapter One',
     }) as HTMLElement;
     expect(sibling.getAttribute('aria-current')).toBeNull();
+    // Spec 10 §1: the breadcrumb chain is expanded automatically and the
+    // current row is scrolled into view.
+    await waitFor(() => expect(scrolledIntoView).toContain(active.closest('.tree-row')));
+    expect(
+      within(active.closest('.nav-tree') as HTMLElement).getByText('Chapter One'),
+    ).toBeTruthy();
   });
 });

@@ -9,7 +9,9 @@ export const STORAGE_KEYS = {
   leftCollapsed: 'moniki:layout:left-collapsed',
   leftWidth: 'moniki:layout:left-width',
   rightCollapsed: 'moniki:layout:right-collapsed',
-  treeExpanded: 'moniki:tree:expanded',
+  // Spec 10 §1: expand state of the whole-structure tree. Fresh key — the
+  // retired 'moniki:tree:expanded' stored the per-section re-rooted state.
+  treeExpanded: 'moniki:nav-tree:expanded',
   viewMode: 'moniki:overview:view-mode',
 } as const;
 
