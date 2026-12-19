@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -29,32 +29,20 @@ import { lastChangeLabel, OverviewList, type OverviewItem } from '../components/
 import { useToast } from '../components/toast';
 import { BreadcrumbTrail, ErrorNote, LoadingNote, useTenantCrumb } from './shared';
 
-/** Keystrokes inside text inputs (or the editor itself) never trigger the
- * global `E` shortcut (card 20). */
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return (
-    target.isContentEditable ||
-    target.tagName === 'INPUT' ||
-    target.tagName === 'TEXTAREA' ||
-    target.tagName === 'SELECT'
-  );
-}
-
 /**
- * `/page/:pageId-:slug?` — the page view: title, breadcrumb, status. An
- * empty document shows the i18n hint "No content yet"; real published
- * documents render through `PageContent` read-only (card 19). Existing
- * sub-pages are listed under the content; "New" adds a sub-page for editors.
+ * `/page/:pageId-:slug?` — the page view: title, breadcrumb, status.
  *
- * Editing (cards 20 and 24, docs/spec/04): "Edit" or the `E` key switches
- * this same view into the TipTap editor without navigation; the title
- * becomes an inline field saved through `nodes.rename` on blur. The content
- * lives in the shared Yjs document that the collaboration server persists
- * live, and "Publish" snapshots that live state into a new version — so
- * leaving edit mode never needs a confirmation.
+ * Spec 10 §4: pages are always editable in place for editor/admin roles —
+ * the TipTap editor with live collaboration is mounted as soon as the page
+ * opens; there is no Edit/Done mode switch and no `E` shortcut. The title is
+ * an inline field saved through `nodes.rename` on blur. The content lives in
+ * the shared Yjs document that the collaboration server persists live, and
+ * "Publish" snapshots that live state into a new version.
+ *
+ * Viewers keep the read-only rendering: an empty document shows the i18n
+ * hint "No content yet", real documents render through `PageContent`.
+ * Sub-pages are listed under the content for every role. The version and
+ * diff views stay read-only renderings for every role (card 29).
  */
 export function PageView() {
   const { t } = useTranslation();
@@ -81,9 +69,7 @@ export function PageView() {
   const tree = useTreeRoot('page', pageId);
   const contentJson = page.data?.contentJson ?? null;
 
-  // --- edit mode (card 20; collaboration in card 24) -----------------------
-  const [editing, setEditing] = useState(false);
-  const [draftTitle, setDraftTitle] = useState('');
+  // --- always-on editing (spec 10 §4; collaboration from card 24) ---------
   // Failed file uploads surface as a toast (card 22b); the placeholder in
   // the editor is already gone when this fires.
   const pushToast = useToast();
@@ -92,63 +78,28 @@ export function PageView() {
   const publish = usePagePublish();
 
   const canEdit = page.data?.role === 'editor' || page.data?.role === 'admin';
+  // The version and diff views are read-only renderings — the live editor
+  // never mounts there, and the history panel (`?history=1`) keeps the
+  // editor mounted next to it.
+  const editorOpen = canEdit && view.kind !== 'version' && view.kind !== 'diff';
 
-  // One Yjs session while the editor is open (spec 04): the document is
-  // `page:<pageId>` on /collab, the server seeds it from the last publish
-  // and persists every live change — there is no local draft, so dirty
-  // tracking and the discard dialog are gone.
+  // Title editing stays a plain field: saved via `nodes.rename` on blur
+  // (card 24). An empty field reverts to the stored title. While untouched
+  // (null) the input follows the stored title, so tree renames keep showing.
+  const [draftTitle, setDraftTitle] = useState<string | null>(null);
+  const titleValue = draftTitle ?? page.data?.title ?? '';
+
+  // One Yjs session while the live page is open for a user who can edit
+  // (spec 04): the document is `page:<pageId>` on /collab, the server seeds
+  // it from the last publish and persists every live change — there is no
+  // local draft, so dirty tracking and the discard dialog are gone.
   const collab = useCollab({
-    enabled: editing && canEdit,
+    enabled: editorOpen,
     pageId,
     userId: me.data?.user.id,
     userName: me.data?.user.name,
   });
 
-  const enterEdit = useCallback(() => {
-    if (page.data === undefined) {
-      return;
-    }
-    setDraftTitle(page.data.title);
-    publish.reset();
-    setEditing(true);
-  }, [page.data, publish]);
-
-  const exitEdit = (): void => {
-    setEditing(false);
-    // Live edits are persisted server-side already: status badge and meta
-    // line (and the tree label after a rename) must refetch.
-    void queryClient.invalidateQueries({ queryKey: ['page', pageId] });
-    void queryClient.invalidateQueries({ queryKey: ['tree'] });
-  };
-
-  // `E` enters edit mode (read mode only, never inside inputs). The version
-  // and diff views are read-only renderings — editing there would hide the
-  // selected state behind the editor, so the shortcut is off there.
-  useEffect(() => {
-    if (!canEdit || editing || view.kind === 'version' || view.kind === 'diff') {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) {
-        return;
-      }
-      if (isTypingTarget(event.target)) {
-        return;
-      }
-      if (event.key.toLowerCase() !== 'e') {
-        return;
-      }
-      event.preventDefault();
-      enterEdit();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [canEdit, editing, enterEdit, view.kind]);
-
-  // Title editing stays a plain field: saved via `nodes.rename` on blur
-  // (card 24). An empty field reverts to the stored title.
   const renamePage = useMutation<void, Error, string>({
     mutationFn: async (title) => {
       await api<Record<string, unknown>>(`/api/nodes/page/${pageId}/title`, {
@@ -174,9 +125,9 @@ export function PageView() {
 
   const commitTitle = (): void => {
     const current = page.data?.title ?? '';
-    const next = draftTitle.trim();
+    const next = (draftTitle ?? current).trim();
     if (next === '') {
-      setDraftTitle(current);
+      setDraftTitle(null);
       return;
     }
     if (next !== current) {
@@ -184,10 +135,20 @@ export function PageView() {
     }
   };
 
-  // Publish without contentJson (spec 04 "Publish and versions"): the
-  // server snapshots the live collaboration state itself.
+  // Publish keeps the card-24 mechanism: without contentJson (spec 04
+  // "Publish and versions") the server snapshots the live collaboration
+  // state itself. Afterwards the status badge, the meta line (and the tree
+  // label after a rename) must refetch.
   const onPublish = (): void => {
-    publish.mutate({ pageId }, { onSuccess: () => exitEdit() });
+    publish.mutate(
+      { pageId },
+      {
+        onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: ['page', pageId] });
+          void queryClient.invalidateQueries({ queryKey: ['tree'] });
+        },
+      },
+    );
   };
   // --------------------------------------------------------------------------
 
@@ -294,39 +255,68 @@ export function PageView() {
           : t('history:viewingVersionShort', { version: viewingVersion })
         : '';
 
+  // Navigation to direct sub-pages below the content (for every role);
+  // creating happens in the tree only (spec 10 §2/§4).
+  const subpagesSection =
+    subpages.length > 0 ? (
+      <section className="subpages">
+        <div className="subpages__head">
+          <h2 className="subpages__label">{t('tree:subpages')}</h2>
+        </div>
+        <OverviewList
+          items={subpages}
+          scope={{
+            parent: page.data !== undefined ? { type: 'page', id: page.data.id } : null,
+            bookId: page.data?.bookId,
+          }}
+        />
+      </section>
+    ) : null;
+
   return (
     <>
       <BreadcrumbTrail crumbs={displayCrumbs} />
-      {editing ? (
-        <div className="page-edit-header">
-          <input
-            className="page-title-input"
-            value={draftTitle}
-            aria-label={t('editor:titleLabel')}
-            onChange={(event) => setDraftTitle(event.target.value)}
-            onBlur={commitTitle}
-          />
-          <div className="page-editor-actions">
-            {/* Editor.dc.html edit header left group: connection dot line
-              and the avatar row of the other editors (card 24). */}
-            <ConnectionIndicator status={collab.status} />
-            <PresenceAvatars peers={collab.peers} />
-            <button type="button" className="btn" onClick={exitEdit}>
-              {t('editor:done')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary"
-              // Publishing before the document synced would snapshot an
-              // empty state — the button waits for the connection.
-              disabled={publish.isPending || collab.status !== 'connected'}
-              onClick={onPublish}
-            >
-              {publish.isPending ? t('editor:publishing') : t('editor:publish')}
-            </button>
+      {view.kind === 'diff' ? null : editorOpen ? (
+        <>
+          <div className="page-edit-header">
+            <input
+              className="page-title-input"
+              value={titleValue}
+              aria-label={t('editor:titleLabel')}
+              onChange={(event) => setDraftTitle(event.target.value)}
+              onBlur={commitTitle}
+            />
+            <div className="page-editor-actions">
+              {/* Spec 10 §4 removed the mode switch, so the read-header
+                chips and the history entry point live in this row now;
+                the connection dot line and the avatar row of the other
+                editors keep their place (card 24). */}
+              {badge}
+              {unpublishedChip}
+              <ConnectionIndicator status={collab.status} />
+              <PresenceAvatars peers={collab.peers} />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => navigate(`${location.pathname}?history=1`)}
+              >
+                {t('tree:versions')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                // Publishing before the document synced would snapshot an
+                // empty state — the button waits for the connection.
+                disabled={publish.isPending || collab.status !== 'connected'}
+                onClick={onPublish}
+              >
+                {publish.isPending ? t('editor:publishing') : t('editor:publish')}
+              </button>
+            </div>
           </div>
-        </div>
-      ) : view.kind === 'diff' ? null : (
+          {metaText === '' ? null : <p className="page-read__meta">{metaText}</p>}
+        </>
+      ) : (
         <header className="page-read">
           <div className="page-read__top">
             {badge}
@@ -341,21 +331,6 @@ export function PageView() {
               >
                 {t('tree:versions')}
               </button>
-              {canEdit ? (
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  onClick={() => {
-                    // Editing from a version view returns to the live page.
-                    if (view.kind === 'version') {
-                      navigate(location.pathname);
-                    }
-                    enterEdit();
-                  }}
-                >
-                  {t('editor:edit')}
-                </button>
-              ) : null}
             </div>
           </div>
           <h1 className="page-read__title">{page.data?.title ?? t('common:loading')}</h1>
@@ -412,11 +387,11 @@ export function PageView() {
             <PageContent contentJson={versionDetail.data.contentJson} />
           )}
         </>
-      ) : editing ? (
+      ) : editorOpen ? (
         collab.session === null ? (
-          // The session appears in the same commit that flips editing on;
-          // one frame of loading beats mounting an editor that would then
-          // be torn down and rebuilt with the Yjs bindings.
+          // The session appears on the commit where auth and page data
+          // resolved; one frame of loading beats mounting an editor that
+          // would then be torn down and rebuilt with the Yjs bindings.
           <LoadingNote />
         ) : (
           <>
@@ -434,6 +409,7 @@ export function PageView() {
                 pushToast({ text: t('editor:uploadFailed', { filename }) })
               }
             />
+            {subpagesSection}
           </>
         )
       ) : (
@@ -443,20 +419,7 @@ export function PageView() {
           ) : (
             <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
           )}
-          {subpages.length > 0 ? (
-            <section className="subpages">
-              <div className="subpages__head">
-                <h2 className="subpages__label">{t('tree:subpages')}</h2>
-              </div>
-              <OverviewList
-                items={subpages}
-                scope={{
-                  parent: page.data !== undefined ? { type: 'page', id: page.data.id } : null,
-                  bookId: page.data?.bookId,
-                }}
-              />
-            </section>
-          ) : null}
+          {subpagesSection}
         </>
       )}
       {restoreTarget !== null && (

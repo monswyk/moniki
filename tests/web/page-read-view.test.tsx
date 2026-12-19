@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { installCleanup, mockFetch, renderApp } from './helpers';
 
 /**
  * The read-view header of card U6 (Page.dc.html): status badge and action
  * row above the 36 px title, then the muted meta line
- * "Version n · last changed <relative> von <name>".
+ * "Version n · last changed <relative> von <name>". Card L6 (spec 10 §4):
+ * this read rendering belongs to viewers now — editors open directly
+ * editable and never see it on the live page.
  */
 
 installCleanup();
@@ -112,37 +114,44 @@ function stubs(role: 'editor' | 'reader', updatedByName: string | null) {
 let fetchMock: ReturnType<typeof mockFetch>;
 
 beforeEach(() => {
-  fetchMock = mockFetch(stubs('editor', 'Ann'));
+  fetchMock = mockFetch(stubs('reader', 'Ann'));
 });
 
-describe('Page read view (card U6)', () => {
-  it('shows badge, actions row, title and meta line like the screen', async () => {
+describe('Page read view (card U6, viewer side after card L6)', () => {
+  it('viewers get badge, actions row, title and meta line like the screen', async () => {
     await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
     const title = await screen.findByRole('heading', { level: 1, name: 'Release Notes' });
     expect(title.className).toBe('page-read__title');
     // The status badge exists in the data model, so the screen chip shows.
     expect(await screen.findByText('Published')).toBeDefined();
-    // The screen's two right-aligned actions; Versions opens the history
-    // panel since card 29.
+    // The screen's right-aligned actions: Versions opens the history panel
+    // (card 29). Spec 10 §7 removed the Edit button for every role.
     const versions = screen.getByRole('button', { name: 'Versions' });
     expect(versions.hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
     // Meta line: version, relative day and updater in one muted line.
     expect(await screen.findByText('Version 3 · last changed today by Ann')).toBeDefined();
   });
 
   it('drops the updater tail when the name is unknown', async () => {
-    fetchMock = mockFetch(stubs('editor', null));
+    fetchMock = mockFetch(stubs('reader', null));
     await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
     await screen.findByRole('heading', { level: 1, name: 'Release Notes' });
     expect(await screen.findByText('Version 3')).toBeDefined();
   });
 
-  it('keeps the Versions action for readers without Edit', async () => {
-    fetchMock = mockFetch(stubs('reader', 'Ann'));
+  it('editors replace the read header with the inline title field, no Edit/Done button', async () => {
+    fetchMock = mockFetch(stubs('editor', 'Ann'));
     await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
-    await screen.findByRole('heading', { level: 1, name: 'Release Notes' });
-    expect(screen.getByRole('button', { name: 'Versions' }).hasAttribute('disabled')).toBe(false);
+    // Class-scoped: the real editor chrome also carries label-like strings.
+    await waitFor(() => expect(document.querySelector('.page-title-input')).not.toBeNull());
+    expect(document.querySelector<HTMLInputElement>('.page-title-input')?.value).toBe(
+      'Release Notes',
+    );
+    expect(screen.queryByRole('heading', { level: 1, name: 'Release Notes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
   });
 });

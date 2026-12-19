@@ -36,13 +36,13 @@ const CONTENT = {
   ],
 };
 
-function stubs(contentJson: string | null): Record<string, { body: unknown }> {
+function stubs(contentJson: string | null, role: 'editor' | 'reader' = 'editor') {
   return {
     'GET /api/auth/me': {
       body: {
         user: { id: 'u-1', email: 'a@b.c', name: 'Ann', isInstanceAdmin: false, locale: 'en' },
-        tenant: { key: 'acme', name: 'Acme', role: 'editor' },
-        tenants: [{ key: 'acme', name: 'Acme', role: 'editor' }],
+        tenant: { key: 'acme', name: 'Acme', role },
+        tenants: [{ key: 'acme', name: 'Acme', role }],
       },
     },
     'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
@@ -50,7 +50,7 @@ function stubs(contentJson: string | null): Record<string, { body: unknown }> {
       body: {
         pageId: PAGE_ID,
         contentJson,
-        role: 'editor',
+        role,
         breadcrumb: {
           organization: { id: 'org-1', title: 'Org' },
           project: { id: 'prj-1', title: 'Ship-it' },
@@ -153,7 +153,9 @@ describe('page info panel (right sidebar, card U4)', () => {
   });
 
   it('renders no right sidebar when the page has no sections', async () => {
-    mockFetch(stubs(JSON.stringify({ type: 'doc', content: [] })));
+    // Reader: card L6 lets editors edit an empty page directly instead of
+    // showing the "No content yet" hint, so the hint belongs to viewers.
+    mockFetch(stubs(JSON.stringify({ type: 'doc', content: [] }), 'reader'));
     renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
 
     // The empty-content hint proves the page data arrived; the TOC is

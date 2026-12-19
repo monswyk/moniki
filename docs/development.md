@@ -573,3 +573,11 @@ repository, is never committed, copied in or printed.
 - Dropped the now-unused i18n keys (`common:fieldKey`, `fieldKeyHint`, `fieldDescription`, `fieldTitle`, `fieldIsPublic`, `keyExists`, `noPermission`) and unused role helpers; added `common:emptyTenantHint` plus `.confirm-popover`/`.btn--danger` styles on existing tokens.
 - Test changes mandated by the card: deleted `tests/web/create-dialog.test.tsx` and `tests/web/create-dialog-feedback.test.tsx`; added `tests/web/overview-no-create.test.tsx` (7 tests); the node-actions menu suite asserts New-submenu-to-draft and the popover cancel/Escape no-request paths; nav-tree and overview-screen assertions flipped from create-button presence to absence.
 - Open points: the Edit/Done mode buttons from spec 10 §7 belong to card L6.
+
+## 2026-12-19 — Moniki L6: Pages always editable in place (no edit mode)
+
+- Removed the `editing` state, the Edit/Done buttons and the `E` shortcut from `page-view.tsx`: editor/admin roles now open a page directly with the live-collaboration TipTap editor and the inline title input (spec 10 §4); viewer roles keep the read-only rendering; version and diff views stay read-only for every role.
+- Status badge, Unpublished-changes chip, the "Versions" history entry point, the meta line and the sub-page list were kept — they now sit in/around the always-mounted editor header, since the read-view header no longer renders for editors and nothing reachable should be lost.
+- Decision: publish stays the explicit toolbar button in the header actions row (no autosave-on-idle) — identical card-24 mechanism: the server snapshots the live state, the button waits for a synced provider, and page/tree queries invalidate after publishing.
+- Dropped the unused i18n key `editor:edit` (`editor:done` remains for the status-block editor); card-mandated test changes: page-editing drives the directly-editable page (10 tests, incl. session-preserving history panel and the read-only version view), page-read-view covers the viewer read header and the editor inline title, the page-info empty-page hint moved to the viewer role.
+- Open points: none.

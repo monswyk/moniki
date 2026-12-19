@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// Card 20 kept the edit-mode entry points, card 24 replaced the save flow:
-// the session (and with it dirty tracking and the discard dialog) is now a
-// Yjs collaboration session, so this file drives a fake provider — never a
-// real socket.
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+// Card L6 (spec 10 §4): pages are always editable in place — the editor
+// mounts as soon as the page opens for editor/admin roles, there is no Edit
+// button and no `E` mode switch. The session is a Yjs collaboration session
+// (card 24), so this file drives a fake provider — never a real socket.
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCleanup, locationText, mockFetch, renderApp } from './helpers';
 
@@ -195,6 +195,8 @@ function stubs(extra: Record<string, { body: unknown }> = {}): Record<string, { 
       },
     },
     [`POST /api/pages/${PAGE_ID}/publish`]: { body: { version: 4 } },
+    // The history panel next to the live editor needs its (empty) list.
+    [`GET /api/pages/${PAGE_ID}/versions?limit=20&offset=0`]: { body: { items: [], total: 0 } },
     // Title editing stays a plain field: `nodes.rename` on blur (card 24).
     [`PATCH /api/nodes/page/${PAGE_ID}/title`]: { body: { ok: true } },
     ...extra,
@@ -208,13 +210,9 @@ beforeEach(() => {
   collabMock.last = null;
 });
 
+/** Opens the page as the editor member and waits for the live editor. */
 async function openEditor(): Promise<void> {
   await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
-  await screen.findByRole('heading', { level: 1, name: /Release Notes/ });
-}
-
-async function enterEditViaKey(): Promise<void> {
-  fireEvent.keyDown(document.body, { key: 'e' });
   await screen.findByTestId('page-editor');
 }
 
@@ -225,20 +223,21 @@ function connectSession(): void {
   act(() => session.setConnected());
 }
 
-describe('page edit mode (cards 20 and 24)', () => {
-  it('the E key opens the editor with a connecting indicator, no navigation', async () => {
+describe('page always editable (card L6, spec 10 §4)', () => {
+  it('the page opens directly editable: title field, connecting indicator, disabled Publish, no Edit/Done', async () => {
     await openEditor();
     expect(screen.queryByTestId('unpublished-chip')).toBeNull();
-    await enterEditViaKey();
     expect(screen.getByDisplayValue('Release Notes')).toBeTruthy();
     expect(screen.getByTestId('connection-state').textContent).toContain('Connecting');
     expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(true);
+    // Spec 10 §7: the mode-switch buttons are gone for good.
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
     expect(locationText()).toContain(PAGE_ID);
   });
 
   it('the indicator follows the provider: saved after sync, offline after drop', async () => {
     await openEditor();
-    await enterEditViaKey();
     connectSession();
     expect(screen.getByTestId('connection-state').textContent).toContain('Connected · saved');
     expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false);
@@ -247,9 +246,8 @@ describe('page edit mode (cards 20 and 24)', () => {
     expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('publish snapshots the live state: no contentJson in the request', async () => {
+  it('publish snapshots the live state: no contentJson in the request, page stays editable', async () => {
     await openEditor();
-    await enterEditViaKey();
     connectSession();
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
@@ -264,29 +262,47 @@ describe('page edit mode (cards 20 and 24)', () => {
       expect(body.contentJson).toBeUndefined();
       expect(body.title).toBeUndefined();
     });
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull());
+    // L6: publishing does not leave a mode — the editor stays mounted.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false),
+    );
+    expect(screen.getByTestId('page-editor')).toBeTruthy();
   });
 
-  it('Done leaves edit mode without confirmation and tears down the session', async () => {
+  it('the history panel opens next to the mounted editor without tearing down the session', async () => {
     await openEditor();
-    await enterEditViaKey();
     connectSession();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
 
-    await waitFor(() => expect(screen.queryByTestId('page-editor')).toBeNull());
-    expect(screen.queryByTestId('discard-dialog')).toBeNull();
-    expect(
-      fetchMock.mock.calls.some(
-        ([url, init]) => url === `/api/pages/${PAGE_ID}/publish` && init?.method === 'POST',
-      ),
-    ).toBe(false);
-    expect(collabMock.last?.destroyed).toBe(true);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Versions' })).toBeTruthy();
+    expect(locationText()).toBe(`/t/acme/page/${PAGE_ID}-release-notes?history=1`);
+    expect(screen.getByTestId('page-editor')).toBeTruthy();
+    expect(collabMock.last?.destroyed).toBe(false);
+  });
+
+  it('the version view stays a read-only rendering and mounts no editor', async () => {
+    mockFetch(
+      stubs({
+        [`GET /api/pages/${PAGE_ID}/versions/2`]: {
+          body: { version: 2, title: 'Release Notes', contentJson: JSON.stringify(CONTENT) },
+        },
+      }),
+    );
+    await renderApp(`/t/acme/page/${PAGE_ID}-release-notes?version=2`);
+
+    const banner = await screen.findByTestId('version-banner');
+    expect(within(banner).getByText(/^Viewing version 2 of|^Viewing version 2$/)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Release Notes' })).toBeTruthy();
+    expect(screen.queryByTestId('page-editor')).toBeNull();
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+    // Read-only views never create a Yjs session.
+    expect(collabMock.last).toBeNull();
   });
 
   it('editing the title and blurring renames through the nodes service', async () => {
     await openEditor();
-    await enterEditViaKey();
     connectSession();
 
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Release Notes v2' } });
@@ -303,7 +319,6 @@ describe('page edit mode (cards 20 and 24)', () => {
 
   it('an unchanged title blur does not call the rename service', async () => {
     await openEditor();
-    await enterEditViaKey();
     connectSession();
 
     fireEvent.blur(screen.getByLabelText('Title'));
@@ -312,9 +327,21 @@ describe('page edit mode (cards 20 and 24)', () => {
     );
   });
 
+  it('an empty title blur reverts to the stored title without a rename call', async () => {
+    await openEditor();
+    connectSession();
+
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '  ' } });
+    fireEvent.blur(screen.getByLabelText('Title'));
+
+    expect(screen.getByDisplayValue('Release Notes')).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => url === `/api/nodes/page/${PAGE_ID}/title`)).toBe(
+      false,
+    );
+  });
+
   it('the avatar row shows the other editors from awareness, not the own tab', async () => {
     await openEditor();
-    await enterEditViaKey();
     connectSession();
     act(() => {
       collabMock.last?.addPeer({ id: 'u-2', name: 'Bo Saha' });
@@ -329,7 +356,7 @@ describe('page edit mode (cards 20 and 24)', () => {
   });
 
   it('a live state newer than the last publish shows the Unpublished chip', async () => {
-    fetchMock = mockFetch(
+    mockFetch(
       stubs({
         [`GET /api/pages/${PAGE_ID}`]: { body: { ...pageBody, hasUnpublishedChanges: true } },
       }),
