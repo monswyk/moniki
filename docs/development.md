@@ -516,3 +516,11 @@ repository, is never committed, copied in or printed.
 - Footer: `common:versionLine` is now `Moniki {{version}}`; the commit SHA stays in `GET /healthz` (tested) and MCP `serverInfo` (spec 06; the MCP server code lands with its own card). Spec updates: design/README, 09-ui-design, 01-architecture.
 - Decisions: menu items are plain buttons with `role=menuitem` (Space activation); the menu CSS moved from bordered chip buttons to soft-hover rows. Test changes mandated by the card: footer/layout now assert the version without the commit.
 - Open points: none.
+
+## 2026-12-19 — Moniki L0: Spec 10 – lightweight UX (structure only in the tree)
+
+- Docs-only card, no version bump. New binding spec `docs/spec/10-lightweight-ux.md`: the left tree shows the whole structure on every tenant route and is the only place structure is edited (inline create/rename, context-menu delete, drag & drop); the right side is content only (no Edit/Done modes, no create buttons in overviews); drop-target and long-press block-move behaviour defined.
+- `docs/rules/hermes-rules.md`: appended rule t) — spec 10 overrides `docs/spec/design/` and older spec text where they differ; rule s then governs visual style only.
+- `docs/spec/design/README.md`: supersession note added under the title (visual style stays binding).
+- Decisions: spec text taken verbatim from the card (wording already English, meaning preserved).
+- Open points: page → book conversion pending decision (spec 10 §6, own card).

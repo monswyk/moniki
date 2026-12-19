@@ -35,3 +35,5 @@ q. The Hermes host has an offline backup every Wednesday at 06:00 (short downtim
 r. Report (German): what was done, changed files, test result (count), commit hash, version, decisions, contradictions, open points. Then `kanban_request_review`. Do not create follow-up cards.
 
 s) UI work: docs/spec/design/ is binding (approved 14.12.2026). Read docs/spec/design/README.md and only the screen file(s) the card names. The result must match the screen 100 % visually. Do not add UI elements that are not in the screens. Julius Sans One only for the wordmark.
+
+t) docs/spec/10-lightweight-ux.md (19.12.2026) overrides docs/spec/design/ and all older spec text wherever they differ. For UI cards rule s then applies only to visual style (colours, typography, spacing, radii); elements spec 10 adds or removes are added or removed.

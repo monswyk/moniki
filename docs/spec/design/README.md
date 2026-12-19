@@ -1,5 +1,7 @@
 # Moniki – binding UI design (approved 14.12.2026)
 
+Superseded in behaviour and structure by docs/spec/10-lightweight-ux.md (19.12.2026); visual style still binding.
+
 This folder is the **binding visual reference** for every UI card. Build the UI so that it matches these screens 100 % visually (layout, spacing, sizes, colours, typography, states). Where a screen and the text spec disagree, the screen wins. Do not invent extra UI elements.
 
 ## Files
