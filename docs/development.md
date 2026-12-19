@@ -534,7 +534,7 @@ repository, is never committed, copied in or printed.
 - Decisions: `tree:rootTenant` i18n key dropped with the section label; `scrolledIntoView` recording stub added to the web test helpers (jsdom throws on `scrollIntoView`).
 - Test changes mandated by the card: nav-tree fixture is now a server-shaped tenant-rooted chain (full structure + levels, keyboard walk, wrapped-root regression, aria-current + scroll); node-actions section-label rename test became a row rename.
 - Open points: none.
-- Round-1 review fixes: tree-row indentation now comes from the depth alone (10 px at level 1, +22 px per deeper level); the kept-over chapter exception (8 px from the book-anchored screen) rendered chapters left of its own book in the tenant-rooted tree — a regression test now asserts the monotone indent across the chain; the orphaned `.nav-tree__section*` CSS rules of the removed section label were deleted.
+- Round-1 review fixes: tree-row indentation now comes from the depth alone (10 px at level 1, +22 px per deeper level); the kept-over chapter exception (8 px from the book-anchored screen) rendered chapters left of their own book in the tenant-rooted tree — a regression test now asserts the monotone indent across the chain; the orphaned `.nav-tree__section*` CSS rules of the removed section label were deleted.
 
 ## 2026-12-19 — Moniki L2: Drop targets visibly framed while dragging in the tree
 
@@ -543,3 +543,4 @@ repository, is never committed, copied in or printed.
 - Decisions: auto-scroll near the tree's top/bottom edge stays on dnd-kit's built-in pointer-based auto-scroller (`.tree` is the scrollable ancestor; behaviour verified against the installed @dnd-kit/core 6.3.1 source); auto-expand stays limited to valid `inside` hovers as before.
 - Test changes mandated by the card: the invalid-target test's indicator selector now excludes the new drag-start frame classes (it asserts hover indicators only); the hover-expand test pins the 600 ms deadline (still collapsed at 450 ms, children appear after).
 - Open points: none.
+- Round-1 review fixes: an unrelated L1 history line in this file was silently altered ("left of their own book" → "left of its own book") and has been restored byte-for-byte from f7904fe; the fix round changed no code, tests or styles and carries no second version bump.
