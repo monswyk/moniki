@@ -480,7 +480,13 @@ describe('drag & drop (card 18)', () => {
     await within(tree).findByText('Chapter One');
 
     dragStart(rowOf(ch1), 20, 60); // chapter into a page — no such container per spec 03
-    const indicator = document.querySelector('[class*="drop-"]')?.className ?? '';
+    // Spec 10 §3 puts a drag-start FRAME (`drop-valid`) on every possible
+    // target row; this test is about the hover INDICATORS, which must stay
+    // away from an invalid zone.
+    const indicator =
+      document.querySelector(
+        '[class*="drop-before"], [class*="drop-after"], [class*="drop-inside"]',
+      )?.className ?? '';
     dragRelease(60);
     expect(indicator).toBe('');
 
@@ -520,7 +526,54 @@ describe('drag & drop (card 18)', () => {
     ]);
   });
 
-  it('expands a collapsed node after hovering 700 ms and drops nothing on cancel', async () => {
+  it('frames possible targets and fades impossible rows during the drag', async () => {
+    mockFetch(bookStubs('editor'));
+    rowLayout.set(ch1, { top: 0, height: 40 });
+    rowLayout.set(pg1, { top: 40, height: 40 });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Release Notes');
+
+    dragStart(rowOf(pg1), 60, 20);
+    // Capture everything before releasing: a failed assertion must never
+    // leave an unreleased drag behind (sensor leak into the next test).
+    const overlay = document.querySelector<HTMLElement>('.drag-overlay');
+    const classOf = (id: string): string => rowOf(id).className;
+    const classes = {
+      overlayHtml: overlay?.innerHTML ?? '',
+      overlayText: overlay?.textContent ?? '',
+      org: classOf(org1),
+      prj: classOf(prj1),
+      book: classOf(book1),
+      ch: classOf(ch1),
+      pg: classOf(pg1),
+    };
+    dragRelease(20);
+
+    // Spec 10 §3: the preview carries the type icon plus the label.
+    expect(classes.overlayHtml).toContain('<svg');
+    expect(classes.overlayText).toContain('Release Notes');
+    // No org or project can ever take a page — those rows fade; the book
+    // and the chapter accept it as a container — those rows frame (the
+    // hovered chapter carries the zone indicator on top of the frame).
+    expect(classes.org).toContain('drop-invalid');
+    expect(classes.prj).toContain('drop-invalid');
+    expect(classes.book).toContain('drop-valid');
+    expect(classes.ch).toContain('drop-valid');
+    expect(classes.ch).toContain('drop-inside');
+    // The dragged row itself is not a target: it keeps `is-dragging` only.
+    expect(classes.pg).toContain('is-dragging');
+    expect(classes.pg).not.toContain('drop-');
+
+    // After the drag the whole classification is gone.
+    await waitFor(() => {
+      expect(rowOf(ch1).className).not.toContain('drop-');
+      expect(rowOf(org1).className).not.toContain('drop-');
+    });
+    expect(document.querySelector('.drag-overlay')).toBeNull();
+  });
+
+  it('expands a collapsed node after hovering 600 ms and drops nothing on cancel', async () => {
     const fetchMock = mockFetch(bookStubs('editor'));
     rowLayout.set(ch1, { top: 0, height: 40 });
     rowLayout.set(pg1, { top: 40, height: 40 });
@@ -532,8 +585,12 @@ describe('drag & drop (card 18)', () => {
     dragStart(rowOf(pg1), 60, 20); // hover the collapsed chapter's inside band
     let expanded = false;
     try {
+      // Spec 10 §3: the deadline is 600 ms — well before it the row must
+      // still be collapsed, right after it the children appear.
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      expect(within(tree).queryByText('Child Page')).toBeNull();
       await waitFor(() => expect(within(tree).queryByText('Child Page')).not.toBeNull(), {
-        timeout: 2000,
+        timeout: 3000,
       });
       expanded = true;
     } finally {

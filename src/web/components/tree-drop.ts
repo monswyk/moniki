@@ -48,6 +48,27 @@ export function rowRatio(clientY: number, rectTop: number, height: number): numb
 }
 
 /**
+ * Spec 10 §3 drag-start classification: can the dragged node land on `over`
+ * at ANY position (before, inside or after)? Valid rows get the dashed
+ * accent frame while the drag runs, rows answering `false` fade to 40 %.
+ * Same evidence as `planDrop` (self-check plus the shared `canMove` rules),
+ * just answering "some position" instead of picking one.
+ */
+export function canDropSomewhere(active: DropRow, over: DropRow): boolean {
+  if (active.node.type === over.node.type && active.node.id === over.node.id) {
+    return false;
+  }
+  const source: MoveNode = { type: active.node.type, id: active.node.id };
+  const target: MoveNode = {
+    type: over.node.type,
+    id: over.node.id,
+    parent: over.parent,
+    ancestorIds: over.ancestorIds,
+  };
+  return (['before', 'inside', 'after'] as const).some((zone) => canMove(source, target, zone));
+}
+
+/**
  * The move for dropping `active` onto `over` at `zone`, or null when the
  * shared spec-03 rules reject the target — the caller must then show no
  * indicator and send no request (docs/spec/04: invalid targets are not

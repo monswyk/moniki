@@ -43,6 +43,7 @@ import type {
 } from '../api/types';
 import type { MovePosition, NodeRef } from '../../shared/hierarchy/moveRules';
 import {
+  canDropSomewhere,
   dropZoneAt,
   keyboardMove,
   planDrop,
@@ -52,7 +53,7 @@ import {
 } from './tree-drop';
 import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
-import { IconChevron, IconMore, IconPlus, typeLabel } from './icons';
+import { IconChevron, IconMore, IconPlus, TypeIcon, typeLabel } from './icons';
 import { useAuthMe } from '../auth';
 import {
   childCreateRequests,
@@ -83,23 +84,27 @@ import {
  * ArrowLeft expand/collapse (ArrowRight steps into the first child when the
  * node is already open), Enter opens the node. ARIA tree roles are used.
  *
- * Drag & drop (card 18, docs/spec/04): rows are dnd-kit sortables. The
+ * Drag & drop (card 18, visual language per spec 10 §3): rows are dnd-kit
+ * sortables. On drag start every rendered row is classified with the shared
+ * `canMove` rules (`canDropSomewhere`): possible targets get a 1 px dashed
+ * accent frame (`drop-valid`), impossible rows fade (`drop-invalid`). The
  * pointer band inside the hovered row picks the position (top 25 % before /
  * middle inside / bottom 25 % after); `planDrop` applies the shared spec-03
  * rules, so invalid targets never show an indicator and never reach the API.
  * A drop sends `nodes.move`/`nodes.reorder` optimistically (rollback + error
  * toast on failure) and every accepted move fires the "Undo" toast. A
- * collapsed container auto-expands after 700 ms of valid hover; dragging
- * near the sidebar edges scrolls it via dnd-kit's built-in auto-scroller
- * (enabled on `DndContext` by default); the drag overlay shows the node
- * title. The context menu and keyboard moves follow in card 18b; every
+ * collapsed container auto-expands after 600 ms of valid hover; dragging
+ * near the tree's top/bottom edge scrolls it via dnd-kit's built-in
+ * pointer-based auto-scroller (enabled on `DndContext` by default, `.tree`
+ * is the scrollable ancestor); the drag overlay shows the node's type icon
+ * and label. The context menu and keyboard moves follow in card 18b; every
  * rendered row carries its full rendered ancestor chain, so the move rules
  * work identically at every nesting depth.
  */
 
-/** Card 18: hovering a collapsed valid `inside` target for this long expands
- * it mid-drag. */
-const HOVER_EXPAND_MS = 700;
+/** Spec 10 §3: hovering a collapsed valid `inside` target for this long
+ * expands it mid-drag. */
+const HOVER_EXPAND_MS = 600;
 
 interface Trail {
   orgKey?: string;
@@ -112,6 +117,16 @@ interface Trail {
  * organization list. */
 const EMPTY_TRAIL: Trail = {};
 const EMPTY_ANCESTORS: readonly string[] = [];
+
+/** Spec 10 §3 drag-start picture: the row being dragged and every rendered
+ * row it could still land on (recomputed whenever the rendered row count
+ * changes mid-drag, i.e. after an auto-expand). `rowCount` is the size of
+ * the row registry when `valid` was computed. */
+interface DragView {
+  active: DropRow;
+  valid: ReadonlySet<string>;
+  rowCount: number;
+}
 
 interface TreeActions {
   requestDialog: (dialog: DialogRequest) => void;
@@ -136,6 +151,8 @@ interface TreeActions {
   registerCtx: (id: string, ctx: NodeCtx) => void;
   /** The row currently showing a drop indicator, if any. */
   hint: { key: string; zone: MovePosition } | null;
+  /** Spec 10 §3: the live drag-start picture (null while not dragging). */
+  drag: DragView | null;
 }
 
 /** Matches the route sections below `/t/:tenantKey`. */
@@ -265,7 +282,7 @@ export function NavTree() {
   const rowMap = useRef(new Map<string, DropRow>());
   const ctxById = useRef(new Map<string, NodeCtx>());
   const hoverExpand = useRef<{ key: string; timer: number } | null>(null);
-  const [dragRow, setDragRow] = useState<DropRow | null>(null);
+  const [dragView, setDragView] = useState<DragView | null>(null);
   const [dropHint, setDropHint] = useState<{ key: string; zone: MovePosition } | null>(null);
   const nodeActions = useNodeActions();
   const me = useAuthMe();
@@ -566,6 +583,7 @@ export function NavTree() {
       ctxById.current.set(id, ctx);
     },
     hint: dropHint,
+    drag: dragView,
   };
 
   // --- Drag & drop handlers (card 18). Drops are planned with the shared
@@ -615,15 +633,42 @@ export function NavTree() {
     }
   };
 
+  /** Spec 10 §3: classify every registered row against the dragged row —
+   * a row is valid when the node could land on it at any position. */
+  const computeValidTargets = (active: DropRow): ReadonlySet<string> => {
+    const valid = new Set<string>();
+    for (const [key, row] of rowMap.current) {
+      if (canDropSomewhere(active, row)) {
+        valid.add(key);
+      }
+    }
+    return valid;
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
-    setDragRow(rowById(event.active.id));
+    const active = rowById(event.active.id);
+    setDragView(
+      active === null
+        ? null
+        : { active, valid: computeValidTargets(active), rowCount: rowMap.current.size },
+    );
   };
 
   const handleDragMove = (event: DragMoveEvent | DragOverEvent) => {
     const resolved = resolveDrop(event);
     setDropHint(resolved === null ? null : { key: resolved.key, zone: resolved.zone });
-    // A collapsed container expands after 700 ms of hovering it as a valid
-    // `inside` target (card 18); leaving the row cancels the pending timer.
+    // Rows appear/disappear mid-drag only through (auto-)expansion; when the
+    // registry size moved, the drag-start classification gets recomputed so
+    // freshly rendered rows join the valid/invalid framing (spec 10 §3).
+    if (dragView !== null && rowMap.current.size !== dragView.rowCount) {
+      setDragView({
+        active: dragView.active,
+        valid: computeValidTargets(dragView.active),
+        rowCount: rowMap.current.size,
+      });
+    }
+    // A collapsed container expands after 600 ms of hovering it as a valid
+    // `inside` target (spec 10 §3); leaving the row cancels the pending timer.
     const overId = event.over !== null ? String(event.over.id) : '';
     if (hoverExpand.current !== null && hoverExpand.current.key !== overId) {
       clearHoverExpand();
@@ -652,7 +697,7 @@ export function NavTree() {
     clearHoverExpand();
     const resolved = resolveDrop(event);
     setDropHint(null);
-    setDragRow(null);
+    setDragView(null);
     if (resolved === null) {
       return; // invalid or cancelled drop: no request goes out
     }
@@ -693,7 +738,7 @@ export function NavTree() {
           onDragCancel={() => {
             clearHoverExpand();
             setDropHint(null);
-            setDragRow(null);
+            setDragView(null);
           }}
         >
           <SortableContext
@@ -717,9 +762,11 @@ export function NavTree() {
             </ul>
           </SortableContext>
           <DragOverlay dropAnimation={null}>
-            {dragRow === null ? null : (
+            {dragView === null ? null : (
               <div className="tree-row drag-overlay">
-                <span className="tree-title">{dragRow.node.title}</span>
+                {/* Spec 10 §3: the preview shows the node's type icon + label. */}
+                <TypeIcon type={dragView.active.node.type} />
+                <span className="tree-title">{dragView.active.node.title}</span>
               </div>
             )}
           </DragOverlay>
@@ -871,6 +918,14 @@ function TreeRow({
         : hintZone === 'inside'
           ? ' drop-inside'
           : '';
+  // Spec 10 §3: while a drag runs, every other row frames as a possible
+  // target or fades; the dragged row itself keeps `is-dragging`.
+  const dragClass =
+    actions.drag === null || isDragging
+      ? ''
+      : actions.drag.valid.has(rowKey)
+        ? ' drop-valid'
+        : ' drop-invalid';
 
   const trailForChildren: Trail =
     node.type === 'organization'
@@ -922,7 +977,7 @@ function TreeRow({
       <div
         ref={setNodeRef}
         {...listeners}
-        className={`tree-row${isCurrent ? ' is-current' : ''}${isDragging ? ' is-dragging' : ''}${dropClass}`}
+        className={`tree-row${isCurrent ? ' is-current' : ''}${isDragging ? ' is-dragging' : ''}${dragClass}${dropClass}`}
         data-tree-row="1"
         data-node-id={node.id}
         data-depth={depth}

@@ -13,7 +13,13 @@ import {
   type UndoVariables,
 } from '../../src/web/api/queries';
 import type { TreeNode } from '../../src/web/api/types';
-import { dropZoneAt, planDrop, rowRatio, type DropRow } from '../../src/web/components/tree-drop';
+import {
+  canDropSomewhere,
+  dropZoneAt,
+  planDrop,
+  rowRatio,
+  type DropRow,
+} from '../../src/web/components/tree-drop';
 import type { NodeRef } from '../../src/shared/hierarchy/moveRules';
 
 /**
@@ -140,6 +146,44 @@ describe('planDrop — accepted drops', () => {
     expect(
       planDrop(dropRow(org2, null, [], [org1, org2]), dropRow(prj1, null), 'inside'),
     ).toBeNull();
+  });
+});
+
+describe('canDropSomewhere — drag-start framing per row (spec 10 §3)', () => {
+  const orgRow1 = dropRow(org1, null, [], [org1, org2]);
+  const orgRow2 = dropRow(org2, null, [], [org1, org2]);
+  const projectRow = dropRow(prj1, { type: 'organization', id: 'org-1' }, ['org-1']);
+  const bookRow = dropRow(book1, { type: 'project', id: 'prj-1' }, ['org-1', 'prj-1']);
+  const chapterRow = dropRow(ch1, bookRef, ['org-1', 'prj-1', 'book-1']);
+  const topPage = dropRow(pgA, bookRef, ['org-1', 'prj-1', 'book-1'], [ch1, pgA]);
+  const otherTopPage = dropRow(pgB, bookRef, ['org-1', 'prj-1', 'book-1'], [ch1, pgA]);
+  const ownSubtreePage = dropRow(
+    pgDeep,
+    { type: 'page', id: 'pg-a' },
+    ['org-1', 'prj-1', 'book-1', 'pg-a'],
+    [pgDeep],
+  );
+
+  it('frames every row that accepts the source at some position', () => {
+    expect(canDropSomewhere(topPage, chapterRow)).toBe(true); // page inside a chapter
+    expect(canDropSomewhere(topPage, bookRow)).toBe(true); // page inside a book
+    expect(canDropSomewhere(topPage, otherTopPage)).toBe(true); // page beside a page
+    expect(canDropSomewhere(chapterRow, bookRow)).toBe(true); // chapter inside a book
+    expect(canDropSomewhere(chapterRow, topPage)).toBe(true); // shared book-level grid
+    expect(canDropSomewhere(projectRow, orgRow1)).toBe(true); // project inside an org
+    expect(canDropSomewhere(bookRow, projectRow)).toBe(true); // book inside a project
+    expect(canDropSomewhere(orgRow2, orgRow1)).toBe(true); // orgs reorder among orgs
+  });
+
+  it('fades every row that accepts the source at no position', () => {
+    expect(canDropSomewhere(topPage, topPage)).toBe(false); // never onto itself
+    expect(canDropSomewhere(topPage, ownSubtreePage)).toBe(false); // own subtree
+    expect(canDropSomewhere(chapterRow, ownSubtreePage)).toBe(false); // not beside a nested page
+    expect(canDropSomewhere(topPage, orgRow1)).toBe(false); // no org takes a page
+    expect(canDropSomewhere(topPage, projectRow)).toBe(false); // no project takes a page
+    expect(canDropSomewhere(bookRow, orgRow1)).toBe(false); // book only into a project
+    expect(canDropSomewhere(projectRow, bookRow)).toBe(false); // project never below a book
+    expect(canDropSomewhere(orgRow1, projectRow)).toBe(false); // orgs have no other target
   });
 });
 

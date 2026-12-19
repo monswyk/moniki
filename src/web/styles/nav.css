@@ -591,17 +591,31 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Drag & drop (card 18)                                               */
+/* Drag & drop (card 18, visual language per spec 10 §3)               */
 /* ------------------------------------------------------------------ */
 
 /* The row being dragged stays in place (no sortable transforms) but dims;
-   its clone rides the DragOverlay above everything. */
+   its clone (type icon + label) rides the DragOverlay above everything. */
 .tree-row.is-dragging {
   opacity: 0.45;
 }
 
-/* Valid drop indicators only — planDrop shows nothing for invalid targets
-   (docs/spec/04: invalid targets are not offered). */
+/* Spec 10 §3: on drag start every row the dragged node could still land on
+   is framed with a 1 px dashed accent outline (radius 6 px); impossible
+   rows fade to 40 %. Declared before the hover indicators so the hovered
+   row's solid outline wins over the dashed frame. */
+.tree-row.drop-valid {
+  border-radius: 6px;
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+
+.tree-row.drop-invalid {
+  opacity: 0.4;
+}
+
+/* Drop indicators on the hovered row — planDrop shows nothing for invalid
+   targets (docs/spec/04: invalid targets are not offered). */
 .tree-row.drop-before::before,
 .tree-row.drop-after::after {
   content: '';
@@ -621,18 +635,22 @@
   bottom: -1px;
 }
 
+/* Hovered "inside" target: soft background + solid 2 px accent outline
+   (spec 10 §3). */
 .tree-row.drop-inside {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  background: var(--selection);
+  background: var(--soft);
 }
 
-/* DragOverlay clone (rendered in a portal — z-index above drawer/menu). */
+/* DragOverlay clone (rendered in a portal — z-index above drawer/menu).
+   Type icon + label (spec 10 §3); left padding keeps the icon off the edge. */
 .drag-overlay {
   background: var(--card);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
   cursor: grabbing;
+  padding-left: var(--space-2);
   z-index: var(--z-drag);
 }
 
