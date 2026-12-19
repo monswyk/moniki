@@ -73,7 +73,7 @@ function postCreate<T>(path: string, body: unknown): Promise<T> {
 /** Translated failure text of a failed mutation: the server already
  * translated its envelope (card 09); a rejected fetch (network failure)
  * gets its own text, anything else falls back to the generic message. */
-function useMutationError() {
+export function useMutationError() {
   const { t } = useTranslation();
   return (err: unknown): string =>
     err instanceof ApiError

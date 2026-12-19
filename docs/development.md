@@ -553,3 +553,14 @@ repository, is never committed, copied in or printed.
 - Descriptions were verified optional at every organization/project create and update input already — no change was needed.
 - Test changes mandated by the card: the projects validation loop no longer asserts "missing key → 400" (a missing key now generates); new key-generation tests for both endpoints plus a `firstFreeKey` unit suite cover generated keys, conflict suffixes, the unchanged explicit path, the too-short fallback and the cap.
 - Open points: none.
+
+
+## 2026-12-19 — Moniki L4: Create and rename inline in the tree
+
+- The tree's hover "+" starts an inline draft row in place (parent auto-expanded) with a focused input prefilled and text-selected with the i18n default name ("New organization", "New project", "New book", "New chapter", "New page"); Enter or blur creates through the existing node-action mutations, Esc discards without any request, and a server error shows under the input while the input keeps its content for a retry.
+- The book row offers its two child types (chapter/page) in a small popover built on the shared context-menu primitive with leading type icons; organization/project/chapter/page rows create their single allowed child type directly and only render the "+" where the cached `get`-role gate allows it; the tree header gained a "Navigation" title plus an always-visible "+" for tenant admins that starts a new-organization draft at the root.
+- Draft creates send only the typed name/title — keys are server-generated (card L3) and descriptions stay optional (dialogs keep them until card L5 removes the dialogs); after a successful page create the app navigates to the new page (editor on the right).
+- Rename now also runs inline: F2 on the focused row or a double-click on its label opens the editor (the same `canRenameNode` gate as the context menu); Enter or blur saves via `nodes.rename`, Esc cancels, and blur over an unchanged title closes without a request (the previous blur-to-cancel rename behaviour became blur-to-save per spec 10 §2).
+- Shared helpers `canRenameNode`/`menuAvailable`/`createRequestLabel` centralise the gate and the i18n default names previously inlined in the context menu; the dialogs and their flows stay untouched (card L5 removes them).
+- Test changes mandated by the card: new `tests/web/tree-inline-create.test.tsx` (12 tests) covers creating each type inline, the book popover with type icons, Esc discards with zero requests, the error-keeps-input path and rename via F2 and double-click including the unchanged-title blur no-op.
+- Open points: none.

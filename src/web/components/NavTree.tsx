@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
@@ -55,11 +56,16 @@ import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import { IconChevron, IconMore, IconPlus, TypeIcon, typeLabel } from './icons';
 import { useAuthMe } from '../auth';
+import { ContextMenu } from './context-menu';
 import {
+  canRenameNode,
   childCreateRequests,
+  createRequestLabel,
+  CreateField,
   menuAvailable,
   RenameField,
   useNodeActions,
+  type CreateDraft,
   type DialogRequest,
   type NodeCtx,
 } from './node-actions';
@@ -151,6 +157,14 @@ interface TreeActions {
   registerCtx: (id: string, ctx: NodeCtx) => void;
   /** The row currently showing a drop indicator, if any. */
   hint: { key: string; zone: MovePosition } | null;
+  /** Inline create (spec 10 §2): start a draft row under `parent` (null =
+   * the tenant root list); the parent is expanded so the row appears. */
+  startCreate: (request: DialogRequest, parent: TreeNode | null) => void;
+  draft: CreateDraft | null;
+  draftPending: boolean;
+  draftError: string | null;
+  commitCreate: (title: string) => void;
+  cancelCreate: () => void;
   /** Spec 10 §3: the live drag-start picture (null while not dragging). */
   drag: DragView | null;
 }
@@ -364,6 +378,26 @@ export function NavTree() {
     });
   };
 
+  /** Expand without flipping an existing state (spec 10 §2: the draft row
+   * appears with its parent expanded). */
+  const ensureExpanded = (id: string) => {
+    setExpandedState((prev) => {
+      if (prev[id] === true) {
+        return prev;
+      }
+      const next = { ...prev, [id]: true };
+      writeItem(STORAGE_KEYS.treeExpanded, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const startCreate = (request: DialogRequest, parent: TreeNode | null) => {
+    if (parent !== null) {
+      ensureExpanded(parent.id);
+    }
+    nodeActions.startCreate(request, parent !== null ? parent.id : null);
+  };
+
   // Keyboard navigation works directly on the rendered rows: document order
   // of the row elements IS the visible row order, so nothing can drift.
   const treeRef = useRef<HTMLDivElement>(null);
@@ -449,6 +483,19 @@ export function NavTree() {
         event.preventDefault();
         const rect = targetRow.el.getBoundingClientRect();
         openMenuFor(targetRow, rect.left + 16, rect.bottom);
+      }
+      return;
+    }
+    if (event.key === 'F2') {
+      // Spec 10 §2: F2 renames the row under focus, same gate as the menu.
+      const targetRow = visibleRows().find((row) => row.el.contains(document.activeElement));
+      if (targetRow === undefined) {
+        return;
+      }
+      const ctx = ctxById.current.get(targetRow.id);
+      if (ctx !== undefined && canRenameNode(ctx)) {
+        event.preventDefault();
+        nodeActions.startRename(ctx);
       }
       return;
     }
@@ -584,6 +631,12 @@ export function NavTree() {
     },
     hint: dropHint,
     drag: dragView,
+    startCreate,
+    draft: nodeActions.createDraft,
+    draftPending: nodeActions.createPending,
+    draftError: nodeActions.createError,
+    commitCreate: nodeActions.commitCreate,
+    cancelCreate: nodeActions.cancelCreate,
   };
 
   // --- Drag & drop handlers (card 18). Drops are planned with the shared
@@ -709,6 +762,19 @@ export function NavTree() {
 
   return (
     <div className="nav-tree" ref={treeRef} onKeyDown={onKeyDown}>
+      <div className="tree-header">
+        <span className="tree-header__title">{t('tree:title')}</span>
+        {tenantAdmin && (
+          <button
+            type="button"
+            className="tree-add tree-add--visible"
+            aria-label={t('tree:newOrganization')}
+            onClick={() => startCreate({ kind: 'organization' }, null)}
+          >
+            <IconPlus />
+          </button>
+        )}
+      </div>
       {root.isPending ? (
         <p className="tree-status" data-testid="tree-status">
           {t('tree:loading')}
@@ -720,7 +786,7 @@ export function NavTree() {
             {t('tree:retry')}
           </button>
         </p>
-      ) : root.data !== undefined && rootKids.length === 0 ? (
+      ) : root.data !== undefined && rootKids.length === 0 && actions.draft === null ? (
         <p className="tree-status" data-testid="tree-status">
           {t('tree:empty')}
         </p>
@@ -759,6 +825,9 @@ export function NavTree() {
                   siblings={rootKids}
                 />
               ))}
+              {actions.draft !== null && actions.draft.parentId === null && (
+                <DraftRow key={`draft-${actions.draft.seq}`} draft={actions.draft} depth={1} />
+              )}
             </ul>
           </SortableContext>
           <DragOverlay dropAnimation={null}>
@@ -798,6 +867,10 @@ function TreeChildren({
 }) {
   const { t } = useTranslation();
   const inline = node.children;
+  const draftHere = actions.draft !== null && actions.draft.parentId === node.id;
+  const draftRow = draftHere && actions.draft !== null && (
+    <DraftRow key={`draft-${actions.draft.seq}`} draft={actions.draft} depth={depth} />
+  );
   const query = useQuery({
     queryKey: treeKey(node.type, node.id),
     queryFn: () => api<TreeResponse>(treeUrl(node.type, node.id)),
@@ -807,6 +880,15 @@ function TreeChildren({
   // Status rows are list items too — they stay inside a `role=group` list so
   // the DOM nesting (`li` only inside `ul`) stays valid.
   if (children === undefined) {
+    if (!node.hasChildren) {
+      // A childless row that only holds the draft: nothing to load, and no
+      // misleading "loading"/"empty" status next to the input.
+      return draftHere ? (
+        <ul className="tree-group" role="group">
+          {draftRow}
+        </ul>
+      ) : null;
+    }
     if (query.isError) {
       return (
         <ul className="tree-group" role="group">
@@ -816,6 +898,7 @@ function TreeChildren({
               {t('tree:retry')}
             </button>
           </li>
+          {draftRow}
         </ul>
       );
     }
@@ -824,15 +907,19 @@ function TreeChildren({
         <li className="tree-status" role="none">
           {t('tree:loading')}
         </li>
+        {draftRow}
       </ul>
     );
   }
   if (children.length === 0) {
     return (
       <ul className="tree-group" role="group">
-        <li className="tree-status" role="none">
-          {t('tree:empty')}
-        </li>
+        {!draftHere && (
+          <li className="tree-status" role="none">
+            {t('tree:empty')}
+          </li>
+        )}
+        {draftRow}
       </ul>
     );
   }
@@ -855,6 +942,7 @@ function TreeChildren({
             siblings={children}
           />
         ))}
+        {draftRow}
       </ul>
     </SortableContext>
   );
@@ -1024,6 +1112,15 @@ function TreeRow({
             role="treeitem"
             aria-level={depth}
             aria-expanded={canOpenChildren ? expanded : undefined}
+            onDoubleClick={(event) => {
+              // Spec 10 §2: double-click on the label opens the inline
+              // rename editor — only where the rename gate allows it.
+              if (!canRenameNode(ctx)) {
+                return;
+              }
+              event.preventDefault();
+              nodeActions.startRename(ctx);
+            }}
             aria-selected={isCurrent}
             aria-current={isCurrent ? 'page' : undefined}
             tabIndex={
@@ -1037,7 +1134,7 @@ function TreeRow({
             {node.status === 'draft' && <span className="tree-draft">{t('tree:draft')}</span>}
           </Link>
         )}
-        <CreateButton node={node} trail={trailForChildren} actions={actions} />
+        <CreateButton ctx={ctx} actions={actions} />
         {menuAvailable(ctx) && (
           <button
             type="button"
@@ -1053,80 +1150,113 @@ function TreeRow({
           </button>
         )}
       </div>
-      {canOpenChildren && expanded && (
-        <TreeChildren
-          node={node}
-          depth={depth + 1}
-          trail={trailForChildren}
-          actions={actions}
-          ancestorIds={[...ancestorIds, node.id]}
-          grandparentOfChildren={parent}
-        />
-      )}
+      {(canOpenChildren || (actions.draft !== null && actions.draft.parentId === node.id)) &&
+        expanded && (
+          <TreeChildren
+            node={node}
+            depth={depth + 1}
+            trail={trailForChildren}
+            actions={actions}
+            ancestorIds={[...ancestorIds, node.id]}
+            grandparentOfChildren={parent}
+          />
+        )}
     </li>
   );
 }
 
 /** The "+" on a tree row: shown only when the consulted `get`-role permits
- * creating below the node. Children of a book (chapters, pages) inherit the
- * book id through the trail; without a known role the button stays hidden
- * until the role probe lands. */
-function CreateButton({
-  node,
-  trail,
-  actions,
-}: {
-  node: TreeNode;
-  trail: Trail;
-  actions: TreeActions;
-}) {
+ * creating below the node. One allowed child type starts the inline draft
+ * directly; a book offers its two child types in a small popover with type
+ * icons (spec 10 §2). */
+function CreateButton({ ctx, actions }: { ctx: NodeCtx; actions: TreeActions }) {
   const { t } = useTranslation();
-  let allowed = false;
-  let request: DialogRequest | null = null;
-  switch (node.type) {
-    case 'organization': {
-      // Organization rows accept a new project (needs `manage` on it).
-      const role = actions.orgRole(node.id);
-      allowed = role === 'admin';
-      request = { kind: 'project', orgId: node.id, orgKey: actions.orgKeyFor(node.id) };
-      break;
-    }
-    case 'project': {
-      const role = actions.projectRole(node.id);
-      allowed = role === 'admin';
-      request = { kind: 'book', projectId: node.id };
-      break;
-    }
-    case 'book': {
-      const role = actions.bookRole(node.id);
-      allowed = role === 'admin' || role === 'editor';
-      request = { kind: 'chapter', bookId: node.id };
-      break;
-    }
-    case 'chapter': {
-      const role = actions.bookRole(trail.bookId);
-      allowed = role === 'admin' || role === 'editor';
-      request = { kind: 'page', placement: { chapterId: node.id } };
-      break;
-    }
-    case 'page': {
-      const role = actions.bookRole(trail.bookId);
-      allowed = role === 'admin' || role === 'editor';
-      request = { kind: 'page', placement: { parentPageId: node.id } };
-      break;
-    }
-  }
-  if (!allowed || request === null) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const requests = ctx.create;
+  if (requests.length === 0) {
     return null;
   }
+  const label = t('tree:newIn', { type: typeLabel(t, ctx.node.type) });
+  const multi = requests.length > 1;
   return (
-    <button
-      type="button"
-      className="tree-add"
-      aria-label={t('tree:newIn', { type: typeLabel(t, node.type) })}
-      onClick={() => actions.requestDialog(request)}
-    >
-      <IconPlus />
-    </button>
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="tree-add"
+        aria-label={label}
+        aria-haspopup={multi ? 'menu' : undefined}
+        aria-expanded={multi ? pos !== null : undefined}
+        onClick={(event) => {
+          if (!multi) {
+            const first = requests[0];
+            if (first !== undefined) {
+              actions.startCreate(first, ctx.node);
+            }
+            return;
+          }
+          if (pos !== null) {
+            setPos(null);
+            return;
+          }
+          const rect = event.currentTarget.getBoundingClientRect();
+          setPos({ x: rect.left, y: rect.bottom + 2 });
+        }}
+      >
+        <IconPlus />
+      </button>
+      {pos !== null &&
+        // Portal + fixed like the context menu: the sidebar clips, and the
+        // popover is one of the shared menu primitives (type icons inside).
+        createPortal(
+          <ContextMenu
+            entries={requests.map((request, index) => ({
+              id: `create-${index}`,
+              label: createRequestLabel(t, request),
+              icon: <TypeIcon type={request.kind} />,
+              onSelect: () => {
+                setPos(null);
+                actions.startCreate(request, ctx.node);
+              },
+            }))}
+            x={pos.x}
+            y={pos.y}
+            label={label}
+            opener={buttonRef.current}
+            onClose={() => setPos(null)}
+          />,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/** Inline create draft row (spec 10 §2): the new row in place with the
+ * focused prefilled input. No type icon — ordinary rows show none either,
+ * the prefilled default name identifies the kind. */
+function DraftRow({ draft, depth }: { draft: CreateDraft; depth: number }) {
+  const { t } = useTranslation();
+  const actions = useNodeActions();
+  return (
+    <li className="tree-node" role="none">
+      <div
+        className="tree-row tree-row--draft"
+        data-draft="1"
+        data-type={draft.request.kind}
+        style={{
+          paddingLeft: depth === 1 ? '10px' : `${8 + (depth - 1) * 22}px`,
+        }}
+      >
+        <span className="tree-twirl tree-twirl--leaf" aria-hidden="true" />
+        <CreateField
+          initial={createRequestLabel(t, draft.request)}
+          pending={actions.createPending}
+          error={actions.createError}
+          onCommit={actions.commitCreate}
+          onCancel={actions.cancelCreate}
+        />
+      </div>
+    </li>
   );
 }

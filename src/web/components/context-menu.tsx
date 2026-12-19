@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 
 /**
  * Accessible context menu (card 18b). Opened at a pointer position by the
@@ -13,6 +20,8 @@ export interface MenuLeaf {
   id: string;
   label: string;
   danger?: boolean;
+  /** Leading icon (the book row's "+" popover shows the child type icons). */
+  icon?: ReactNode;
   onSelect: () => void;
 }
 
@@ -115,16 +124,21 @@ export function ContextMenu({
     }
   }, [x, y, openSub]);
 
-  // Any pointer press outside closes the menu.
+  // Any pointer press outside closes the menu — except on the opener, whose
+  // own click handler toggles (otherwise a press on a toggle button closes
+  // here and the click right after opens it again).
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       if (rootRef.current !== null && !rootRef.current.contains(event.target as Node)) {
+        if (opener !== null && opener.contains(event.target as Node)) {
+          return;
+        }
         onClose();
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [onClose]);
+  }, [onClose, opener]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const focused = document.activeElement;
@@ -216,9 +230,14 @@ export function ContextMenu({
       ref={register(entry.id)}
       className={`context-menu__item${nested ? ' context-menu__item--nested' : ''}${
         entry.danger === true ? ' context-menu__item--danger' : ''
-      }`}
+      }${entry.icon !== undefined ? ' context-menu__item--icon' : ''}`}
       onClick={entry.onSelect}
     >
+      {entry.icon !== undefined && (
+        <span className="context-menu__icon" aria-hidden="true">
+          {entry.icon}
+        </span>
+      )}
       {entry.label}
     </button>
   );

@@ -148,6 +148,54 @@
   visibility: visible;
 }
 
+/* Tree header (spec 10 §2): label plus the always-visible "+" for a new
+   organization — only tenant admins see the button (rendered conditionally). */
+.tree-header {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  height: 32px;
+  padding-left: 10px;
+  padding-right: var(--space-1);
+}
+
+.tree-header__title {
+  color: var(--muted);
+  flex: 1;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tree-add--visible {
+  visibility: visible;
+}
+
+/* Inline create draft row (spec 10 §2): grows when the error line wraps
+   under the input; the input itself reuses `.rename-input`. */
+.tree-row--draft {
+  align-items: center;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 32px;
+  padding-bottom: 5px;
+  padding-top: 5px;
+}
+
+.tree-create-error {
+  color: var(--removed-text);
+  flex-basis: 100%;
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  margin: 0;
+}
+
 .tree-draft {
   flex: none;
   font-size: var(--font-size-xs);
@@ -762,6 +810,21 @@
 
 .context-menu__item--danger {
   color: var(--removed-text);
+}
+
+/* Leading type icon in the book row's "+" popover (spec 10 §2). */
+.context-menu__item--icon {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.context-menu__icon {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
 }
 
 .context-menu__item--nested {

@@ -28,13 +28,15 @@ import type {
   ObjectRole,
   Organization,
   OrganizationWithRole,
+  Page,
   PageWithContent,
   ProjectWithRole,
   TreeResponse,
   TreeNode,
 } from '../api/types';
 import type { QueryClient } from '@tanstack/react-query';
-import { nodeHref } from '../routes';
+import type { TFunction } from 'i18next';
+import { nodeHref, pageHref } from '../routes';
 import { useAuthMe } from '../auth';
 import {
   BookDialog,
@@ -42,6 +44,7 @@ import {
   OrganizationDialog,
   PageDialog,
   ProjectDialog,
+  useMutationError,
   type PagePlacement,
 } from './create-dialogs';
 import { FormDialog } from './Dialog';
@@ -91,6 +94,17 @@ export interface NodeCtx {
   projectKey?: string;
 }
 
+/** Where the inline create editor (spec 10 §2) is open. `parentId` is the
+ * node id of the row whose children list holds the draft row — null is the
+ * tenant root list (organization drafts). `seq` keys the editor instance so
+ * starting a new draft remounts the input instead of keeping the previous
+ * draft's text. */
+export interface CreateDraft {
+  seq: number;
+  request: DialogRequest;
+  parentId: string | null;
+}
+
 export interface NodeActionsApi {
   openMenu: (x: number, y: number, ctx: NodeCtx, opener: HTMLElement | null) => void;
   /** `"<host>:<nodeKey>"` of the node whose rename editor is open. */
@@ -99,6 +113,14 @@ export interface NodeActionsApi {
   startRename: (ctx: NodeCtx) => void;
   commitRename: (ctx: NodeCtx, title: string) => void;
   cancelRename: () => void;
+  /** Inline create (spec 10 §2): the active draft row, null when none. */
+  createDraft: CreateDraft | null;
+  createPending: boolean;
+  /** Server message shown under the draft input; the input stays editable. */
+  createError: string | null;
+  startCreate: (request: DialogRequest, parentId: string | null) => void;
+  commitCreate: (title: string) => void;
+  cancelCreate: () => void;
   openMove: (ctx: NodeCtx) => void;
   openDelete: (ctx: NodeCtx) => void;
   requestDialog: (request: DialogRequest) => void;
@@ -207,15 +229,35 @@ export function tileCtx(
 /** True when `ctx` yields at least one menu entry — triggers stay hidden
  * otherwise (no dead "…" buttons). */
 export function menuAvailable(ctx: NodeCtx): boolean {
-  if (ctx.create.length > 0) {
-    return true;
-  }
+  return ctx.create.length > 0 || canRenameNode(ctx);
+}
+
+/** Rename gate (spec 10 §2): `manage` on organization/project/book, `edit`
+ * on chapter/page. The context-menu entry, double-click and F2 share it. */
+export function canRenameNode(ctx: NodeCtx): boolean {
   return (
     ctx.role !== undefined &&
     (canManageType(ctx.node.type)
       ? ctx.role === 'admin'
       : ctx.role === 'editor' || ctx.role === 'admin')
   );
+}
+
+/** Label of a create request — doubles as the inline create prefill, the
+ * i18n default name of the new node (spec 10 §2). */
+export function createRequestLabel(t: TFunction, request: DialogRequest): string {
+  switch (request.kind) {
+    case 'organization':
+      return t('tree:newOrganization');
+    case 'project':
+      return t('tree:newProject');
+    case 'book':
+      return t('tree:newBook');
+    case 'chapter':
+      return t('tree:newChapter');
+    case 'page':
+      return 'parentPageId' in request.placement ? t('tree:newSubpage') : t('tree:newPage');
+  }
 }
 
 /** Create requests the node offers, mirroring the row "+" button rules. */
@@ -255,7 +297,8 @@ export function childCreateRequests(
   }
 }
 
-/** Inline rename editor replacing the row label (card 18b, point 1). */
+/** Inline rename editor replacing the row label (card 18b, point 1).
+ * Spec 10 §2: Enter **and blur** save, only Esc cancels. */
 export function RenameField({
   initial,
   pending,
@@ -270,11 +313,23 @@ export function RenameField({
   const { t } = useTranslation();
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);
+  // One request per title: committing flips `pending`, and the resulting
+  // disable blurs the input — that blur must not resend what Enter sent.
+  const sent = useRef<string | null>(null);
 
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
   }, []);
+
+  const commit = () => {
+    const title = value.trim();
+    if (title === '' || title === sent.current) {
+      return;
+    }
+    sent.current = title;
+    onCommit(title);
+  };
 
   return (
     <input
@@ -285,22 +340,100 @@ export function RenameField({
       disabled={pending}
       aria-label={t('common:rename')}
       onChange={(event) => setValue(event.target.value)}
-      onBlur={onCancel}
+      onBlur={() => {
+        // An empty field on blur abandons the edit; text on blur saves.
+        if (value.trim() === '') {
+          onCancel();
+        } else {
+          commit();
+        }
+      }}
       onKeyDown={(event) => {
         // Keep the editor out of the tree navigation and the Alt+arrow moves.
         event.stopPropagation();
         if (event.key === 'Enter') {
           event.preventDefault();
-          const title = value.trim();
-          if (title !== '') {
-            onCommit(title);
-          }
+          commit();
         } else if (event.key === 'Escape') {
           event.preventDefault();
           onCancel();
         }
       }}
     />
+  );
+}
+
+/** Inline create editor of the draft row (spec 10 §2). Enter/blur create,
+ * Esc discards without any request; a server error stays visible under the
+ * field while the input keeps its content for a retry. */
+export function CreateField({
+  initial,
+  pending,
+  error,
+  onCommit,
+  onCancel,
+}: {
+  initial: string;
+  pending: boolean;
+  error: string | null;
+  onCommit: (title: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLInputElement>(null);
+  // Same double-commit guard as RenameField (pending-disable blurs).
+  const sent = useRef<string | null>(null);
+
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+
+  const commit = () => {
+    const title = value.trim();
+    if (title === '' || title === sent.current || pending) {
+      return;
+    }
+    sent.current = title;
+    onCommit(title);
+  };
+
+  return (
+    <>
+      <input
+        ref={ref}
+        type="text"
+        className="rename-input"
+        value={value}
+        aria-label={initial}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          // Clearing the field and blurring discards (like Esc); text on
+          // blur creates (spec 10 §2).
+          if (value.trim() === '') {
+            onCancel();
+          } else {
+            commit();
+          }
+        }}
+        onKeyDown={(event) => {
+          // Keep the editor out of the tree navigation and the Alt+arrow moves.
+          event.stopPropagation();
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            onCancel();
+          }
+        }}
+      />
+      {error !== null && (
+        <p className="tree-create-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -596,7 +729,81 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
   });
 
   const commitRename = (ctx: NodeCtx, title: string) => {
+    if (title === ctx.node.title) {
+      // Blur over an unchanged title closes the editor without a request.
+      setRenameId(null);
+      return;
+    }
     renameMutation.mutate({ type: ctx.node.type, id: ctx.node.id, title });
+  };
+
+  // Inline create (spec 10 §2): one draft row at a time; starting a new one
+  // silently discards the old (nothing was sent for it). Only name/title is
+  // typed — keys are server-generated (card L3), descriptions stay in the
+  // dialogs until those go away (card L5).
+  const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const draftSeq = useRef(0);
+  const errorMessage = useMutationError();
+
+  const startCreate = useCallback(
+    (request: DialogRequest, parentId: string | null) => {
+      closeMenu();
+      setCreateError(null);
+      draftSeq.current += 1;
+      setCreateDraft({ seq: draftSeq.current, request, parentId });
+    },
+    [closeMenu],
+  );
+
+  const cancelCreate = useCallback(() => {
+    setCreateDraft(null);
+    setCreateError(null);
+  }, []);
+
+  const createMutation = useMutation<unknown, Error, { request: DialogRequest; title: string }>({
+    mutationFn: ({ request, title }) => {
+      switch (request.kind) {
+        case 'organization':
+          return api<Organization>('/api/organizations', { method: 'POST', body: { name: title } });
+        case 'project':
+          return api(`/api/organizations/${request.orgId}/projects`, {
+            method: 'POST',
+            body: { name: title },
+          });
+        case 'book':
+          return api(`/api/projects/${request.projectId}/books`, {
+            method: 'POST',
+            body: { name: title },
+          });
+        case 'chapter':
+          return api(`/api/books/${request.bookId}/chapters`, { method: 'POST', body: { title } });
+        case 'page':
+          return api('/api/pages', { method: 'POST', body: { ...request.placement, title } });
+      }
+    },
+    onSuccess: (result, vars) => {
+      setCreateDraft(null);
+      setCreateError(null);
+      invalidate();
+      if (vars.request.kind === 'page' && tenantKey !== undefined) {
+        // Spec 10 §2: a new page opens in the editor on the right; the other
+        // kinds keep the tree focus (their overview is not an editor).
+        const page = result as Page;
+        navigate(pageHref(tenantKey, page.id, page.slug));
+      }
+    },
+    onError: (error) => {
+      setCreateError(errorMessage(error));
+    },
+  });
+
+  const commitCreate = (title: string) => {
+    if (createDraft === null || createMutation.isPending) {
+      return;
+    }
+    setCreateError(null);
+    createMutation.mutate({ request: createDraft.request, title });
   };
 
   const runMove = (vars: MoveVariables) => {
@@ -623,10 +830,6 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
 
   const openMenu = useCallback(
     (x: number, y: number, ctx: NodeCtx, opener: HTMLElement | null) => {
-      const manage = canManageType(ctx.node.type);
-      const writable =
-        ctx.role !== undefined &&
-        (manage ? ctx.role === 'admin' : ctx.role === 'editor' || ctx.role === 'admin');
       const entries: MenuEntry[] = [];
       if (ctx.create.length > 0) {
         entries.push({
@@ -634,18 +837,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
           label: t('common:new'),
           children: ctx.create.map((request, index) => ({
             id: `create-${index}`,
-            label:
-              request.kind === 'project'
-                ? t('tree:newProject')
-                : request.kind === 'book'
-                  ? t('tree:newBook')
-                  : request.kind === 'chapter'
-                    ? t('tree:newChapter')
-                    : request.kind === 'page'
-                      ? 'parentPageId' in request.placement
-                        ? t('tree:newSubpage')
-                        : t('tree:newPage')
-                      : t('tree:newOrganization'),
+            label: createRequestLabel(t, request),
             onSelect: () => {
               closeMenu();
               setDialog(request);
@@ -653,7 +845,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
           })),
         });
       }
-      if (writable) {
+      if (canRenameNode(ctx)) {
         entries.push({
           id: 'rename',
           label: t('common:rename'),
@@ -730,6 +922,12 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
     startRename,
     commitRename,
     cancelRename,
+    createDraft,
+    createPending: createMutation.isPending,
+    createError,
+    startCreate,
+    commitCreate,
+    cancelCreate,
     openMove,
     openDelete,
     requestDialog,
