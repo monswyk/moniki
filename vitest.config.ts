@@ -11,5 +11,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],
+    // Safety net for the schema isolation of database tests (rule u):
+    // sweeps stale test schemas at start, fails the run on leaks at teardown.
+    globalSetup: ['./tests/global-setup.ts'],
   },
 });

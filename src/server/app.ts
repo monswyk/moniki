@@ -88,7 +88,14 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
       // First start on PostgreSQL: create the configured database when it
       // does not exist yet (idempotent; no-op for other kinds and servers).
       await database.ensureDatabase?.(app.log);
-      await migrateToLatest(database.db, { kind: database.kind, log: app.log });
+      // `migrationSchema` is undefined for production URLs; the test harness
+      // connects through a pinned search_path and the bookkeeping tables then
+      // follow that schema (rule u: schema isolation).
+      await migrateToLatest(database.db, {
+        kind: database.kind,
+        log: app.log,
+        schema: database.migrationSchema,
+      });
       await bootstrapAdmin(database.db, config.admin, app.log);
     });
   }

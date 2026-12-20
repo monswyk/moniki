@@ -3,10 +3,20 @@ import {
   Kysely,
   MysqlDialect,
   OperationNodeTransformer,
+  PostgresAdapter,
   PostgresDialect,
+  PostgresDriver,
+  PostgresIntrospector,
+  PostgresQueryCompiler,
   SqliteDialect,
+  type DatabaseIntrospector,
+  type Dialect,
+  type DialectAdapter,
+  type Driver,
   type KyselyPlugin,
+  type PostgresDialectConfig,
   type PrimitiveValueListNode,
+  type QueryCompiler,
   type QueryId,
   type ValueNode,
 } from 'kysely';
@@ -29,6 +39,15 @@ export interface DatabaseHandle {
    * after (see {@link ensurePostgresDatabase}). Undefined for other kinds.
    */
   readonly ensureDatabase?: (log?: MigrationLog) => Promise<void>;
+  /**
+   * PostgreSQL handles only: the schema the connection URL pins via the libpq
+   * `options` parameter (e.g. `options=-csearch_path=test_x`). The migrator's
+   * bookkeeping tables follow it (see `createMigrator`), so schema-isolated
+   * test connections sharing one database never see each other's
+   * `kysely_migration`. Undefined for plain URLs — every production URL —
+   * where Kysely's default behaviour applies.
+   */
+  readonly migrationSchema?: string;
   /** Ends the pool or closes the file; safe to call more than once. */
   destroy(): Promise<void>;
 }
@@ -106,6 +125,22 @@ function quotedIdentifier(identifier: string): string {
 }
 
 /**
+ * Reads the schema that a connection URL pins through the libpq `options`
+ * parameter (`-csearch_path=<schema>`); the test harness uses it for schema
+ * isolation. Undefined for URLs without that parameter, which covers every
+ * production configuration.
+ */
+function searchPathSchema(url: string): string | undefined {
+  let options: string | null;
+  try {
+    options = new URL(url).searchParams.get('options');
+  } catch {
+    return undefined;
+  }
+  return options === null ? undefined : /(?:^|\s)-csearch_path=(\S+)/.exec(options)?.[1];
+}
+
+/**
  * First-start step of the PostgreSQL adapter: creates the database named in
  * `url` when it does not exist yet. Connects to the maintenance database
  * `postgres` with the same credentials, checks `pg_database` and, when the
@@ -175,12 +210,79 @@ function openPostgres(
   pgTypes.setTypeParser(20 /* pg_type oid of int8 */, (value: string) => Number(value));
 
   const pool = new Pool({ connectionString: target.url, max: target.maxConnections });
-  const dialect = new PostgresDialect({ pool: refuseAfterDestroy(async () => pool, isDestroyed) });
+  const poolProvider = refuseAfterDestroy(async () => pool, isDestroyed);
+  // A pinned schema is set by no deployment — only the schema-isolated test
+  // harness puts `-csearch_path=<schema>` into the URL's `options`. Those
+  // connections share the database with every other running test process,
+  // whose concurrent `drop schema … cascade` races the migrator's catalog
+  // scan (see IsolatedSchemaDialect); they get the retrying introspection.
+  // Production URLs never pin a schema and keep the stock dialect untouched.
+  const dialect: Dialect =
+    searchPathSchema(target.url) === undefined
+      ? new PostgresDialect({ pool: poolProvider })
+      : new IsolatedSchemaDialect(poolProvider);
   return {
     kind: 'postgres',
     db: new Kysely<Database>({ dialect }),
     ensureDatabase: (log?: MigrationLog) => ensurePostgresDatabase(target.url, log),
+    migrationSchema: searchPathSchema(target.url),
   };
+}
+
+/** How many times a racing catalog scan may be re-run before giving up. */
+const INTROSPECTION_RETRIES = 4;
+
+/**
+ * PostgreSQL's `pg_get_serial_sequence(schema||'.'||table, column)` re-resolves
+ * the schema name outside the running query's snapshot. Kysely's migrator
+ * introspection calls it for every column row of its pg_catalog scan — so when
+ * a parallel test file drops its schema (`cascade`) while such a scan is
+ * mid-flight, the scan aborts with `3F000 schema "…" does not exist` naming
+ * the *other* file's schema, even though it never referenced it. The drop is
+ * over in milliseconds; retrying the introspection with a short backoff waits
+ * it out. Everything else runs on the stock PostgreSQL components.
+ */
+class IsolatedSchemaDialect implements Dialect {
+  readonly #pool: PostgresDialectConfig['pool'];
+
+  constructor(pool: PostgresDialectConfig['pool']) {
+    this.#pool = pool;
+  }
+
+  createDriver(): Driver {
+    return new PostgresDriver({ pool: this.#pool });
+  }
+
+  createQueryCompiler(): QueryCompiler {
+    return new PostgresQueryCompiler();
+  }
+
+  createAdapter(): DialectAdapter {
+    return new PostgresAdapter();
+  }
+
+  createIntrospector(db: Kysely<Database>): DatabaseIntrospector {
+    const inner = new PostgresIntrospector(db);
+    const retry = async <T>(run: () => Promise<T>): Promise<T> => {
+      let lastError: unknown;
+      for (let attempt = 0; attempt <= INTROSPECTION_RETRIES; attempt += 1) {
+        try {
+          return await run();
+        } catch (error) {
+          if ((error as { code?: string }).code !== '3F000') {
+            throw error;
+          }
+          lastError = error;
+          await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt));
+        }
+      }
+      throw lastError;
+    };
+    return {
+      getSchemas: () => retry(() => inner.getSchemas()),
+      getTables: (options) => retry(() => inner.getTables(options)),
+    };
+  }
 }
 
 function openMysql(

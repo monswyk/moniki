@@ -263,7 +263,7 @@ describe('migration 0002_content up/down', () => {
     const handle = await testDb({ migrate: false });
     const db = handle.db;
 
-    const applied = await migrateToLatest(db, { kind: handle.kind });
+    const applied = await migrateToLatest(db, { kind: handle.kind, schema: handle.schemaName });
     expect(applied).toEqual([
       '0001_identity',
       '0002_content',
@@ -282,7 +282,7 @@ describe('migration 0002_content up/down', () => {
     }
 
     // Down 0006, 0005, 0004, 0003 and 0002: identity tables survive.
-    const down = await createMigrator(db).migrateTo('0001_identity');
+    const down = await createMigrator(db, handle.schemaName).migrateTo('0001_identity');
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.migrationName)).toEqual([
       '0006_invitations',
@@ -299,7 +299,7 @@ describe('migration 0002_content up/down', () => {
     expect(afterDown).toContain('users');
 
     // Up again: idempotent re-creation.
-    const again = await migrateToLatest(db, { kind: handle.kind });
+    const again = await migrateToLatest(db, { kind: handle.kind, schema: handle.schemaName });
     expect(again).toEqual([
       '0002_content',
       '0003_session_token',
@@ -314,7 +314,7 @@ describe('migration 0002_content up/down', () => {
 
     // Full down drops everything, including 0001; the migrator's own
     // bookkeeping tables stay.
-    const fullDown = await createMigrator(db).migrateTo(NO_MIGRATIONS);
+    const fullDown = await createMigrator(db, handle.schemaName).migrateTo(NO_MIGRATIONS);
     expect(fullDown.error).toBeUndefined();
     const afterFullDown = await tableNames(db);
     expect(afterFullDown.filter((name) => !name.startsWith('kysely_migration'))).toEqual([]);

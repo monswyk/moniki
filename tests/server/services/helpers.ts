@@ -56,7 +56,10 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
 }
 
 /** Env for buildApp in HTTP tests: lazy PostgreSQL placeholder (never
- * connected — the database handle is injected via deps), fatal logging. */
+ * connected — the database handle is injected via deps, fatal logging). The
+ * port-1 host is a canary: an accidental connection fails locally without
+ * ever reaching the development server (rule u). Real database tests point
+ * DATABASE_URL at handle.databaseUrl from the harness instead. */
 export function testEnv(): Record<string, string> {
   return {
     DATABASE_URL: 'postgres://placeholder@127.0.0.1:1/placeholder',

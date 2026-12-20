@@ -18,6 +18,13 @@ export interface MigrationOptions {
   /** Dialect kind of `db`; selects the dialect-specific column types. */
   kind: ColumnDialect;
   log?: MigrationLog;
+  /**
+   * Schema holding the migrator's bookkeeping tables (`kysely_migration`,
+   * `kysely_migration_lock`) — see `createMigrator`. Undefined keeps Kysely's
+   * default behaviour (the connection's default schema), which is what every
+   * production URL uses.
+   */
+  schema?: string;
 }
 
 /**
@@ -59,9 +66,21 @@ class StaticMigrationProvider implements MigrationProvider {
   }
 }
 
-/** Migrator over the static migration list (also used for `down` runs). */
-export function createMigrator(db: Kysely<Database>): Migrator {
-  return new Migrator({ db, provider: new StaticMigrationProvider() });
+/**
+ * Migrator over the static migration list (also used for `down` runs).
+ * `schema` sets Kysely's `migrationTableSchema`: the bookkeeping tables and
+ * the lock row live in that schema, and the "already migrated?" lookup is
+ * schema-qualified. Without it Kysely matches those tables by NAME across all
+ * schemas of the database — fine on a single-schema production database, but
+ * schema-isolated test connections sharing one database would otherwise see
+ * each other's bookkeeping and skip their own migrations.
+ */
+export function createMigrator(db: Kysely<Database>, schema?: string): Migrator {
+  return new Migrator({
+    db,
+    provider: new StaticMigrationProvider(),
+    ...(schema === undefined ? {} : { migrationTableSchema: schema }),
+  });
 }
 
 /**
@@ -76,7 +95,7 @@ export async function migrateToLatest(
 ): Promise<string[]> {
   setColumnDialect(options.kind);
 
-  const { error, results } = await createMigrator(db).migrateToLatest();
+  const { error, results } = await createMigrator(db, options.schema).migrateToLatest();
 
   const applied: string[] = [];
   for (const result of results ?? []) {

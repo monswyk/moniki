@@ -61,7 +61,7 @@ describe('migrateToLatest', () => {
     const handle = await testDb({ migrate: false });
     const db = handle.db;
 
-    const applied = await migrateToLatest(db, { kind: handle.kind });
+    const applied = await migrateToLatest(db, { kind: handle.kind, schema: handle.schemaName });
     expect(applied).toEqual([
       '0001_identity',
       '0002_content',
@@ -75,7 +75,7 @@ describe('migrateToLatest', () => {
       expect(names).toContain(table);
     }
 
-    const down = await createMigrator(db).migrateTo(NO_MIGRATIONS);
+    const down = await createMigrator(db, handle.schemaName).migrateTo(NO_MIGRATIONS);
     expect(down.error).toBeUndefined();
     expect(down.results?.map((r) => r.status)).toEqual([
       'Success',
@@ -95,9 +95,12 @@ describe('migrateToLatest', () => {
 
   it('is a no-op when run a second time', async () => {
     const handle = await testDb({ migrate: false });
-    await migrateToLatest(handle.db, { kind: handle.kind });
+    await migrateToLatest(handle.db, { kind: handle.kind, schema: handle.schemaName });
 
-    const second = await migrateToLatest(handle.db, { kind: handle.kind });
+    const second = await migrateToLatest(handle.db, {
+      kind: handle.kind,
+      schema: handle.schemaName,
+    });
     expect(second).toEqual([]);
     expect(await countRows(handle.db, 'kysely_migration')).toBe(6);
 
@@ -109,7 +112,7 @@ describe('migrateToLatest', () => {
     const lines: string[] = [];
     const log = { info: (message: string) => lines.push(message) };
 
-    await migrateToLatest(handle.db, { kind: handle.kind, log });
+    await migrateToLatest(handle.db, { kind: handle.kind, log, schema: handle.schemaName });
     expect(lines).toEqual([
       'applied migration 0001_identity',
       'applied migration 0002_content',
@@ -119,7 +122,7 @@ describe('migrateToLatest', () => {
       'applied migration 0006_invitations',
     ]);
 
-    await migrateToLatest(handle.db, { kind: handle.kind, log });
+    await migrateToLatest(handle.db, { kind: handle.kind, log, schema: handle.schemaName });
     expect(lines).toHaveLength(6);
 
     await handle.destroy();
@@ -130,7 +133,10 @@ describe('migrateToLatest', () => {
     // Pre-create a table of 0001 so its up fails with "already exists".
     await sql`create table tenants (id text)`.execute(handle.db);
 
-    const failure = await migrateToLatest(handle.db, { kind: handle.kind }).then(
+    const failure = await migrateToLatest(handle.db, {
+      kind: handle.kind,
+      schema: handle.schemaName,
+    }).then(
       () => undefined,
       (err: unknown) => err,
     );

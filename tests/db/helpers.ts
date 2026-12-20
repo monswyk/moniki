@@ -1,57 +1,99 @@
 /**
- * Database harness for `npm run gate` and `npm run test:db` (cards 06, 08d).
+ * Database harness for `npm run gate` and `npm run test:db` (cards 06, 08d, FIX-DB).
  *
- * Database-backed tests run against PostgreSQL only — operation and tests use
- * PostgreSQL (decision of card 08d). `DATABASE_URL` is REQUIRED; without it
- * every database test fails with a message naming /opt/data/secrets/moniki.env
- * (no silent skips). Run the gate as:
+ * Database-backed tests run against the development PostgreSQL server named
+ * in /opt/data/secrets/moniki-dev.env — always the same `moniki` database,
+ * never any other database and never any other server (rule u). `DATABASE_URL`
+ * is REQUIRED; without it every database test fails with a message naming
+ * that file (no silent skips). Run the gate as:
  *
- *   set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate
+ *   set -a; . /opt/data/secrets/moniki-dev.env; set +a; npm run gate
  *
- * The first `testDb()` call of a test file creates a scratch DATABASE
- * `moniki_test_<timestamp>_<random>` (through the maintenance database
- * `postgres`, owned by the connecting role) and points every pooled
- * connection of the code under test at it. A whole database per file is
- * deliberate: Kysely's migrator looks for its bookkeeping tables by NAME
- * across all schemas of the connected database, so scratch SCHEMAS inside one
- * shared database would let concurrently running test files see each other's
- * `kysely_migration` tables and skip creating their own.
+ * SCHEMA ISOLATION: the first `testDb()` call of a test file creates the
+ * schema `test_<timestamp>_<random>` inside that database; every connection
+ * of the code under test pins its `search_path` to it through the libpq
+ * `options` URL parameter. Nothing is ever created in schema `public`, and
+ * concurrently running test files never see each other's objects. The schema
+ * is dropped (CASCADE) when the file finishes (`afterAll`, also on failure);
+ * the vitest global setup sweeps stale schemas and fails the run on leaks.
+ * Tests never create or drop databases — `guardTestSql` turns any such
+ * statement issued through a harness handle into an immediate error.
  *
- * The scratch database is emptied before every further `testDb()` call (drop
- * and recreate schema `public`) and dropped for good when the file finishes
- * (`afterAll`, also on failure, via `drop database … with (force)`). The
- * target database of `DATABASE_URL` never receives test data and stays empty
- * for productive use.
+ * Kysely looks up its migration bookkeeping tables by NAME across all schemas
+ * of the connected database, so the harness hands the test schema to the
+ * Migrator as `migrationTableSchema` (the lock table lives in the same
+ * schema); see `createMigrator` in src/server/db/migrate.ts.
  *
  * Migrations run by default so each test starts on the current schema;
- * `{ migrate: false }` hands the (still empty) database to tests that drive
- * the migration runner themselves. Handles are used one at a time per file —
- * the next call wipes the scratch database.
+ * `{ migrate: false }` hands the (still empty) schema to tests that drive the
+ * migration runner themselves. Handles are used one at a time per file — the
+ * next call wipes the schema.
  */
 import { randomBytes } from 'node:crypto';
 import { afterAll } from 'vitest';
-import { sql, type Kysely } from 'kysely';
+import {
+  sql,
+  type Kysely,
+  type KyselyPlugin,
+  type PluginTransformQueryArgs,
+  type PluginTransformResultArgs,
+  type QueryExecutor,
+  type QueryResult,
+  type RootOperationNode,
+  type UnknownRow,
+} from 'kysely';
 import { Pool } from 'pg';
 import { type AppConfig, loadConfig } from '../../src/server/config.js';
-import {
-  createDb,
-  ensurePostgresDatabase,
-  type DatabaseHandle,
-} from '../../src/server/db/index.js';
+import { createDb, type DatabaseHandle } from '../../src/server/db/index.js';
 import { parseDatabaseUrl } from '../../src/server/db/dialect.js';
 import { migrateToLatest } from '../../src/server/db/migrate.js';
 import type { Database } from '../../src/server/db/schema.js';
 
+/** Statements that test code may never issue (rule u: schema isolation). */
+const FORBIDDEN_SQL = /\b(create|drop)\s+database\b/i;
+
+/**
+ * Guards every statement issued through the harness: schema isolation uses
+ * `test_<timestamp>_<random>` schemas inside the moniki database and never
+ * creates or drops databases.
+ */
+export function guardTestSql(sqlText: string): void {
+  if (FORBIDDEN_SQL.test(sqlText)) {
+    throw new Error(
+      'test code must never create or drop databases — tests use schemas ' +
+        'test_<timestamp>_<random> in the moniki database only ' +
+        '(docs/rules/hermes-rules.md rule u).',
+    );
+  }
+}
+
+/** Rejects forbidden statements before the driver ever sees them. */
+class ForbiddenSqlPlugin implements KyselyPlugin {
+  constructor(private readonly executor: QueryExecutor) {}
+
+  transformQuery(args: PluginTransformQueryArgs): RootOperationNode {
+    const compiled = this.executor.compileQuery(args.node as RootOperationNode, args.queryId);
+    guardTestSql(compiled.sql);
+    return args.node as RootOperationNode;
+  }
+
+  async transformResult(args: PluginTransformResultArgs): Promise<QueryResult<UnknownRow>> {
+    return args.result;
+  }
+}
+
 export interface TestDbOptions {
-  /** Apply all migrations to the fresh scratch database; default true. */
+  /** Apply all migrations to the fresh test schema; default true. */
   migrate?: boolean;
 }
 
-/** Scratch database shared by the test file that imported this module. */
+/** Test schema shared by the test file that imported this module. */
 interface Scratch {
-  /** Connection URL for the code under test, pointing at the scratch database. */
+  /** Connection URL for the code under test: moniki with a pinned search_path. */
   appUrl: string;
-  /** Empties the scratch database so the next testDb() starts clean. */
+  /** Name of the test schema (`test_<timestamp>_<random>`). */
+  schemaName: string;
+  /** Empties the schema so the next testDb() starts clean. */
   reset(): Promise<void>;
   /** Drops it for good and closes the harness connections. */
   dispose(): Promise<void>;
@@ -59,8 +101,8 @@ interface Scratch {
 
 let scratch: Promise<Scratch> | undefined;
 
-// Disposing waits for the scratch database to be free of just-closed test
-// pool backends, which can take a few seconds over the network — well beyond
+// Dropping the schema waits for the just-closed test pool backends to
+// release their locks, which can take seconds over the network — well beyond
 // the default 10s hook timeout on big files. 60s is the hard ceiling.
 afterAll(async () => {
   if (scratch === undefined) {
@@ -72,53 +114,62 @@ afterAll(async () => {
 }, 60_000);
 
 /**
- * The PostgreSQL `DATABASE_URL` every database-backed test needs. Missing or
- * non-PostgreSQL values fail loudly with the file to load credentials from;
- * the URL itself is never echoed.
+ * The PostgreSQL `DATABASE_URL` every database-backed test needs (the
+ * development server). Missing or non-PostgreSQL values fail loudly with the
+ * file to load credentials from; the URL itself is never echoed.
  */
 export function requiredDatabaseUrl(): string {
   const configured = process.env.DATABASE_URL?.trim() ?? '';
   if (configured === '') {
     throw new Error(
-      'DATABASE_URL is not set, but database tests run against PostgreSQL only. ' +
-        'Load the credentials first: set -a; . /opt/data/secrets/moniki.env; set +a',
+      'DATABASE_URL is not set, but database tests run against the development ' +
+        'PostgreSQL server only. Load the credentials first: ' +
+        'set -a; . /opt/data/secrets/moniki-dev.env; set +a',
     );
   }
   if (parseDatabaseUrl(configured).kind !== 'postgres') {
     throw new Error(
       'DATABASE_URL must be a PostgreSQL connection string (postgres://… or postgresql://…); ' +
-        'operation and tests use PostgreSQL only (card 08d).',
+        'operation and tests use the development PostgreSQL server only (rule u).',
     );
   }
   return configured;
 }
 
-/** A test database plus the URL of its scratch database. */
+/** A migrated test schema plus the URL of a connection pinned to it. */
 export type TestDatabase = DatabaseHandle & {
   /**
-   * Connection URL of the migrated scratch database. A test that builds an
-   * app instance without `deps.db` points `DATABASE_URL` at it, so the app
-   * opens its own pool on the same scratch database (card 23 needs a second
-   * app instance over the same data).
+   * Connection URL of the migrated test schema (the moniki database with a
+   * pinned `search_path`). A test that builds an app instance without
+   * `deps.db` points `DATABASE_URL` at it, so the app opens its own pool on
+   * the very same schema (card 23 needs a second app instance over the same
+   * data).
    */
   readonly databaseUrl: string;
+  /** Name of this file's `test_<timestamp>_<random>` schema. */
+  readonly schemaName: string;
 };
 
-/** Opens a fresh scratch database and migrates it (see the module docstring). */
+/** Opens a fresh test schema and migrates it (see the module docstring). */
 export async function testDb(options: TestDbOptions = {}): Promise<TestDatabase> {
   scratch ??= openScratch(requiredDatabaseUrl());
   const active = await scratch;
   await active.reset();
   const handle = createDb(makeDbConfig(active.appUrl));
+  const guarded = handle.db.withPlugin(new ForbiddenSqlPlugin(handle.db.getExecutor()));
   if (options.migrate !== false) {
-    await migrateToLatest(handle.db, { kind: handle.kind });
+    await migrateToLatest(guarded, { kind: handle.kind, schema: active.schemaName });
   }
-  return Object.assign(handle, { databaseUrl: active.appUrl });
+  return Object.assign(handle, {
+    db: guarded,
+    databaseUrl: active.appUrl,
+    schemaName: active.schemaName,
+  });
 }
 
 /**
- * Matches a unique-constraint violation. Tests run against PostgreSQL only
- * (card 08d), so this is the PostgreSQL driver wording ("duplicate key").
+ * Matches a unique-constraint violation. Tests run against PostgreSQL only,
+ * so this is the PostgreSQL driver wording ("duplicate key").
  */
 export function uniqueViolation(): RegExp {
   return /duplicate key/i;
@@ -138,13 +189,13 @@ const TABLE_QUERY =
 const INDEX_QUERY =
   'select indexname as name from pg_indexes where schemaname = current_schema() order by indexname';
 
-/** Names of all user tables of the scratch database under test. */
+/** Names of all user tables of the test schema under test. */
 export async function tableNames(db: Kysely<Database>): Promise<string[]> {
   const rows = await sql<{ name: string }>` ${sql.raw(TABLE_QUERY)} `.execute(db);
   return rows.rows.map((row) => row.name);
 }
 
-/** Names of all indexes of the scratch database under test. */
+/** Names of all indexes of the test schema under test. */
 export async function indexNames(db: Kysely<Database>): Promise<string[]> {
   const rows = await sql<{ name: string }>` ${sql.raw(INDEX_QUERY)} `.execute(db);
   return rows.rows.map((row) => row.name);
@@ -169,71 +220,74 @@ function makeDbConfig(databaseUrl: string): AppConfig {
 }
 
 /** Lowercase letters, digits and underscores only: a valid, collision-safe name. */
-function scratchName(): string {
-  return `moniki_test_${Date.now()}_${randomBytes(3).toString('hex')}`;
+function scratchSchemaName(): string {
+  return `test_${Date.now()}_${randomBytes(3).toString('hex')}`;
 }
 
 function quotedIdentifier(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
+/** Copy of `baseUrl` whose every connection pins its search_path to `schemaName`. */
+function withSearchPath(baseUrl: string, schemaName: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set('options', `-csearch_path=${schemaName}`);
+  return url.toString();
+}
+
 /**
- * Creates the scratch database. The target database of `DATABASE_URL` is
- * ensured first through the production code path (ensurePostgresDatabase), so
- * the first gate run against a fresh server works without manual setup.
+ * Creates the test schema inside the database that `databaseUrl` names — the
+ * only objects tests may ever create (rule u; CREATE/DROP DATABASE appears
+ * nowhere in the harness). The harness pool carries a short `lock_timeout` so
+ * dropping the schema fails fast behind lingering connections instead of
+ * blocking the afterAll hook; `dispose` retries it.
  */
-async function openScratch(adminUrl: string): Promise<Scratch> {
-  await ensurePostgresDatabase(adminUrl);
+async function openScratch(databaseUrl: string): Promise<Scratch> {
+  const ddlUrl = new URL(databaseUrl);
+  ddlUrl.searchParams.set('options', '-clock_timeout=250');
+  const ddl = new Pool({ connectionString: ddlUrl.toString(), max: 1 });
 
-  const maintenance = new URL(adminUrl);
-  maintenance.pathname = '/postgres';
-  const ddl = new Pool({ connectionString: maintenance.toString(), max: 1 });
-
-  const ownerRow = await ddl.query('select current_user as me');
-  const owner = String(ownerRow.rows[0]?.me ?? '');
-  const name = scratchName();
+  const schemaName = scratchSchemaName();
+  const createSchema = `create schema ${quotedIdentifier(schemaName)}`;
+  const dropSchema = `drop schema if exists ${quotedIdentifier(schemaName)} cascade`;
+  guardTestSql(createSchema);
   try {
-    await ddl.query(
-      `create database ${quotedIdentifier(name)} with owner ${quotedIdentifier(owner)}`,
-    );
+    await ddl.query(createSchema);
   } catch (err) {
     await ddl.end();
     throw new Error(
-      `test harness could not create scratch database "${name}": ${(err as Error).message}`,
+      `test harness could not create schema "${schemaName}": ${(err as Error).message}`,
     );
   }
 
-  const app = new URL(adminUrl);
-  app.pathname = `/${name}`;
-  const appUrl = app.toString();
+  const appUrl = withSearchPath(databaseUrl, schemaName);
 
-  // A dedicated single connection inside the scratch database; a terminated
-  // backend (drop database … with (force)) must not crash the test process.
+  // A dedicated single connection inside the test schema; a terminated
+  // backend must not crash the test process.
   const work = new Pool({ connectionString: appUrl, max: 1 });
   work.on('error', () => undefined);
 
   return {
     appUrl,
+    schemaName,
     reset: async () => {
-      await work.query('drop schema if exists public cascade');
-      await work.query('create schema public');
+      await work.query(dropSchema);
+      await work.query(createSchema);
     },
     dispose: async () => {
-      // Close the harness's own connection into the scratch database first.
+      // Close the harness's own connection into the schema first.
       await work.end().catch(() => undefined);
       try {
         // Over the network the backends of just-destroyed test pools can
-        // linger for a moment; retry the plain drop until all have left and
-        // only force-drop on genuinely leaked handles after the retry budget.
+        // linger for a moment and hold locks; the ddl pool's lock_timeout
+        // fails each attempt quickly, so retry until the locks are gone.
         for (let attempt = 1; ; attempt += 1) {
           try {
-            await ddl.query(`drop database ${quotedIdentifier(name)}`);
+            await ddl.query(dropSchema);
             break;
           } catch (err) {
-            const inUse = (err as { code?: string }).code === '55006';
-            if (!inUse || attempt >= 60) {
-              await ddl.query(`drop database if exists ${quotedIdentifier(name)} with (force)`);
-              break;
+            if (attempt >= 60) {
+              throw err;
             }
             await new Promise((resolve) => setTimeout(resolve, 100));
           }

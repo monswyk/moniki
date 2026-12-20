@@ -5,12 +5,17 @@ One entry per card (rule p), newest last.
 ## Running the gate
 
 `npm run gate` loads no environment itself, and the database tests require PostgreSQL
-(card 08d). Run it as:
+(card 08d, harness per FIX-DB: schema isolation, no database creation). Run it as:
 
-    set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate
+    set -a; . /opt/data/secrets/moniki-dev.env; set +a; npm run gate
 
-The secrets file (one line `DATABASE_URL` for the test server) lives outside the
-repository, is never committed, copied in or printed.
+The secrets file (one line `DATABASE_URL`) lives outside the
+repository, is never committed, copied in or printed. It points at the hanseat
+development server `postgresql17-development` (192.168.121.249), database
+`moniki`. Hard rule u in `docs/rules/hermes-rules.md`: tests and agents never
+execute CREATE/DROP DATABASE, never leave that server or database, and create
+no objects in schema `public` — only the harness-managed
+`test_<timestamp>_<random>` schemas.
 
 ## 2026-12-12 — Moniki 01: Skeleton – package.json, TypeScript, oxlint, Prettier, Vitest, gate, /healthz
 
@@ -254,12 +259,12 @@ repository, is never committed, copied in or printed.
 - Decisions: `MONIKI_COMMIT` carries the full `${{ github.sha }}` (standard form; the old release job passed the short SHA) — `src/server/version.ts` embeds whatever the image provides; `linux/amd64` only per the card, so the spec Delivery line "amd64 + arm64" is now stale (kept, out of this card's scope).
 - Gate green with these changes; version 0.1.26.
 
-## 2026-12-14 — Moniki 08d: PostgreSQL as test database, auto-create database on first start, SQL wording in spec
+## 2026-12-14 — Moniki 08d: PostgreSQL as test database, auto-create database on first start, SQL wording in spec [PARTLY SUPERSEDED 20.12. by FIX-DB: the scratch-database test harness deviated from schema isolation (rule u) and is replaced; production first-start auto-create remains. The "scratch schemas do not work" claim below was wrong — Kysely's `migrationTableSchema` makes them collide-free.]
 
 - Version 0.1.27. The DB factory now ensures the target database before migrations (PostgreSQL adapter only): connects to the maintenance database `postgres`, runs `create database … with owner …` when the name is missing; idempotent (concurrent creators tolerated), clear English error when the role lacks CREATEDB. `app.ts` calls `ensureDatabase` in `onReady`. The adapter parses int8 as number so all dialects hand out the same value shapes.
 - `tests/db/helpers.ts`: every test file gets its own scratch DATABASE `moniki_test_<ts>_<random>` (created up front, dropped in `afterAll`). Disposal closes harness connections first and retries the plain drop until just-closed backends have left, so it neither kills live pools (57P01) nor routinely needs the `force` path. Scratch schemas in one shared database do not work: Kysely checks its migration bookkeeping tables by name across all schemas, so concurrent files collide. The target database keeps zero test rows.
-- `DATABASE_URL` is required for DB tests (clear message naming `/opt/data/secrets/moniki.env`, no silent skip); MySQL/MariaDB/SQLite targets removed from the test harness only — adapter code untouched.
-- Gate standard: `set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate` (now in rule k and a new section at the top of this file).
+- `DATABASE_URL` is required for DB tests (clear message naming `/opt/data/secrets/moniki-dev.env`, no silent skip); MySQL/MariaDB/SQLite targets removed from the test harness only — adapter code untouched.
+- Gate standard: `set -a; . /opt/data/secrets/moniki-dev.env; set +a; npm run gate` (now in rule k and a new section at the top of this file).
 - Spec wording (00-overview R7, 01-architecture new "Database" section, 02-data-model, docs/admin, .env.example): "Product-independent standard SQL … Operation and tests: PostgreSQL. Further databases via additional dialect adapters." plus the first-start auto-create sentence; the `DATABASE_URL` row of the configuration table now names PostgreSQL as the operation/test URL.
 - Review fixes: `startSessionCleanup` never overlaps cleanup DELETEs (`stopped`/in-flight guard in the interval callback) and its `stop()` now awaits a DELETE that was already in flight — `onClose` awaits it before the pool closes and the timer test awaits it before inserting its post-stop row, so network-database latency cannot land a late cleanup delete after `stop()`. One version bump per card; the review fixes ride this card's 0.1.27.
 - Open: cleanup of the MySQL/SQLite adapters (own card); `01-architecture.md` Delivery line still says "amd64 + arm64" (flagged by card 08c, still out of scope here).
@@ -589,3 +594,12 @@ repository, is never committed, copied in or printed.
 - Decisions: the fade duration reaches CSS through a `--block-hold-ms` custom property so the constant stays the single source of truth; the hold does not start on the grip, on form controls (input/textarea/select/button) or while a text selection is in progress inside a code block; the insertion line hides when the pointer leaves the block stack.
 - Tests: new `tests/web/block-longpress.test.tsx` (5 tests, fake timers): timer lift + selection clear + overlays, cancel by movement, drop in one document-changing transaction, Escape cancel, code-block selection guard. Full gate green: 101 files / 824 tests.
 - Open points: remote edits arriving mid-lift can invalidate the captured block position — the drop then no-ops, same exposure as the grip drag has today.
+
+## 2026-12-20 — Moniki FIX-DB: Tests on the hanseat dev PostgreSQL only — schema isolation, never create databases
+
+- Version 0.1.62. After the whizzkid incident (card 08d's harness had deviated to scratch DATABASES and left `moniki_test_*` on the production server), hard rule u in `docs/rules/hermes-rules.md`: no CREATE/DROP DATABASE ever, only the server from `/opt/data/secrets/moniki-dev.env`, only database `moniki`, only harness-managed `test_<timestamp>_<random>` schemas, nothing in `public`.
+- `tests/db/helpers.ts`: per test file one schema `test_<ts>_<hex>` inside `moniki`; every pooled connection of the code under test pins `search_path` to it via the libpq `options` URL parameter; `afterAll` drops it CASCADE (retry against lingering locks). The old scratch-database claim was wrong: Kysely's bookkeeping collision is solved by Migrator option `migrationTableSchema` — `createMigrator`/`migrateToLatest` gained an optional `schema`, which `app.ts` now feeds from the new `DatabaseHandle.migrationSchema` (parsed from the URL `options` on PostgreSQL handles; undefined = production default path).
+- Safety net: vitest `globalSetup` (`tests/global-setup.ts`) drops stale `test_%` schemas older than 2 h at start and FAILS the run over leaked test schemas or any table in `public` at teardown; a Kysely plugin rejects `/create|drop database/i` on every harness handle; `requiredDatabaseUrl` names `moniki-dev.env` when DATABASE_URL is missing.
+- `tests/db/autocreate.test.ts` rewritten against a mocked `pg` pool (no socket, nothing created): quoted identifiers + owner, pg_database check on the maintenance connection, idempotency, 42P04/23505 concurrent-creator races, 42501 → CREATEDB message. Production `ensurePostgresDatabase` unchanged.
+- All `/opt/data/secrets/moniki.env` references (rule k, docs/development.md, tests) now say `moniki-dev.env` (hanseat dev server); the 08d entry is marked partly superseded. Gate green twice against the dev server on 20.12.: 101 files / 832 tests each run, exit 0; afterwards 0 `test_%` schemas and 0 tables in `moniki.public`.
+- Root-caused the parallel-run flakiness (`3F000 schema "…" does not exist` naming another file's schema): Kysely's migrator introspection scans pg_catalog calling `pg_get_serial_sequence`, which re-resolves schema names outside the scan's snapshot — a sibling test file's `drop schema … cascade` mid-scan aborts it. URLs that pin a schema (test harness only) now get `IsolatedSchemaDialect` in `src/server/db/index.ts`, which retries exactly that introspection with backoff; production URLs never pin a schema and keep the stock `PostgresDialect`.

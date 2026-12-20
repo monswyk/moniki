@@ -51,12 +51,27 @@ describe('createDb', () => {
     // Card 08d: only the PostgreSQL handle offers the first-start hook;
     // nothing is connected by createDb itself, so the URL stays untouched.
     expect(typeof postgres.ensureDatabase).toBe('function');
+    // Rule u (FIX-DB): a plain URL has no pinned schema — production always.
+    expect(postgres.migrationSchema).toBeUndefined();
     await postgres.destroy();
 
     const mysql = createDb(makeConfig('mariadb://user:password@localhost:1/none'));
     expect(mysql.kind).toBe('mysql');
     expect(mysql.ensureDatabase).toBeUndefined();
     await mysql.destroy();
+  });
+
+  it('reports the schema pinned through the URL options (schema isolation)', () => {
+    const handle = createDb(
+      makeConfig(
+        'postgres://user:password@localhost:1/moniki?options=-csearch_path%3Dtest_1_ab12cd',
+      ),
+    );
+    try {
+      expect(handle.migrationSchema).toBe('test_1_ab12cd');
+    } finally {
+      void handle.destroy();
+    }
   });
 });
 

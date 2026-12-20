@@ -19,7 +19,7 @@ i. No secrets, internal host names, IP addresses or personal data in the reposit
 
 ## Tests and gate
 j. Every new behaviour has tests (Vitest). Existing tests stay green; change an existing test only if the card requires the changed behaviour, and say so in the report.
-k. Before committing run `npm run gate` (format, lint, typecheck, tests, i18n check). It must be green. The gate loads no environment itself and the database tests need PostgreSQL, so run it as `set -a; . /opt/data/secrets/moniki.env; set +a; npm run gate`; never print, log or commit the file contents. If it is red after three correction rounds: commit nothing, comment the failing output (shortened) and request review.
+k. Before committing run `npm run gate` (format, lint, typecheck, tests, i18n check). It must be green. The gate loads no environment itself and the database tests need PostgreSQL, so run it as `set -a; . /opt/data/secrets/moniki-dev.env; set +a; npm run gate` (`/opt/data/secrets/moniki-dev.env` holds the hanseat development-server credentials and is the only database credentials file an agent may use); never print, log or commit the file contents. If it is red after three correction rounds: commit nothing, comment the failing output (shortened) and request review.
 
 ## Git
 l. Work on `main` in `/opt/data/projekte/moniki` unless the card says otherwise. Start with `git fetch && git pull --ff-only`.
@@ -37,3 +37,5 @@ r. Report (German): what was done, changed files, test result (count), commit ha
 s) UI work: docs/spec/design/ is binding (approved 14.12.2026). Read docs/spec/design/README.md and only the screen file(s) the card names. The result must match the screen 100 % visually. Do not add UI elements that are not in the screens. Julius Sans One only for the wordmark.
 
 t) docs/spec/10-lightweight-ux.md (19.12.2026) overrides docs/spec/design/ and all older spec text wherever they differ. For UI cards rule s then applies only to visual style (colours, typography, spacing, radii); elements spec 10 adds or removes are added or removed.
+
+u. **Database hard rule (2026-12-20, after the whizzkid incident).** Tests and agents never execute `CREATE DATABASE` / `DROP DATABASE`, never connect to any database server other than the one named in `/opt/data/secrets/moniki-dev.env` (the hanseat development server postgresql17-development), and never touch any database other than `moniki` on it — the dev server hosts other projects' databases too. The only test objects allowed are schemas `test_<timestamp>_<random>` inside the `moniki` database, created and dropped by the test harness (schema isolation via a pinned `search_path`; the vitest global setup sweeps stale schemas and fails the run over any leftover). Tests never create or alter objects in schema `public`. Card deviations that touch infrastructure (servers, databases, credentials, paths outside the repo) are forbidden; reviewers must reject them.
