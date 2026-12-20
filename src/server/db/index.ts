@@ -237,10 +237,12 @@ const INTROSPECTION_RETRIES = 4;
  * the schema name outside the running query's snapshot. Kysely's migrator
  * introspection calls it for every column row of its pg_catalog scan — so when
  * a parallel test file drops its schema (`cascade`) while such a scan is
- * mid-flight, the scan aborts with `3F000 schema "…" does not exist` naming
- * the *other* file's schema, even though it never referenced it. The drop is
- * over in milliseconds; retrying the introspection with a short backoff waits
- * it out. Everything else runs on the stock PostgreSQL components.
+ * mid-flight, the scan aborts naming the *other* file's objects even though it
+ * never referenced them: `3F000 schema "…"` when the schema is already gone,
+ * `42P01 relation "…"."table"` when the schema still resolves but the table
+ * row is gone. The drop is over in milliseconds; retrying the introspection
+ * with a short backoff waits both variants out. Everything else runs on the
+ * stock PostgreSQL components.
  */
 class IsolatedSchemaDialect implements Dialect {
   readonly #pool: PostgresDialectConfig['pool'];
@@ -269,7 +271,8 @@ class IsolatedSchemaDialect implements Dialect {
         try {
           return await run();
         } catch (error) {
-          if ((error as { code?: string }).code !== '3F000') {
+          const code = (error as { code?: string }).code;
+          if (code !== '3F000' && code !== '42P01') {
             throw error;
           }
           lastError = error;
