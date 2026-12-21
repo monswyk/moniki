@@ -493,11 +493,28 @@ describe('drag & drop (card 18)', () => {
     dragRelease(60);
     expect(indicator).toBe('');
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await screen.findByText('Not a valid target.'); // card B1: refusal is visible
     const methods = fetchMock.mock.calls.map((call) => call[1]?.method ?? 'GET');
     expect(methods).not.toContain('POST');
     expect(screen.queryByText('Moved.')).toBeNull();
     expect(screen.queryByText('The move failed.')).toBeNull();
+  });
+
+  it('blocks the native dragstart so browser DnD never hijacks a row (card B1)', async () => {
+    // Root cause of B1: row titles are anchors, and the browser starts a
+    // native HTML drag on them, which detaches the dnd-kit PointerSensor
+    // from its pointer stream — the drop never landed. Rows must refuse
+    // native drags.
+    mockFetch(bookStubs('editor'));
+    rowLayout.set(ch1, { top: 0, height: 40 });
+    rowLayout.set(pg1, { top: 40, height: 40 });
+    renderApp(`/t/acme/b/${book1}`);
+    const tree = await treeReady();
+    await within(tree).findByText('Release Notes');
+
+    const event = new Event('dragstart', { bubbles: true, cancelable: true });
+    rowOf(pg1).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it('reorders beside a sibling and rolls back with the server message on failure', async () => {

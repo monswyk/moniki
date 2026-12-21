@@ -69,6 +69,7 @@ import {
   type CreateRequest,
   type NodeCtx,
 } from './node-actions';
+import { useToast } from './toast';
 
 /**
  * Navigation tree in the left sidebar (spec 10 §1). It shows the whole
@@ -298,6 +299,7 @@ export function NavTree() {
   const [dragView, setDragView] = useState<DragView | null>(null);
   const [dropHint, setDropHint] = useState<{ key: string; zone: MovePosition } | null>(null);
   const nodeActions = useNodeActions();
+  const toast = useToast();
   const me = useAuthMe();
   const tenantAdmin = me.data?.tenant?.role === 'admin';
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -762,13 +764,20 @@ export function NavTree() {
     const resolved = resolveDrop(event);
     setDropHint(null);
     setDragView(null);
-    if (resolved === null) {
-      return; // invalid or cancelled drop: no request goes out
+    if (resolved !== null) {
+      // The optimistic patch rolls back itself on error; the provider fires the
+      // same "Undo" toast the keyboard moves get (server messages arrive
+      // translated, docs/spec/07).
+      nodeActions.runMove(resolved.plan);
+      return;
     }
-    // The optimistic patch rolls back itself on error; the provider fires the
-    // same "Undo" toast the keyboard moves get (server messages arrive
-    // translated, docs/spec/07).
-    nodeActions.runMove(resolved.plan);
+    // Releasing ON a row that cannot take the node is a rejection, not a
+    // silent cancel: the row already faded to 40 % while dragging (spec 10
+    // §3) and the toast states the refusal out loud (card B1). Releasing
+    // outside any row remains a plain cancel.
+    if (event.over !== null) {
+      toast({ text: t('tree:dropRejected') });
+    }
   };
 
   return (
@@ -1077,6 +1086,15 @@ function TreeRow({
         ref={setNodeRef}
         {...listeners}
         className={`tree-row${isCurrent ? ' is-current' : ''}${isDragging ? ' is-dragging' : ''}${dragClass}${dropClass}`}
+        // Row titles are anchors, and anchors are natively draggable: as soon
+        // as the pointer travels, the browser starts its own HTML drag, the
+        // dnd-kit sensor stops receiving pointer events and onDragEnd never
+        // fires — the drop silently did nothing (card B1, e2e probe showed
+        // dragstart on the A element). Blocking the native drag keeps the
+        // pointer stream on the sensor.
+        onDragStart={(event) => {
+          event.preventDefault();
+        }}
         data-tree-row="1"
         data-node-id={node.id}
         data-depth={depth}

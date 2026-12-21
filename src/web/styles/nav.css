@@ -43,6 +43,9 @@
   height: 32px;
   padding-right: var(--space-1);
   position: relative; /* anchor for the drag & drop indicators (card 18) */
+  /* Rows are drag sources (PointerSensor): without this the browser selects
+     the label text while the pointer travels the tree (card B1). */
+  user-select: none;
 }
 
 /* Chapters read as group heads (screen: 600 weight, ink color). */

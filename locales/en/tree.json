@@ -15,6 +15,7 @@
   "collapseNode": "Collapse",
   "moved": "Moved.",
   "moveFailed": "The move failed.",
+  "dropRejected": "Not a valid target.",
   "deleted": "Deleted.",
   "renameFailed": "Renaming failed.",
   "actionsFor": "Actions for {{title}}",

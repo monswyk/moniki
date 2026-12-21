@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.1.63",
+  "version": "0.1.64",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "MIT",
@@ -97,6 +97,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "jsdom": "^31.3.0",
     "oxlint": "^1.35.0",
+    "playwright": "^1.66.1",
     "prettier": "^3.6.2",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
