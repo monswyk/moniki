@@ -65,8 +65,15 @@ location / {
 
 ## Backup
 
-A consistent backup has two parts; do both in one short maintenance window (stop the app
-container briefly) so database and files match:
+Backup and restore are part of the app since spec 11: in the settings ("Backup" page) any
+scope (instance, tenant, organization, project, book) can be downloaded as a documented
+ZIP and restored again (REPLACE). That covers structure, pages, versions, comments,
+attachments, users, groups and grants — never sessions, API tokens, invitation links or
+live editor state.
+
+The operator-level backup below stays valid and is the only one that covers everything
+including sessions and tokens; a consistent backup has two parts — do both in one short
+maintenance window (stop the app container briefly) so database and files match:
 
 1. **Database dump** — `pg_dump`. With the
    compose setup: `docker compose exec postgres pg_dump -U moniki moniki > moniki.sql`.

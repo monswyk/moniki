@@ -22,6 +22,7 @@ Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/m
 | R15 | Real-time collaboration (several users in one page) |
 | R16 | Page comments and inline comments |
 | R17 | Imports: Markdown/Obsidian, Confluence (HTML space export), Wiki.js |
+| R18 | Backup and restore in the app: selectable scope, open ZIP format, REPLACE restore (spec 11) |
 
 ## Out of scope
 Office document editing, whiteboards, Notion-like databases, AI features inside the UI (AI comes via MCP), native mobile apps, translation of page content.
@@ -38,4 +39,7 @@ Office document editing, whiteboards, Notion-like databases, AI features inside 
 | 07-i18n-addons.md | i18n, language add-ons |
 | 08-export-import.md | Markdown export/import, Confluence/Wiki.js import |
 | 09-ui-design.md | layout, typography, design tokens |
+| 10-lightweight-ux.md | lightweight mouse-first UX (binding, overrides design/ where they differ) |
+| 11-backup-restore.md | backup and restore in the app: scopes, ZIP format, REPLACE restore |
+| backup-schema/ | JSON Schemas for the backup format (spec 11) |
 | design/README.md | binding UI design (approved 14.12.2026): brand, themes, fonts, layout, screens, assets |
