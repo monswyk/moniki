@@ -185,6 +185,18 @@ Order of operations; **on any failure nothing changes**:
    tenant archive carries only its own scope tenant, section 3) and `tenant_members.ndjson`
    carries none. An archive that plants foreign-tenant content is rejected here — the write
    layer never binds to a row's `tenant_id` unverified.
+   **Manifest identity** (BR2 review round 2): the tenant the manifest claims is verified
+   against the database before staging or the job — below instance scope the resolved target
+   (permission gate of section 6) must agree with `scope.path` on the tenant and on the
+   `[type, id]` sequence (length and every item). Node names are not compared: renaming an
+   ancestor after the export stays legitimate, the confirmation phrase remains manifest-based.
+   **Object closure** (BR2 review round 2): below instance scope every object reference of a
+   row (`permissions.object_id`; `chapters.book_id`; `pages.book_id/chapter_id/parent_page_id`;
+   `page_versions.page_id`; `comments.page_id/parent_comment_id`; `attachments.page_id`;
+   `projects.organization_id`; `books.project_id`) must point to an object id the archive
+   itself carries, except the parent references of the manifest target's own root row (those
+   may name the existing ancestor, section 7 point 5). Legitimate exports satisfy this by
+   construction: section 4's traversal never leaves the subtree.
 3. **Manifest summary to the user** (section 11) — explicit confirmation by typing the
    target node's name.
 4. **Pre-restore backup**: an automatic export of the current target scope to
@@ -291,3 +303,10 @@ overrides where they differ).
   reproductions in which a crafted node archive planted a foreign tenant's membership,
   a foreign grant row, or a new instance-admin user. Legitimate BR1 archives are
   unaffected — their content is read exclusively through `scoped(db, scopeTenant)`.
+- Security refinements (BR2 review round 2, 21.12.2026): the manifest-identity and
+  object-closure gates of section 7 point 2 close the next two doors of the same class —
+  a node archive whose `scope.path` forgedly claimed a foreign tenant (the row gate only
+  enforced internal consistency with that claim), and rows referencing sibling objects of
+  the archive's own tenant. Legitimate exports satisfy both gates by construction:
+  `resolveBackupScope` builds the path from the database and the section 4 traversal never
+  leaves the subtree.

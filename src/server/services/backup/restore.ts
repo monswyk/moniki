@@ -45,7 +45,7 @@ import {
   validateRestoreArchive,
   type StagedRestoreUpload,
 } from '../../backup/restore.js';
-import { resolveBackupScope } from '../../backup/scope.js';
+import { resolveBackupScope, type ResolvedBackupScope } from '../../backup/scope.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import { effectiveRole } from '../../permissions/engine.js';
 import { defineService, type AnyServiceDefinition, type ServiceContext } from '../define.js';
@@ -112,14 +112,24 @@ const validateOutput = z.object({
  * scope whose node was deleted cannot be checked against the node any more —
  * then the admin of the tenant the manifest path names takes over, because
  * restoring is exactly the act that brings the node back.
+ *
+ * The resolved scope is never discarded (BR2 review round 2, fund 4): below
+ * instance scope the manifest's claimed tenant and `[type, id]` path are
+ * attacker-controlled bytes until this gate has spoken, and every downstream
+ * writer (executor, pre-restore backup, `restore_jobs.tenant_id`) binds to
+ * `manifestTargetScope`. So the claim is pinned against the database here,
+ * before any staging or job. Only ids are compared — a node may legitimately
+ * be renamed after the export, and the confirmation phrase stays
+ * manifest-based (documented UX no-op).
  */
 async function requireRestorePermission(
   ctx: ServiceContext,
   manifest: BackupManifest,
 ): Promise<void> {
   const type = manifest.scope.type;
+  let resolved: ResolvedBackupScope;
   try {
-    await resolveBackupScope(ctx, type, manifest.scope.id ?? undefined);
+    resolved = await resolveBackupScope(ctx, type, manifest.scope.id ?? undefined);
   } catch (error) {
     const nodeGone = error instanceof NotFoundError && type !== 'instance' && type !== 'tenant';
     if (!nodeGone) {
@@ -133,6 +143,34 @@ async function requireRestorePermission(
     if (!allowed) {
       throw error;
     }
+    return;
+  }
+  if (type === 'instance') {
+    return;
+  }
+  const problems: string[] = [];
+  if (resolved.tenantId !== manifestTargetTenant(manifest)) {
+    problems.push(
+      'the archive claims a different tenant than the one the selected target lives in',
+    );
+  }
+  const claimed = manifest.scope.path;
+  if (claimed.length !== resolved.path.length) {
+    problems.push('the archive path does not match the current location of the selected target');
+  } else {
+    for (let i = 0; i < claimed.length; i += 1) {
+      if (claimed[i]!.type !== resolved.path[i]!.type || claimed[i]!.id !== resolved.path[i]!.id) {
+        problems.push(
+          'the archive path does not match the current location of the selected target',
+        );
+        break;
+      }
+    }
+  }
+  if (problems.length > 0) {
+    throw new ValidationError(
+      [...new Set(problems)].map((message) => ({ path: 'scope_type', message })),
+    );
   }
 }
 
@@ -320,6 +358,11 @@ function runJob(deps: RestoreJobRun, ctx: ServiceContext): void {
         runtime.restoreMaxBytes,
       );
       requireTargetMatchesManifest(manifest, deps.scopeType, deps.scopeId);
+      // BR2 review round 2, fund 4: the DB pinning both handlers applied must
+      // still hold when the job starts — before the pre-restore backup and
+      // every executor binding, the manifest claim is re-checked against the
+      // resolved scope with the request context.
+      await requireRestorePermission(ctx, manifest);
       if (await parentIsMissing(db, manifest)) {
         throw new RestoreParentMissingError();
       }

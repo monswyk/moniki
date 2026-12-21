@@ -20,6 +20,7 @@ import { engineChecker } from '../../../../src/server/permissions/engine.js';
 import { writeBackupArchiveFile } from '../../../../src/server/backup/archive.js';
 import { streamZip } from '../../../../src/server/backup/zip-writer.js';
 import { resolveBackupScope } from '../../../../src/server/backup/scope.js';
+import { scoped } from '../../../../src/server/db/repositories/scoped.js';
 import { resolveStagedUpload, stageRestoreUpload } from '../../../../src/server/backup/restore.js';
 import { FsStorage } from '../../../../src/server/storage/fs.js';
 import { createRegistry } from '../../../../src/server/services/registry.js';
@@ -257,13 +258,38 @@ describe('restore rejections leave nothing behind', () => {
   it('a failure inside the replacement transaction rolls everything back', async () => {
     const pristine = await fingerprint();
     const source = await exportBook();
-    // Deterministic mid-transaction failure: one page_version row gets a
-    // page_id that exists neither in the archive nor in the live database,
-    // so its insert trips the foreign key after deletes already ran.
-    const broken = await repack(source, 'fk-broken.zip', (files) => {
-      const versions = new TextDecoder().decode(files['data/page_versions.ndjson']!);
-      files['data/page_versions.ndjson'] = new TextEncoder().encode(
-        versions.replace(world.p1, randomUUID()),
+    // Deterministic mid-transaction failure. A dangling foreign key is no
+    // longer constructible below instance scope — the object-closure gate of
+    // BR2 review round 2 rejects such rows before staging — so the injection
+    // is a primary-key collision instead: a page row that no other archive
+    // row references as parent (so the archive stays closed) is relabelled
+    // to the live sibling page p2 (it still points at b1), whose insert
+    // trips the unique index after the deletes already ran.
+    const broken = await repack(source, 'pk-broken.zip', (files) => {
+      const referenced = new Set<unknown>();
+      for (const dep of ['page_versions', 'comments', 'attachments']) {
+        for (const line of new TextDecoder()
+          .decode(files[`data/${dep}.ndjson`]!)
+          .split('\n')
+          .filter((entry) => entry.length > 0)) {
+          referenced.add((JSON.parse(line) as Record<string, unknown>).page_id);
+        }
+      }
+      const rows = new TextDecoder()
+        .decode(files['data/pages.ndjson']!)
+        .split('\n')
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      for (const row of rows) {
+        referenced.add(row.parent_page_id);
+      }
+      const victim = rows.find((row) => !referenced.has(row.id));
+      if (victim === undefined) {
+        throw new Error('fixture has no unreferenced page row to collide');
+      }
+      victim.id = world.p2;
+      files['data/pages.ndjson'] = new TextEncoder().encode(
+        rows.map((row) => `${JSON.stringify(row)}\n`).join(''),
       );
     });
     const upload = await stageRestoreUpload(world.dataDir, broken);
@@ -279,7 +305,7 @@ describe('restore rejections leave nothing behind', () => {
       job = await waitJob(started.job_id);
     }
     expect(job.status).toBe('failed');
-    expect(job.log).toMatch(/violates foreign key constraint/i);
+    expect(job.log).toMatch(/violates unique constraint/i);
     // The target is unchanged ...
     expect(await fingerprint()).toBe(pristine);
     // ... and no staged upload or staged attachment bytes survive the failure.
@@ -497,5 +523,285 @@ describe('packaged schemas mirror the spec directory', () => {
       const b = JSON.parse(await readFile(new URL(name, specDir), 'utf8'));
       expect(a, `schema copy drifted: ${name}`).toEqual(b);
     }
+  });
+});
+
+// ---- manifest identity and object closure gates (BR2 review round 2) -------
+
+/** Rewrites the archive for a location-forgery probe: every string value
+ * equal to the source tenant becomes `claimTenant`, and with `remapIds` every
+ * row id (and every reference to it, attachment entry directory included) is
+ * swapped for a fresh uuid consistently across files. The manifest then forges
+ * the schema-legal one-element path claiming `claimTenant` — the schema pins
+ * only the shape of each path item, never the structure an export would have
+ * produced. `scope.id` stays the chosen target so the target pinning still
+ * passes; only the location is a lie (the exact probe of review round 2). */
+async function forgeManifest(
+  sourcePath: string,
+  name: string,
+  opts: { claimTenant: string; remapIds: boolean; mallory?: boolean },
+): Promise<string> {
+  const files = unzipSync(new Uint8Array(await readFile(sourcePath)));
+  const decode = new TextDecoder();
+  const encode = new TextEncoder();
+  const rowsOf = (path: string): Record<string, unknown>[] =>
+    decode
+      .decode(files[path]!)
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+  const dataPaths = Object.keys(files).filter((entry) => entry.startsWith('data/'));
+  const remap = new Map<string, string>();
+  if (opts.remapIds) {
+    for (const path of dataPaths) {
+      for (const row of rowsOf(path)) {
+        remap.set(String(row.id), randomUUID());
+      }
+    }
+  }
+  const walk = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      if (value === world.t1) {
+        return opts.claimTenant;
+      }
+      return remap.get(value) ?? value;
+    }
+    if (Array.isArray(value)) {
+      return value.map(walk);
+    }
+    if (value !== null && typeof value === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [key, inner] of Object.entries(value)) {
+        out[key] = walk(inner);
+      }
+      return out;
+    }
+    return value;
+  };
+  for (const path of dataPaths) {
+    const lines = rowsOf(path).map((row) => JSON.stringify(walk(row)));
+    files[path] = encode.encode(lines.length > 0 ? `${lines.join('\n')}\n` : '');
+  }
+  if (opts.mallory === true) {
+    appendLine(files, 'users', {
+      id: randomUUID(),
+      email: 'mallory@evil.example',
+      name: 'Mallory',
+      password_hash: '$argon2id-test-hash-for-mallory@evil.example',
+      locale: 'en',
+      is_instance_admin: false,
+      created_at: ISO_T0,
+      updated_at: ISO_T0,
+    });
+  }
+  // Attachment bytes are addressed by attachment id in the entry directory.
+  const remappedA1 = remap.get(world.a1);
+  const entryPrefix = `attachments/${world.a1}/`;
+  if (remappedA1 !== undefined) {
+    for (const path of Object.keys(files)) {
+      if (path.startsWith(entryPrefix)) {
+        files[`attachments/${remappedA1}/${path.slice(entryPrefix.length)}`] = files[path]!;
+        delete files[path];
+      }
+    }
+  }
+  const manifest = JSON.parse(decode.decode(files['manifest.json']!)) as {
+    scope: { id: string; path: unknown[] };
+    files: { path: string; sha256: string; bytes: number }[];
+  };
+  if (remappedA1 !== undefined) {
+    for (const entry of manifest.files) {
+      if (entry.path.startsWith(entryPrefix)) {
+        entry.path = `attachments/${remappedA1}/${entry.path.slice(entryPrefix.length)}`;
+      }
+    }
+  }
+  manifest.scope.path = [{ type: 'tenant', id: opts.claimTenant, name: 'Globex' }];
+  // The rewritten entry bodies need fresh digests, exactly like repack().
+  for (const entry of manifest.files) {
+    const data = Buffer.from(files[entry.path]!);
+    entry.sha256 = createHash('sha256').update(data).digest('hex');
+    entry.bytes = data.length;
+  }
+  files['manifest.json'] = encode.encode(JSON.stringify(manifest));
+  const out = join(exportDir, name);
+  await writeFile(out, await repoZip(files));
+  return out;
+}
+
+describe('object closure gate rejects references outside the archive', () => {
+  it('rejects a planted admin grant on a sibling book of the archive own tenant', async () => {
+    const pristine = await fingerprint();
+    const source = await exportBook();
+    const tamper = (files: Record<string, Uint8Array>): void => {
+      appendLine(files, 'permissions', {
+        id: randomUUID(),
+        tenant_id: world.t1, // correct own tenant — the tenant gate passes
+        object_type: 'book',
+        object_id: world.b2, // sibling book outside the replaced subtree
+        principal_type: 'user',
+        principal_id: world.u1,
+        role: 'admin',
+        created_at: ISO_T0,
+        updated_at: ISO_T0,
+      });
+    };
+    await expectRejected(
+      await repack(source, 'sibling-grant-a.zip', tamper),
+      'book',
+      world.b1,
+      /references book "[^"]+", which the archive never contains/,
+    );
+    expect(await fingerprint()).toBe(pristine);
+    // ... and over the full restore path.
+    await expectRestoreRejected(
+      await repack(source, 'sibling-grant-b.zip', tamper),
+      /references book "[^"]+", which the archive never contains/,
+    );
+    expect(await fingerprint()).toBe(pristine);
+  });
+
+  it('rejects a planted chapter row hanging off a sibling book', async () => {
+    const pristine = await fingerprint();
+    const source = await exportBook();
+    const tamper = (files: Record<string, Uint8Array>): void => {
+      appendLine(files, 'chapters', {
+        id: randomUUID(),
+        tenant_id: world.t1,
+        book_id: world.b2, // sibling book outside the replaced subtree
+        title: 'Planted Chapter',
+        position: 0,
+        created_at: ISO_T0,
+        updated_at: ISO_T0,
+      });
+    };
+    await expectRejected(
+      await repack(source, 'sibling-chapter-a.zip', tamper),
+      'book',
+      world.b1,
+      /references books "[^"]+", which the archive never contains/,
+    );
+    expect(await fingerprint()).toBe(pristine);
+    await expectRestoreRejected(
+      await repack(source, 'sibling-chapter-b.zip', tamper),
+      /references books "[^"]+", which the archive never contains/,
+    );
+    expect(await fingerprint()).toBe(pristine);
+  });
+});
+
+describe('manifest identity gate rejects a forged location', () => {
+  it('rejects the full review probe: claimed tenant, relabelled rows, fresh ids', async () => {
+    const pristine = await fingerprint();
+    const usersBefore = await handle.db.selectFrom('users').select('id').execute();
+    const source = await exportBook();
+    // Replica of the review probe. The fresh-id variant now trips the object
+    // closure gate (the remapped root row lost its exemption, so its parent
+    // reference points outside the archive) — the forged manifest never
+    // reaches staging or the executor either way; the path pinning itself is
+    // proven directly by the next test.
+    const pattern =
+      /the archive never contains|claims a different tenant|current location of the selected target/;
+    await expectRejected(
+      await forgeManifest(source, 'forged-full-a.zip', {
+        claimTenant: world.t2,
+        remapIds: true,
+        mallory: true,
+      }),
+      'book',
+      world.b1,
+      pattern,
+    );
+    expect(await fingerprint()).toBe(pristine);
+    await expectRestoreRejected(
+      await forgeManifest(source, 'forged-full-b.zip', {
+        claimTenant: world.t2,
+        remapIds: true,
+        mallory: true,
+      }),
+      pattern,
+    );
+    expect(await fingerprint()).toBe(pristine);
+    // The victim tenant received no book, no pages, and no new user arrived
+    // (mallory exists only if an earlier legitimate-restore test created her —
+    // the count must not move over the two rejected attempts).
+    const plantedBooks = await handle.db
+      .selectFrom('books')
+      .select('id')
+      .where('tenant_id', '=', world.t2)
+      .execute();
+    expect(plantedBooks).toHaveLength(1); // only the fixture book bX
+    const usersAfter = await handle.db.selectFrom('users').select('id').execute();
+    expect(usersAfter.length).toBe(usersBefore.length);
+  });
+
+  it('rejects a forged location on an otherwise legitimate archive (ids kept)', async () => {
+    const pristine = await fingerprint();
+    const source = await exportBook();
+    // The minimal form: every row stays legitimate and internally closed;
+    // only scope.path claims another tenant and the rows follow that claim.
+    // Without the DB-pinned path comparison this archive passed every gate
+    // and the executor bound to the claimed tenant (review probe, v0.1.70).
+    await expectRejected(
+      await forgeManifest(source, 'forged-min-a.zip', { claimTenant: world.t2, remapIds: false }),
+      'book',
+      world.b1,
+      /claims a different tenant/,
+    );
+    expect(await fingerprint()).toBe(pristine);
+    await expectRestoreRejected(
+      await forgeManifest(source, 'forged-min-b.zip', { claimTenant: world.t2, remapIds: false }),
+      /claims a different tenant/,
+    );
+    expect(await fingerprint()).toBe(pristine);
+  });
+
+  it('accepts a legitimate archive whose ancestor was renamed after the export', async () => {
+    // Positive guard for the path gate: ids are pinned, names are not — a
+    // node renamed between export and restore must stay restorable, and the
+    // job row pins the real tenant. Runs last: it changes the fixture state.
+    const source = await exportBook();
+    await scoped(handle.db, world.t1)
+      .updateTable('projects')
+      .set({ name: 'Handbook Project (renamed)' })
+      .where('id', '=', world.proj1)
+      .execute();
+    const size = await stat(source);
+    const preview = (await invoke('backup.validate_restore', adminCtx, {
+      file: {
+        filename: 'backup.zip',
+        mimeType: 'application/zip',
+        path: source,
+        bytes: size.size,
+      },
+      scope_type: 'book',
+      scope_id: world.b1,
+    })) as { upload_id: string };
+    const started = (await invoke('backup.restore', adminCtx, {
+      upload_id: preview.upload_id,
+      scope_type: 'book',
+      scope_id: world.b1,
+      confirm: 'Release Handbook',
+    })) as { job_id: string };
+    let job = await waitJob(started.job_id);
+    for (let i = 0; i < 200 && job.status !== 'failed' && job.status !== 'succeeded'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      job = await waitJob(started.job_id);
+    }
+    expect(job.status).toBe('succeeded');
+    const jobRow = await handle.db
+      .selectFrom('restore_jobs')
+      .select(['tenant_id', 'target_type', 'target_id'])
+      .where('id', '=', started.job_id)
+      .executeTakeFirstOrThrow();
+    expect(jobRow.tenant_id).toBe(world.t1);
+    expect(jobRow.target_type).toBe('book');
+    expect(jobRow.target_id).toBe(world.b1);
+    const pages = await handle.db
+      .selectFrom('pages')
+      .select('id')
+      .where('book_id', '=', world.b1)
+      .execute();
+    expect(pages).toHaveLength(3);
   });
 });

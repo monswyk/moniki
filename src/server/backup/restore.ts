@@ -62,6 +62,51 @@ const ATTACHMENT_PREFIX = 'attachments/';
 /** The manifest is small by contract; cap the streaming read anyway. */
 const MANIFEST_MAX_BYTES = 4 * 1024 * 1024;
 
+/** Object-reference columns per entity (column, referenced entity key) — the
+ * same columns `entities.ts`/`archive.ts` use for the export traversal. The
+ * object-closure gate below instance scope requires every non-null reference
+ * to resolve inside the archive (spec 11 section 7 point 2; BR2 review round
+ * 2, fund 5). Deliberately not listed: `books.cover_attachment_id` (a display
+ * pointer the traversal never follows — a cover attachment outside the subtree
+ * is a legitimate export state) and the grant principals, which
+ * `checkPrincipalClosure` already closes. */
+const OBJECT_REFERENCE_COLUMNS: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> =
+  {
+    projects: [['organization_id', 'organizations']],
+    books: [['project_id', 'projects']],
+    chapters: [['book_id', 'books']],
+    pages: [
+      ['book_id', 'books'],
+      ['chapter_id', 'chapters'],
+      ['parent_page_id', 'pages'],
+    ],
+    page_versions: [['page_id', 'pages']],
+    comments: [
+      ['page_id', 'pages'],
+      ['parent_comment_id', 'comments'],
+    ],
+    attachments: [['page_id', 'pages']],
+  };
+
+/** `permissions.object_type` value -> entity key (the schema enum). */
+const PERMISSION_OBJECT_ENTITIES: Readonly<Record<string, string>> = {
+  organization: 'organizations',
+  project: 'projects',
+  book: 'books',
+};
+
+/** Per node scope type: the manifest target's root entity and the
+ * parent-reference columns of its root row. Those may point at the existing
+ * ancestor outside the archive (spec 11 section 7 point 5 recreates the node
+ * at `scope.path`'s parent); every other row must stay closed. */
+const ROOT_PARENT_REFS: Readonly<
+  Record<'organization' | 'project' | 'book', { entity: string; columns: readonly string[] }>
+> = {
+  organization: { entity: 'organizations', columns: [] },
+  project: { entity: 'projects', columns: ['organization_id'] },
+  book: { entity: 'books', columns: ['project_id'] },
+};
+
 /** Issues turn into the shared 400 shape; the path groups them for the UI
  * (card BR3 renders `archive` issues as plain-word validation errors). */
 function invalidRestore(issues: string[]): ValidationError {
@@ -137,16 +182,61 @@ export async function validateRestoreArchive(
   // tenant. The manifest is attacker-controlled bytes until this gate has
   // spoken, and the write binder in insertEntityFile/upsertGroups comes from
   // the row data, so the bound must be pinned here — before anything
-  // changes. It comes from the manifest's own scope: tenant scope names
-  // itself, node scopes name their tenant in `scope.path` (the services pin
-  // the chosen target to the manifest via requireTargetMatchesManifest).
-  // Legitimate BR1 archives never violate this: archive.ts reads node and
-  // tenant content exclusively through scoped(db, scopeTenant).
+  // changes. The reference tenant comes from the manifest's own scope: tenant
+  // scope names itself, node scopes name their tenant in `scope.path`. That
+  // claim is itself only trustworthy because the service layer verifies it
+  // against the database: requireRestorePermission pins the claimed tenant and
+  // [type, id] path against the resolved scope, in both handlers and in the
+  // job, before staging or execution (BR2 review round 2, fund 4);
+  // requireTargetMatchesManifest pins the chosen target to the manifest.
+  // Legitimate BR1 archives never violate any of this: archive.ts reads node
+  // and tenant content exclusively through scoped(db, scopeTenant).
   const scopeTenant = manifestTargetTenant(manifest);
   const problems: string[] = [];
   if (manifest.scope.type !== 'instance' && scopeTenant === null) {
     problems.push('the manifest path does not name the tenant this archive belongs to');
   }
+  // Object-closure collection (BR2 review round 2, fund 5; resolved after the
+  // file scan below). Below instance scope every object reference of a row
+  // must resolve to an object the archive itself carries; the ids and the
+  // references are gathered during the single streaming pass so memory stays
+  // at id-set size (spec 11 section 8).
+  const idsInArchive = new Map<string, Set<string>>();
+  const objectRefs: Array<{ where: string; label: string; targetKey: string; target: string }> = [];
+  const rootRef =
+    manifest.scope.type === 'organization' ||
+    manifest.scope.type === 'project' ||
+    manifest.scope.type === 'book'
+      ? ROOT_PARENT_REFS[manifest.scope.type]
+      : null;
+  const collectObjectRefs = (key: string, row: Record<string, unknown>, where: string): void => {
+    const rowId = row.id;
+    if (typeof rowId === 'string') {
+      const bucket = idsInArchive.get(key) ?? new Set<string>();
+      bucket.add(rowId);
+      idsInArchive.set(key, bucket);
+    }
+    const isRootRow = rootRef !== null && key === rootRef.entity && rowId === manifest.scope.id;
+    for (const [column, targetKey] of OBJECT_REFERENCE_COLUMNS[key] ?? []) {
+      if (isRootRow && rootRef!.columns.includes(column)) {
+        continue;
+      }
+      const target = row[column];
+      if (typeof target === 'string' && target.length > 0) {
+        objectRefs.push({ where, label: targetKey, targetKey, target });
+      }
+    }
+    if (key === 'permissions') {
+      const objectType = row.object_type;
+      const target = row.object_id;
+      if (typeof objectType === 'string' && typeof target === 'string' && target.length > 0) {
+        const targetKey = PERMISSION_OBJECT_ENTITIES[objectType];
+        if (targetKey !== undefined) {
+          objectRefs.push({ where, label: objectType, targetKey, target });
+        }
+      }
+    }
+  };
   // The manifest must declare exactly the archive's file entries.
   const declared = new Map<string, { bytes: number; sha256: string }>();
   for (const file of manifest.files) {
@@ -245,6 +335,7 @@ export async function validateRestoreArchive(
             );
           }
         }
+        collectObjectRefs(entity.key, checked.row, `"${file.path}" line ${lines}`);
       }
     };
     try {
@@ -286,6 +377,26 @@ export async function validateRestoreArchive(
   }
   if (problems.length > 0) {
     throw invalidRestore(problems);
+  }
+  // Object-closure gate (spec 11 section 7 point 2; BR2 review round 2,
+  // fund 5): below instance scope every object reference of an archive row
+  // must resolve to an object the archive itself carries. A legitimate BR1
+  // export satisfies this by construction — archive.ts reads grants only via
+  // `grantObjectSubs` (the scope node and its subtree) and content only via
+  // `bookIdSub`/`pageIdSub` — while a crafted row could otherwise plant a
+  // grant or content row onto an object outside the replaced subtree. Only
+  // the manifest target's own root row keeps its parent reference (section 7
+  // point 5 recreates it at the recorded ancestor).
+  const closureProblems: string[] = [];
+  for (const ref of objectRefs) {
+    if (!(idsInArchive.get(ref.targetKey)?.has(ref.target) ?? false)) {
+      closureProblems.push(
+        `${ref.where} references ${ref.label} "${ref.target}", which the archive never contains`,
+      );
+    }
+  }
+  if (closureProblems.length > 0) {
+    throw invalidRestore([...new Set(closureProblems)].slice(0, 20));
   }
   // Membership and grant rows must resolve against the principals the
   // archive itself exports (spec 11 section 4 guarantees that closure on
