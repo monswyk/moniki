@@ -210,6 +210,17 @@ export function PageEditor({
   );
   const editor = useEditor(
     {
+      // Card B2: tiptap creates the Editor during render by default, and the
+      // collaboration-caret plugin writes local presence into the ydoc
+      // awareness as part of that creation. The awareness 'update' event
+      // fires synchronously, so useCollab's listener ran its setPeers state
+      // update (owned by PageView) while PageEditor was still rendering —
+      // React's "Cannot update a component while rendering a different
+      // component" warning on every page mount. tiptap's documented escape
+      // hatch moves editor creation into an effect, keeping every boot side
+      // effect outside the render phase; the extra frame with
+      // `editor === null` renders nothing (see the null guard below).
+      immediatelyRender: false,
       autofocus: false,
       editable: true,
       extensions: fullExtensions,

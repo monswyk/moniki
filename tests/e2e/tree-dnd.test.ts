@@ -111,13 +111,6 @@ beforeEach(async () => {
   fixture = await freshFixture();
 }, 240_000);
 
-/**
- * Pre-existing app defect unrelated to card B1: mounting a page route logs a
- * React "setState during render" warning (measured before any drag happens).
- * The console gate ignores exactly this line; a follow-up card covers it.
- */
-const KNOWN_MOUNT_WARNING = /Cannot update a component .* while rendering/;
-
 /** Tags of elements that a browser-native dragstart reached in this page. */
 async function nativeDragstarts(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -150,6 +143,20 @@ async function chapterOf(f: Fixture, pageId: string): Promise<Record<string, unk
 }
 
 describe('tree drag & drop in a real browser', () => {
+  test('mounting a page route logs no console errors', async () => {
+    // Card B2: the page route used to log a React render-phase warning
+    // ("Cannot update a component (`PageView`) while rendering a different
+    // component (`PageEditor`)") on every mount — the collaboration caret
+    // wrote ydoc awareness while tiptap created the Editor during render.
+    const f = fixture!;
+    await openPageUrl(f, f.env.world.p1);
+    // The warning fired as the editor booted, so wait for the editor itself,
+    // then let late collab/console noise settle before reading the gate.
+    await f.page.waitForSelector('[data-testid="page-editor"]', { timeout: 15_000 });
+    await f.page.waitForTimeout(500);
+    expect(f.consoleErrors, f.consoleErrors.join('\n')).toEqual([]);
+  }, 90_000);
+
   test('moves a page into another chapter', async () => {
     const f = fixture!;
     const w = f.env.world;
@@ -192,7 +199,9 @@ describe('tree drag & drop in a real browser', () => {
     expect(stored.parent_page_id).toBeNull();
     // card B1 regression witness: the tree drag never reaches native DnD.
     expect(await nativeDragstarts(f.page)).toEqual([]);
-    const surprises = f.consoleErrors.filter((line) => !KNOWN_MOUNT_WARNING.test(line));
+    // Card B2 made this gate strict again: the page-mount React
+    // render-phase warning is fixed, so no console line is ignored.
+    const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 90_000);
 
@@ -238,7 +247,9 @@ describe('tree drag & drop in a real browser', () => {
     expect(stored.book_id).toBe(w.bk1);
     // card B1 regression witness: the tree drag never reaches native DnD.
     expect(await nativeDragstarts(f.page)).toEqual([]);
-    const surprises = f.consoleErrors.filter((line) => !KNOWN_MOUNT_WARNING.test(line));
+    // Card B2 made this gate strict again: the page-mount React
+    // render-phase warning is fixed, so no console line is ignored.
+    const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 90_000);
 
@@ -284,7 +295,9 @@ describe('tree drag & drop in a real browser', () => {
     expect(pos.get(w.p2)!).toBeLessThan(pos.get(w.p1)!);
     // card B1 regression witness: the tree drag never reaches native DnD.
     expect(await nativeDragstarts(f.page)).toEqual([]);
-    const surprises = f.consoleErrors.filter((line) => !KNOWN_MOUNT_WARNING.test(line));
+    // Card B2 made this gate strict again: the page-mount React
+    // render-phase warning is fixed, so no console line is ignored.
+    const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 90_000);
 
@@ -321,7 +334,9 @@ describe('tree drag & drop in a real browser', () => {
     expect(stored.parent_page_id).toBe(w.p1);
     // card B1 regression witness: the tree drag never reaches native DnD.
     expect(await nativeDragstarts(f.page)).toEqual([]);
-    const surprises = f.consoleErrors.filter((line) => !KNOWN_MOUNT_WARNING.test(line));
+    // Card B2 made this gate strict again: the page-mount React
+    // render-phase warning is fixed, so no console line is ignored.
+    const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 90_000);
 
@@ -348,7 +363,9 @@ describe('tree drag & drop in a real browser', () => {
     expect(rowAt(rows, w.p1).depth).toBe(rowAt(rows, w.c1).depth + 1);
     // card B1 regression witness: the tree drag never reaches native DnD.
     expect(await nativeDragstarts(f.page)).toEqual([]);
-    const surprises = f.consoleErrors.filter((line) => !KNOWN_MOUNT_WARNING.test(line));
+    // Card B2 made this gate strict again: the page-mount React
+    // render-phase warning is fixed, so no console line is ignored.
+    const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 90_000);
 
@@ -381,7 +398,9 @@ describe('tree drag & drop in a real browser', () => {
     expect(rowAt(rows, w.p1).depth).toBe(rowAt(rows, w.c1).depth + 1);
     // card B1 regression witness: the tree drag never reaches native DnD.
     expect(await nativeDragstarts(f.page)).toEqual([]);
-    const surprises = f.consoleErrors.filter((line) => !KNOWN_MOUNT_WARNING.test(line));
+    // Card B2 made this gate strict again: the page-mount React
+    // render-phase warning is fixed, so no console line is ignored.
+    const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 90_000);
 });
