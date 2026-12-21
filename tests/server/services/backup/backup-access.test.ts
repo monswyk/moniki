@@ -109,6 +109,7 @@ beforeAll(async () => {
     runtime: {
       storage: new FsStorage(world.dataDir),
       maxUploadBytes: 10 * 1024 * 1024,
+      restoreMaxBytes: 2048 * 1024 * 1024,
       baseUrl: 'https://wiki.example.com',
       dataDir: world.dataDir,
     },

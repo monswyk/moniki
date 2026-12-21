@@ -49,6 +49,10 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
         },
       },
       maxUploadBytes: 50 * 1024 * 1024,
+      // Restore uploads (card BR2): the default mirrors the production
+      // default of MONIKI_RESTORE_MAX_MB; file-cap behaviour is asserted in
+      // the restore tests with deliberately small caps.
+      restoreMaxBytes: 2048 * 1024 * 1024,
       baseUrl: 'https://wiki.example.com',
       // Never touched: the stub storage above rejects every operation, and
       // no unit-level service uses the materialised-backup path.

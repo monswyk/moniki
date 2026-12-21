@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moniki.example/schema/backup/users.schema.json",
+  "title": "Moniki backup entity line: users",
+  "description": "One NDJSON line of data/users.ndjson (table `users`, docs/spec/11-backup-restore.md). Sensitive: contains Argon2id password hashes (spec 11 section 5). Instance-wide table, no tenant_id.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "email": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "password_hash": {
+      "type": "string"
+    },
+    "locale": {
+      "type": "string",
+      "maxLength": 10
+    },
+    "is_instance_admin": {
+      "type": "boolean"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "email",
+    "name",
+    "password_hash",
+    "locale",
+    "is_instance_admin",
+    "created_at",
+    "updated_at"
+  ]
+}

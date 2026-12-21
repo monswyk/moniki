@@ -15,6 +15,7 @@ import { registerServiceRoutes, type BuildContext } from './http/routes.js';
 import { engineChecker } from './permissions/engine.js';
 import { attachmentServices } from './services/attachments/attachments.js';
 import { backupServices } from './services/backup/backup.js';
+import { backupRestoreServices } from './services/backup/restore.js';
 import { fontServices } from './services/fonts/fonts.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
@@ -51,19 +52,31 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   // must not quietly store attachments somewhere else (card 21).
   const storage = createStorage(config);
   const maxUploadBytes = config.maxUploadMb * 1024 * 1024;
+  const restoreMaxBytes = config.restoreMaxMb * 1024 * 1024;
   const app = Fastify({
     loggerInstance: createLogger(config),
     // JSON bodies also carry MCP-style base64 uploads, so the body cap fits
     // the encoded form of MAX_UPLOAD_MB plus slack for the surrounding JSON.
-    bodyLimit: Math.ceil((maxUploadBytes * 4) / 3) + 1024 * 1024,
+    // Restore archives stream in as multipart form data (card BR2), so the
+    // cap also has to fit MONIKI_RESTORE_MAX_MB bytes plus form overhead.
+    bodyLimit: Math.max(
+      Math.ceil((maxUploadBytes * 4) / 3) + 1024 * 1024,
+      restoreMaxBytes + 4 * 1024 * 1024,
+    ),
   });
   // Multipart uploads (card 21). The route re-checks the cap while reading,
   // so the plugin limit is defence in depth; `files: 3` covers the
   // biggest named-part upload (card U10 fonts: heading, body, code), and
-  // the attachment route simply uses one of them.
+  // the attachment route simply uses one of them. The plugin's per-file cap
+  // is the larger of the two upload limits because each route enforces its
+  // own precise one while streaming (docs/spec/11 section 8).
   app.register(multipart, {
     throwFileSizeLimit: false,
-    limits: { fileSize: maxUploadBytes, files: 3, fields: 8 },
+    limits: {
+      fileSize: Math.max(maxUploadBytes, restoreMaxBytes),
+      files: 3,
+      fields: 8,
+    },
   });
   // The web client changes how 404s are answered (SPA fallback), so the
   // static registration must happen before i18n installs its 404 handler.
@@ -128,6 +141,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     ...attachmentServices,
     ...fontServices,
     ...backupServices,
+    ...backupRestoreServices,
     ...(deps.extraServices ?? []),
   ]) {
     registry.register(service);
@@ -148,6 +162,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
       maxUploadBytes,
       baseUrl: config.baseUrl.replace(/\/+$/, ''),
       dataDir: config.dataDir,
+      restoreMaxBytes,
     },
   });
 

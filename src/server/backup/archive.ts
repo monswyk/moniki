@@ -70,21 +70,21 @@ async function* pagedRows(makeQuery: () => AnyQb): AsyncGenerator<Record<string,
   }
 }
 
-/**
- * Produces the byte generator and (for the MCP branch) writes the archive to
- * a file under the data directory. Both share the same generator, so an HTTP
- * download and a materialised MCP file are byte-identical.
- */
-export async function* generateBackupArchive(
-  input: BackupArchiveInput,
-): AsyncGenerator<Buffer, BackupManifest> {
-  const { db, storage, scope, createdBy, createdMs } = input;
-  const scopeId = scope.id;
-  const nodeScoped =
-    scope.type === 'organization' || scope.type === 'project' || scope.type === 'book';
-  const tenantIds = scope.type === 'instance' ? await listTenantIds(db) : [scope.tenantId ?? ''];
-
+/** Subtree subqueries shared by the export scanner and the restore deleter
+ * so the rows a restore removes are exactly the rows an export of the same
+ * scope would contain (cards BR1/BR2, docs/spec/11 section 4). */
+export interface ScopeSubtreeSubs {
   /** Books inside the scope subtree (spec 11 section 4) as a subquery. */
+  bookIdSub: (eb: AnyEb) => AnyQb;
+  /** Pages inside the scope subtree (subpages included: they hang off books). */
+  pageIdSub: (eb: AnyEb) => AnyQb;
+  /** Permission grants covering the scope node and its subtree. */
+  grantObjectSubs: () => ((eb: AnyEb) => AnyQb)[];
+}
+
+export function buildScopeSubtreeSubs(scope: ResolvedBackupScope): ScopeSubtreeSubs {
+  const scopeId = scope.id;
+
   const bookIdSub = (eb: AnyEb): AnyQb => {
     let query = eb
       .selectFrom('books')
@@ -101,7 +101,7 @@ export async function* generateBackupArchive(
     }
     return query;
   };
-  /** Pages inside the scope subtree (subpages included: they hang off books). */
+
   const pageIdSub = (eb: AnyEb): AnyQb =>
     eb
       .selectFrom('pages')
@@ -109,7 +109,6 @@ export async function* generateBackupArchive(
       .where('pages.tenant_id', '=', scope.tenantId)
       .where('pages.book_id', 'in', bookIdSub);
 
-  /** Permission grants covering the scope node and its subtree. */
   const grantObjectSubs = (): ((eb: AnyEb) => AnyQb)[] => {
     const subs: ((eb: AnyEb) => AnyQb)[] = [];
     if (scope.type === 'organization') {
@@ -140,6 +139,25 @@ export async function* generateBackupArchive(
     subs.push(bookIdSub);
     return subs;
   };
+
+  return { bookIdSub, pageIdSub, grantObjectSubs };
+}
+
+/**
+ * Produces the byte generator and (for the MCP branch) writes the archive to
+ * a file under the data directory. Both share the same generator, so an HTTP
+ * download and a materialised MCP file are byte-identical.
+ */
+export async function* generateBackupArchive(
+  input: BackupArchiveInput,
+): AsyncGenerator<Buffer, BackupManifest> {
+  const { db, storage, scope, createdBy, createdMs } = input;
+  const scopeId = scope.id;
+  const nodeScoped =
+    scope.type === 'organization' || scope.type === 'project' || scope.type === 'book';
+  const tenantIds = scope.type === 'instance' ? await listTenantIds(db) : [scope.tenantId ?? ''];
+
+  const { bookIdSub, pageIdSub, grantObjectSubs } = buildScopeSubtreeSubs(scope);
 
   // For node scopes the users/groups to export are the referenced ones
   // (grants, authors, comment authors — spec 11 section 4). The id sets are
@@ -391,7 +409,7 @@ async function listTenantIds(db: Kysely<Database>): Promise<string[]> {
   }
 }
 
-const AUTHOR_COLUMNS: ReadonlyArray<readonly [string, string]> = [
+export const AUTHOR_COLUMNS: ReadonlyArray<readonly [string, string]> = [
   ['organizations', 'created_by'],
   ['organizations', 'updated_by'],
   ['projects', 'created_by'],

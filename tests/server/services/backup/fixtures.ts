@@ -43,6 +43,7 @@ export interface BackupWorld {
   bX: string;
   c1: string;
   c2: string;
+  c4: string;
   p1: string;
   p1c: string;
   p2: string;
@@ -83,6 +84,7 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
     bX: newId(),
     c1: newId(),
     c2: newId(),
+    c4: newId(),
     p1: newId(),
     p1c: newId(),
     p2: newId(),
@@ -116,6 +118,7 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
     bX,
     c1,
     c2,
+    c4,
     p1,
     p1c,
     p2,
@@ -270,6 +273,7 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
   for (const [tenantId, cid, book, title, by] of [
     [t1, c1, b1, 'Getting Started', u1],
     [t1, c2, b2, 'Second Chapter', u2],
+    [t1, c4, b4, 'Setup', u1],
   ] as const) {
     await scoped(db, tenantId)
       .insertInto('chapters', {
@@ -308,7 +312,10 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
     [t1, p1c, b1, c1, 'install-notes', 'Install Notes', u2, p1, null, null],
     [t1, p2, b2, c2, 'draft-page', 'Draft Page', u2, null, '{}', null],
     [t1, p3, b1, c1, 'old-deleted', 'Old Deleted', u1, null, '{}', T0],
-    [t1, p4, b4, c1, 'doomed', 'Doomed Page', u1, null, '{}', null],
+    // p4 lives in b4 (deleted with the project round trip) — its chapter must
+    // belong to b4 as well, otherwise deleting b1's chapters would cascade it
+    // away long before any restore could observe it.
+    [t1, p4, b4, c4, 'doomed', 'Doomed Page', u1, null, '{}', null],
     [t2, pX, bX, null, 'globex-page', 'Globex Page', u3, null, '{}', null],
   ];
   for (const [

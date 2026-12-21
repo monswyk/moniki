@@ -271,6 +271,7 @@ describe('migration 0002_content up/down', () => {
       '0004_preferences',
       '0005_custom_fonts',
       '0006_invitations',
+      '0007_restore_jobs',
     ]);
     const tables = await tableNames(db);
     for (const table of CONTENT_TABLES) {
@@ -281,10 +282,11 @@ describe('migration 0002_content up/down', () => {
       expect(indexes).toContain(index);
     }
 
-    // Down 0006, 0005, 0004, 0003 and 0002: identity tables survive.
+    // Down 0007 through 0002: identity tables survive.
     const down = await createMigrator(db, handle.schemaName).migrateTo('0001_identity');
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.migrationName)).toEqual([
+      '0007_restore_jobs',
       '0006_invitations',
       '0005_custom_fonts',
       '0004_preferences',
@@ -306,6 +308,7 @@ describe('migration 0002_content up/down', () => {
       '0004_preferences',
       '0005_custom_fonts',
       '0006_invitations',
+      '0007_restore_jobs',
     ]);
     const afterUp = await tableNames(db);
     for (const table of CONTENT_TABLES) {

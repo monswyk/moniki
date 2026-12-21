@@ -69,6 +69,7 @@ describe('migrateToLatest', () => {
       '0004_preferences',
       '0005_custom_fonts',
       '0006_invitations',
+      '0007_restore_jobs',
     ]);
     const names = await tableNames(db);
     for (const table of IDENTITY_TABLES) {
@@ -78,6 +79,7 @@ describe('migrateToLatest', () => {
     const down = await createMigrator(db, handle.schemaName).migrateTo(NO_MIGRATIONS);
     expect(down.error).toBeUndefined();
     expect(down.results?.map((r) => r.status)).toEqual([
+      'Success',
       'Success',
       'Success',
       'Success',
@@ -102,7 +104,7 @@ describe('migrateToLatest', () => {
       schema: handle.schemaName,
     });
     expect(second).toEqual([]);
-    expect(await countRows(handle.db, 'kysely_migration')).toBe(6);
+    expect(await countRows(handle.db, 'kysely_migration')).toBe(7);
 
     await handle.destroy();
   });
@@ -120,10 +122,11 @@ describe('migrateToLatest', () => {
       'applied migration 0004_preferences',
       'applied migration 0005_custom_fonts',
       'applied migration 0006_invitations',
+      'applied migration 0007_restore_jobs',
     ]);
 
     await migrateToLatest(handle.db, { kind: handle.kind, log, schema: handle.schemaName });
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
 
     await handle.destroy();
   });

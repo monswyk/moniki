@@ -38,6 +38,9 @@ export interface AppConfig {
   dataDir: string;
   /** Upload size cap in megabytes (MAX_UPLOAD_MB, default 50). */
   maxUploadMb: number;
+  /** Restore upload cap in megabytes (MONIKI_RESTORE_MAX_MB, default 2048,
+   * docs/spec/11 section 8). */
+  restoreMaxMb: number;
   /** Loaded collaboration documents before the LRU memory guard evicts
    * (COLLAB_MAX_DOCS, default 200; docs/spec/01 "Resource targets"). */
   maxCollabDocs: number;
@@ -108,6 +111,14 @@ const envSchema = z
         error: 'must be an integer of at least 1',
       })
       .default('50'),
+    // Name fixed by docs/spec/11 section 8 (BR2): bounds the restore upload
+    // body and the total uncompressed bytes of one archive.
+    MONIKI_RESTORE_MAX_MB: z
+      .string()
+      .refine((value) => /^\d+$/.test(value) && Number(value) >= 1, {
+        error: 'must be an integer of at least 1',
+      })
+      .default('2048'),
     COLLAB_MAX_DOCS: z
       .string()
       .refine((value) => /^\d+$/.test(value) && Number(value) >= 1, {
@@ -233,6 +244,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     logLevel: data.LOG_LEVEL,
     dataDir: data.DATA_DIR,
     maxUploadMb: Number(data.MAX_UPLOAD_MB),
+    restoreMaxMb: Number(data.MONIKI_RESTORE_MAX_MB),
     maxCollabDocs: Number(data.COLLAB_MAX_DOCS),
   };
 

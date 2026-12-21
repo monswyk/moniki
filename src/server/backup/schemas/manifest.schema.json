@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moniki.example/schema/backup/manifest.schema.json",
+  "title": "Moniki backup manifest",
+  "description": "manifest.json of a Moniki backup ZIP (docs/spec/11-backup-restore.md section 2.1).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Backup format version; Moniki writes the current version (1) and restores every version >= 1 up to the current one."
+    },
+    "moniki_version": {
+      "type": "string",
+      "description": "Moniki version that produced the backup."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "created_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "email"]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["instance", "tenant", "organization", "project", "book"]
+        },
+        "id": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Id of the scope node; null for instance scope."
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "array",
+          "description": "Ancestors root->parent; empty for instance scope.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": ["tenant", "organization", "project", "book"]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "id", "name"]
+          }
+        }
+      },
+      "required": ["type", "id", "name", "path"]
+    },
+    "entities": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Row count per entity file (0 allowed); authoritative counts.",
+      "properties": {
+        "tenants": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "users": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tenant_members": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "groups": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "group_members": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "permissions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "organizations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "projects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "books": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "chapters": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "page_versions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "comments": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attachments": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "minProperties": 1
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every ZIP entry except manifest.json itself.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(data/[a-z_]+\\.ndjson|attachments/[0-9a-f-]{36}/[^/]+)$"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Uncompressed size."
+          },
+          "records": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Line count for data files; null for attachment entries."
+          }
+        },
+        "required": ["path", "sha256", "bytes", "records"]
+      }
+    }
+  },
+  "required": [
+    "format_version",
+    "moniki_version",
+    "created_at",
+    "created_by",
+    "scope",
+    "entities",
+    "files"
+  ]
+}

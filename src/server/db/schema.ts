@@ -251,6 +251,35 @@ export interface ImportJobsTable extends CommonColumns {
 }
 
 /**
+ * Restore job bookkeeping (card BR2, docs/spec/11 section 7). Shaped after
+ * `import_jobs`; `tenant_id` and `target_id` are NULL for an instance-scope
+ * restore, `stage` tracks the progress within a running job (validating,
+ * backing_up, replacing, finalizing), and `counts_json` carries per-entity
+ * insert counts as JSON text.
+ */
+export interface RestoreJobsTable {
+  id: string;
+  tenant_id: Nullable<string>;
+  /** Scope type of the restore target; validated in code. */
+  target_type: string;
+  /** Polymorphic target id, like permissions.object_id: no foreign key. */
+  target_id: Nullable<string>;
+  /** Job lifecycle state: queued/running/succeeded/failed. */
+  status: string;
+  /** Current phase within a running job (docs/spec/11 section 7 order). */
+  stage: string;
+  /** Human-readable progress/error log as text. */
+  log: Nullable<string>;
+  /** JSON text: per-entity insert counts plus created users/groups. */
+  counts_json: Nullable<string>;
+  /** File name of the automatic pre-restore export, if one was taken. */
+  pre_restore_backup: Nullable<string>;
+  created_by: Nullable<string>;
+  created_at: number;
+  updated_at: number;
+}
+
+/**
  * Personal preferences (card U3). Not a common-columns table: `user_id` is
  * the primary key and preferences follow the user across tenants.
  * `tenant_id` is provenance only (the tenant the row was last written from),
@@ -347,6 +376,7 @@ export interface Database {
   templates: TemplatesTable;
   addons: AddonsTable;
   import_jobs: ImportJobsTable;
+  restore_jobs: RestoreJobsTable;
   user_preferences: UserPreferencesTable;
   tenant_settings: TenantSettingsTable;
   custom_fonts: CustomFontsTable;

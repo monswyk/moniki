@@ -8,5 +8,7 @@
   "conflict": "Conflicts with the current state",
   "invalidMoveTarget": "This node cannot be moved to that target",
   "tooManyAttempts": "Too many failed attempts. Try again later.",
-  "fileTooLarge": "The file exceeds the upload limit."
+  "fileTooLarge": "The file exceeds the upload limit.",
+  "restoreParentMissing": "The original location of the restored node no longer exists. Restore its parent first.",
+  "restoreBusy": "Another restore is still running. Try again once it has finished."
 }

@@ -23,6 +23,7 @@ stderr (variable name and reason, never the value itself) and the process exits 
 | `LOG_LEVEL` | no | `info` | Log level: `fatal`, `error`, `warn`, `info`, `debug` or `trace`. |
 | `DATA_DIR` | no | `/data` | Data directory for uploads and the SQLite database. The Docker image runs as uid 1000: the directory (or the host path mapped to `/data`) must be writable by uid 1000, otherwise startup fails with `unable to open database file` — see [installation.md](installation.md). |
 | `MAX_UPLOAD_MB` | no | `50` | Upload size cap per attachment file in megabytes (integer ≥ 1). Oversized uploads answer `413`. |
+| `MONIKI_RESTORE_MAX_MB` | no | `2048` | Upload size cap for restore archives in megabytes (integer ≥ 1), enforced while streaming the upload (docs/spec/11 section 8). Oversized restore uploads answer `413`. |
 | `COLLAB_MAX_DOCS` | no | `200` | Collaboration documents held in memory at once (integer ≥ 1). Above the limit the least recently used document without a connected editor is stored and evicted; unloaded documents are re-read from the database on the next connection (docs/spec/01 "Resource targets"). |
 
 `MONIKI_ADMIN_EMAIL` and `MONIKI_ADMIN_PASSWORD` must be set together or not at all. `S3_*`

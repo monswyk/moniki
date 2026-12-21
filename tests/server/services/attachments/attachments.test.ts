@@ -706,6 +706,7 @@ describe('attachments through the service pipeline (MCP shape)', () => {
       runtime: {
         storage: new FsStorage(world.dataDir),
         maxUploadBytes: 50 * 1024 * 1024,
+        restoreMaxBytes: 2048 * 1024 * 1024,
         baseUrl: 'https://wiki.example.com',
         dataDir: world.dataDir,
       },

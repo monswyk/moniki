@@ -215,3 +215,40 @@ export function serializeRow(
   }
   return out;
 }
+
+/** Raised for a timestamp an archive states but the database cannot hold;
+ * message is plain English for the restore error surface (card BR3). */
+export class BackupRowValueError extends Error {}
+
+/**
+ * Inverse of `serializeRow`: turns one schema-validated backup row back into
+ * insertable column values — ISO strings back to epoch milliseconds, parsed
+ * JSON values back to stored JSON text (the columns are TEXT). Unknown keys
+ * cannot appear: the entity schemas use `additionalProperties: false`, so
+ * `deserializeRow` runs strictly after schema validation.
+ */
+export function deserializeRow(
+  entity: BackupEntityDef,
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [column, kind] of entity.columns) {
+    const value = row[column];
+    if (value === null || value === undefined) {
+      out[column] = null;
+    } else if (kind === 'iso') {
+      const ms = Date.parse(String(value));
+      if (!Number.isFinite(ms)) {
+        throw new BackupRowValueError(
+          `${entity.key}.${column} is not a valid timestamp: "${String(value)}"`,
+        );
+      }
+      out[column] = ms;
+    } else if (kind === 'json') {
+      out[column] = typeof value === 'string' ? value : JSON.stringify(value);
+    } else {
+      out[column] = value;
+    }
+  }
+  return out;
+}

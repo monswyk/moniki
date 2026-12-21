@@ -60,6 +60,51 @@ export function peekLoadedDocumentNames(): string[] {
   return bound === null ? [] : [...bound.server.hocuspocus.documents.keys()];
 }
 
+/** How often `discardLiveDocuments` retries an unload while the document is
+ * still busy (store debouncer or save mutex); mirrors the retry loop of the
+ * idle unload in server.ts. */
+const UNLOAD_RETRIES = 60;
+const UNLOAD_RETRY_MS = 50;
+
+/**
+ * Drop the live documents of the given pages (card BR2, docs/spec/11
+ * section 7 point 6): connected editors are disconnected, pending stores are
+ * flushed and the in-memory documents are unloaded, so the next editor
+ * session starts from the restored database state instead of a stale live
+ * copy. Never throws: a document that refuses to unload after the retry
+ * budget is left alone (its data is already correct on disk).
+ */
+export async function discardLiveDocuments(pageIds: string[]): Promise<number> {
+  const live = bound;
+  if (live === null || pageIds.length === 0) {
+    return 0;
+  }
+  const core = live.server.hocuspocus;
+  const names = pageIds.map(pageDocumentName);
+  const loaded = names.filter((name) => core.documents.has(name));
+  if (loaded.length === 0) {
+    return 0;
+  }
+  for (const name of loaded) {
+    core.closeConnections(name);
+  }
+  await core.flushPendingStores();
+  for (const name of loaded) {
+    for (let attempt = 0; attempt < UNLOAD_RETRIES; attempt += 1) {
+      const document = core.documents.get(name);
+      if (document === undefined) {
+        break;
+      }
+      await core.unloadDocument(document);
+      if (!core.documents.has(name)) {
+        break;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, UNLOAD_RETRY_MS));
+    }
+  }
+  return loaded.length;
+}
+
 /** `pg` returns Buffer, better-sqlite3 Buffer or Uint8Array depending on build. */
 function asUint8(value: Uint8Array): Uint8Array {
   return Buffer.isBuffer(value)

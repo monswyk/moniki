@@ -58,6 +58,10 @@ export interface ServiceRuntime {
   /** Root of the managed data directory (DATA_DIR); the backup services
    * materialise MCP exports under `<dataDir>/backups/` (card BR1). */
   dataDir: string;
+  /** Restore upload size cap in bytes (MONIKI_RESTORE_MAX_MB); bounds both
+   * the request body and the total uncompressed bytes of one archive
+   * (docs/spec/11 section 8, card BR2). */
+  restoreMaxBytes: number;
 }
 
 /** The caller identity part of a ServiceContext. */
@@ -115,6 +119,13 @@ export interface HttpBinding {
    * under their field name, text fields become string values (card U10
    * `fonts.upload` with heading/body/code parts). */
   multipartNamed?: boolean;
+  /** Together with `multipart`: the single file part is streamed to a
+   * temporary file instead of being buffered in memory; the service input
+   * carries `{ filename, mimeType, path, bytes }` and the service takes
+   * ownership of the file (it must delete it when done). The cap is
+   * `runtime.restoreMaxBytes` — used by `backup.validate_restore`, whose
+   * limit is `MONIKI_RESTORE_MAX_MB` (docs/spec/11 sections 7 and 8). */
+  multipartToTemp?: boolean;
   /** The service returns `{ headers, stream }` and the route answers with
    * those headers and that stream instead of a JSON body (card 21). */
   stream?: boolean;

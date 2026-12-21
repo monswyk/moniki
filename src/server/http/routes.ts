@@ -7,6 +7,11 @@ import type {
 } from 'fastify';
 import type { TFunction } from 'i18next';
 import type { Kysely } from 'kysely';
+import { randomUUID } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { mkdir, rm } from 'node:fs/promises';
+import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 // Pulls in the @fastify/multipart request augmentation (request.file()).
@@ -95,6 +100,10 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('errors:fileTooLarge');
     case 'invalid_invitation':
       return t('auth:invalidInvitation');
+    case 'restore_parent_missing':
+      return t('errors:restoreParentMissing');
+    case 'restore_busy':
+      return t('errors:restoreBusy');
   }
 }
 
@@ -167,6 +176,78 @@ async function readMultipartFile(
   return { filename: part.filename, mimeType: part.mimetype, data: Buffer.concat(chunks) };
 }
 
+/**
+ * Streams the single file part of a multipart request into `tempPath` instead
+ * of buffering it (card BR2: restore archives are capped by
+ * MONIKI_RESTORE_MAX_MB, far above what may sit in memory). The cap is
+ * enforced while streaming, so an oversized body is cut off early and the
+ * partial file is removed. On success the service owns the file.
+ */
+async function streamPartToTemp(
+  part: MultipartFile,
+  maxBytes: number,
+  tempPath: string,
+): Promise<{ filename: string; mimeType: string; path: string; bytes: number }> {
+  await mkdir(dirname(tempPath), { recursive: true });
+  const out = createWriteStream(tempPath);
+  let total = 0;
+  let oversized = false;
+  try {
+    for await (const chunk of part.file) {
+      total += (chunk as Buffer).length;
+      if (total > maxBytes) {
+        oversized = true;
+        part.file.destroy();
+        break;
+      }
+      if (!out.write(chunk as Buffer)) {
+        await once(out, 'drain');
+      }
+    }
+    // The plugin applies its own fileSize limit by truncating the stream; a
+    // truncated read means the body exceeded the cap as well.
+    if (part.file.truncated) {
+      oversized = true;
+    }
+  } finally {
+    out.end();
+    await once(out, 'close');
+  }
+  if (oversized) {
+    await rm(tempPath, { force: true }).catch(() => undefined);
+    throw new FileTooLargeError();
+  }
+  return { filename: part.filename, mimeType: part.mimetype, path: tempPath, bytes: total };
+}
+
+/** The restore validate upload carries the archive plus its target fields
+ * (`scope_type`, `scope_id`) in one multipart body: the file is streamed to
+ * `tempPath` under MONIKI_RESTORE_MAX_MB, every text field arrives as its
+ * string value. */
+async function readMultipartTempUpload(
+  request: FastifyRequest,
+  maxBytes: number,
+  tempPath: string,
+): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  let file: { filename: string; mimeType: string; path: string; bytes: number } | undefined;
+  for await (const part of request.parts()) {
+    if (part.type === 'file') {
+      if (file !== undefined) {
+        throw new ValidationError([{ path: 'file', message: 'exactly one file part is expected' }]);
+      }
+      file = await streamPartToTemp(part, maxBytes, tempPath);
+      out[part.fieldname] = file;
+    } else if (typeof part.value === 'string') {
+      out[part.fieldname] = part.value;
+    }
+  }
+  if (file === undefined) {
+    throw new ValidationError([{ path: 'file', message: 'A multipart file part is required' }]);
+  }
+  return out;
+}
+
 /** Reads a multipart body whose file parts carry meaning through their field
  * name (card U10): every file part becomes `{ filename, mimeType, data }`
  * under its field name, every text field its string value. File sizes are
@@ -216,6 +297,7 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
     maxUploadBytes: 0,
     baseUrl: '',
     dataDir: '',
+    restoreMaxBytes: 0,
   };
   const registered: string[] = [];
 
@@ -239,7 +321,17 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
             def.http!.multipart === true
               ? def.http!.multipartNamed === true
                 ? await readMultipartNamedParts(request, runtime.maxUploadBytes)
-                : { file: await readMultipartFile(request, runtime.maxUploadBytes) }
+                : def.http!.multipartToTemp === true
+                  ? // Staging lives next to the restore upload directory so
+                    // the service can rename without a cross-device copy and
+                    // one sweep covers leftovers from failed requests
+                    // (docs/spec/11 section 7 point 1).
+                    await readMultipartTempUpload(
+                      request,
+                      runtime.restoreMaxBytes,
+                      join(runtime.dataDir, 'backups', 'incoming', `.upload-${randomUUID()}.zip`),
+                    )
+                  : { file: await readMultipartFile(request, runtime.maxUploadBytes) }
               : typeof request.body === 'object' && request.body !== null
                 ? (request.body as object)
                 : {};

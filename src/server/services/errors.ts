@@ -23,7 +23,9 @@ export type ServiceErrorCode =
   | 'key_taken'
   | 'invalid_move_target'
   | 'file_too_large'
-  | 'invalid_invitation';
+  | 'invalid_invitation'
+  | 'restore_parent_missing'
+  | 'restore_busy';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -172,6 +174,23 @@ export class FileTooLargeError extends ServiceError {
 export class InvalidInvitationError extends ServiceError {
   constructor(message = 'The invitation link is invalid, expired or has been used') {
     super(message, 400, 'invalid_invitation');
+  }
+}
+
+/** A restore whose scope node is gone would have to be recreated, but the
+ * parent recorded in the manifest's `scope.path` does not exist either
+ * (HTTP 409, docs/spec/11 section 7 point 5). */
+export class RestoreParentMissingError extends ServiceError {
+  constructor(message = 'The original parent of the restored node does not exist') {
+    super(message, 409, 'restore_parent_missing');
+  }
+}
+
+/** Another restore job is already running on this instance; restores run
+ * strictly one at a time (HTTP 409, docs/spec/11 section 7). */
+export class RestoreBusyError extends ServiceError {
+  constructor(message = 'A restore is already running') {
+    super(message, 409, 'restore_busy');
   }
 }
 
