@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../../../src/server/services/registry.js';
 import { attachmentServices } from '../../../src/server/services/attachments/attachments.js';
+import { backupServices } from '../../../src/server/services/backup/backup.js';
 import { fontServices } from '../../../src/server/services/fonts/fonts.js';
 import { coreServices, systemInfoService } from '../../../src/server/services/system.js';
 
@@ -12,7 +13,12 @@ import { coreServices, systemInfoService } from '../../../src/server/services/sy
  */
 describe('MCP coverage', () => {
   const registry = createRegistry();
-  for (const service of [...coreServices, ...attachmentServices, ...fontServices]) {
+  for (const service of [
+    ...coreServices,
+    ...attachmentServices,
+    ...fontServices,
+    ...backupServices,
+  ]) {
     registry.register(service);
   }
 

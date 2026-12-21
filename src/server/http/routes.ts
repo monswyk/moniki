@@ -215,6 +215,7 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
     storage: unusedStorage(),
     maxUploadBytes: 0,
     baseUrl: '',
+    dataDir: '',
   };
   const registered: string[] = [];
 

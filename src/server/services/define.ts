@@ -55,6 +55,9 @@ export interface ServiceRuntime {
   maxUploadBytes: number;
   /** Public URL without a trailing slash (BASE_URL); builds absolute links. */
   baseUrl: string;
+  /** Root of the managed data directory (DATA_DIR); the backup services
+   * materialise MCP exports under `<dataDir>/backups/` (card BR1). */
+  dataDir: string;
 }
 
 /** The caller identity part of a ServiceContext. */

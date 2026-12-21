@@ -50,6 +50,9 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
       },
       maxUploadBytes: 50 * 1024 * 1024,
       baseUrl: 'https://wiki.example.com',
+      // Never touched: the stub storage above rejects every operation, and
+      // no unit-level service uses the materialised-backup path.
+      dataDir: '/tmp/moniki-test-data',
     },
     ...overrides,
   };

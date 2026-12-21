@@ -14,6 +14,7 @@ import { packageRoot, registerI18n } from './i18n.js';
 import { registerServiceRoutes, type BuildContext } from './http/routes.js';
 import { engineChecker } from './permissions/engine.js';
 import { attachmentServices } from './services/attachments/attachments.js';
+import { backupServices } from './services/backup/backup.js';
 import { fontServices } from './services/fonts/fonts.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
@@ -126,6 +127,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     ...coreServices,
     ...attachmentServices,
     ...fontServices,
+    ...backupServices,
     ...(deps.extraServices ?? []),
   ]) {
     registry.register(service);
@@ -145,6 +147,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
       storage,
       maxUploadBytes,
       baseUrl: config.baseUrl.replace(/\/+$/, ''),
+      dataDir: config.dataDir,
     },
   });
 
