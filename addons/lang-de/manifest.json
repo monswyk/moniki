@@ -1,0 +1,7 @@
+{
+  "type": "language",
+  "code": "de",
+  "name": "Deutsch",
+  "version": "1.0.0",
+  "moniki": ">=0.1.0"
+}

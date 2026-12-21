@@ -12,6 +12,7 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -374,17 +375,47 @@ export async function openE2eEnvironment(): Promise<E2eEnvironment> {
  */
 export async function buildWebBundle(outDir: string): Promise<void> {
   const root = process.cwd();
-  await execFileAsync(
-    process.execPath,
-    [
-      join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
-      'build',
-      '--outDir',
-      outDir,
-      '--emptyOutDir',
-    ],
-    { cwd: root, maxBuffer: 32 * 1024 * 1024 },
-  );
+  // Multiple e2e files build concurrently in one vitest run; two rollup
+  // processes at once under the full-gate load get the build killed
+  // (empty-stderr 'Command failed'), so one cross-process lock serialises
+  // the builds. A lock older than 3 minutes is treated as leaked.
+  const lock = join(root, 'node_modules', '.cache', 'moniki-e2e-build.lock');
+  mkdirSync(join(root, 'node_modules', '.cache'), { recursive: true });
+  const deadline = Date.now() + 10 * 60_000;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'EEXIST') {
+        throw error;
+      }
+      const ageMs = statSync(lock).mtimeMs > 0 ? Date.now() - statSync(lock).mtimeMs : 0;
+      if (ageMs > 180_000) {
+        rmSync(lock, { recursive: true, force: true });
+        continue;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`timed out waiting for the shared web-bundle lock ${lock}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  try {
+    await execFileAsync(
+      process.execPath,
+      [
+        join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+        'build',
+        '--outDir',
+        outDir,
+        '--emptyOutDir',
+      ],
+      { cwd: root, maxBuffer: 32 * 1024 * 1024 },
+    );
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
 }
 
 // --- browser helpers --------------------------------------------------------

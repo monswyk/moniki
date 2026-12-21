@@ -13,6 +13,7 @@ import {
 import type { NodeRef } from '../../shared/hierarchy/moveRules';
 import { api } from './client';
 import type {
+  BackupAccessResponse,
   Book,
   BookWithRole,
   Chapter,
@@ -584,5 +585,23 @@ export function useNodeMove(): UseMutationResult<NodeMoveResult, Error, MoveVari
     onSuccess: () => {
       invalidate();
     },
+  });
+}
+
+// --- Backup access (card BR3, spec 11 section 11) ----------------------------
+
+export const backupAccessQueryKey = ['backup', 'access'] as const;
+
+/**
+ * Which backup scopes the caller may pick. Drives both the «Backup» menu
+ * visibility (visible when at least one scope is allowed) and the
+ * selectable rows of the scope picker; the probe only ever answers for the
+ * authenticated caller, so caching it is safe.
+ */
+export function useBackupAccess(): UseQueryResult<BackupAccessResponse> {
+  return useQuery({
+    queryKey: backupAccessQueryKey,
+    queryFn: () => api<BackupAccessResponse>('/api/backup/access'),
+    staleTime: 30_000,
   });
 }

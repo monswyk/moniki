@@ -71,6 +71,21 @@ ZIP and restored again (REPLACE). That covers structure, pages, versions, commen
 attachments, users, groups and grants — never sessions, API tokens, invitation links or
 live editor state.
 
+Mechanics of the in-app path (spec 11, settings → Backup page):
+
+- **Who sees it**: the menu item appears for users with admin rights on at least one scope;
+  the picker tree offers instance/tenant nodes only to instance/tenant admins.
+- **Format**: a ZIP named `moniki-backup-<scope>-<name>-<UTC timestamp>.zip` containing
+  `manifest.json` (scope, path, creation date, Moniki version, counts), one NDJSON file per
+  table under `data/` and every attachment bit under `attachments/`.
+- **Restore**: the archive is uploaded (file picker or drag & drop), inspected before
+  anything changes (`/api/backup/validate`), and only applied after the target name is typed
+  in full. A restore first writes an automatic backup of the current state to
+  `<DATA_DIR>/backups/pre-restore/` (with the Compose default: `/data/backups/pre-restore/`)
+  and then replaces the scope atomically; the result message names that pre-restore file.
+- **Upload limit**: restore uploads are capped by `MONIKI_RESTORE_MAX_MB` (default 2048,
+  see [configuration](configuration.md)); oversized uploads are refused with HTTP 413.
+
 The operator-level backup below stays valid and is the only one that covers everything
 including sessions and tokens; a consistent backup has two parts — do both in one short
 maintenance window (stop the app container briefly) so database and files match:

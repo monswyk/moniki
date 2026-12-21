@@ -191,3 +191,62 @@ export function isPageContentEmpty(contentJson: string | null): boolean {
     return false;
   }
 }
+
+// --- Backup (card BR3, spec 11 section 11; mirrors the `backup.*` service
+// outputs of BR1/BR2) -------------------------------------------------------
+
+/** Scope selector accepted by every backup endpoint (spec 11 section 1). */
+export type BackupScopeType = 'instance' | 'tenant' | 'organization' | 'project' | 'book';
+
+/** A node the caller may back up (output of `backup.access`). */
+export interface BackupAccessNode {
+  type: 'organization' | 'project' | 'book';
+  id: string;
+  name: string;
+}
+
+export interface BackupAccessResponse {
+  instance: boolean;
+  tenant: boolean;
+  all: boolean;
+  nodes: BackupAccessNode[];
+  tenant_id: string | null;
+  tenant_name: string | null;
+}
+
+/** Summary of the archive manifest (output of `backup.validate`). */
+export interface BackupSummary {
+  format_version: number;
+  moniki_version: string;
+  created_at: string;
+  scope: {
+    type: BackupScopeType;
+    id: string | null;
+    name: string;
+    path: { type: 'tenant' | 'organization' | 'project' | 'book'; id: string; name: string }[];
+  };
+  entities: Record<string, number>;
+  attachment_files: number;
+  attachment_bytes: number;
+}
+
+export interface BackupValidateResponse {
+  upload_id: string;
+  filename: string;
+  summary: BackupSummary;
+  replacement: { target_name: string | null; target_path: string[]; parent_missing: boolean };
+}
+
+export type RestoreJobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+
+/** Output of `GET /api/backup/restore/:jobId`. */
+export interface RestoreJobResponse {
+  job_id: string;
+  status: RestoreJobStatus;
+  stage: string;
+  counts: Record<string, number> | null;
+  pre_restore_backup: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}

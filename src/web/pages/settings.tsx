@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { FontComboId, TenantSettings, ThemeId } from '../../shared/preferences/schema';
 import { api, apiUpload } from '../api/client';
+import { useBackupAccess } from '../api/queries';
 import { useAuthMe } from '../auth';
 import { Wordmark } from '../components/Wordmark';
 import {
@@ -63,7 +64,13 @@ const TENANT_ENTRIES: MenuEntry[] = [
 
 const INSTANCE_ENTRIES: MenuEntry[] = [{ to: '/settings/tenants', key: 'tenants' }];
 
-// i18n-keys: settings:account settings:appearance settings:fonts settings:language settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
+/** Card BR3 (spec 11 section 11): the «Backup» entry sits in the tenant
+ * group but is gated by `backup.access`, not by the tenant role — it is
+ * visible to anyone who is admin on at least one scope (a single book
+ * counts). */
+const BACKUP_ENTRY: MenuEntry = { to: '/settings/backup', key: 'backup' };
+
+// i18n-keys: settings:account settings:appearance settings:fonts settings:language settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
 function MenuLink({ entry }: { entry: MenuEntry }) {
   const { t } = useTranslation();
   return (
@@ -81,17 +88,24 @@ function SettingsMenu() {
   const me = useAuthMe();
   const isTenantAdmin = me.data?.tenant?.role === 'admin';
   const isInstanceAdmin = me.data?.user.isInstanceAdmin === true;
+  // Card BR3: the «Backup» entry appears for admins of at least one scope,
+  // which is broader than "tenant admin" — the probe answers precisely
+  // that, so the menu and the picker can never disagree with the gate.
+  const backupAccess = useBackupAccess();
+  const canBackup =
+    backupAccess.data !== undefined &&
+    (backupAccess.data.instance || backupAccess.data.tenant || backupAccess.data.nodes.length > 0);
   return (
     <nav className="settings-nav" aria-label={t('settings:navLabel')}>
       {PERSONAL_ENTRIES.map((entry) => (
         <MenuLink key={entry.key} entry={entry} />
       ))}
-      {isTenantAdmin && (
+      {(isTenantAdmin || canBackup) && (
         <>
           <p className="settings-nav__group">{t('settings:groupTenant')}</p>
-          {TENANT_ENTRIES.map((entry) => (
-            <MenuLink key={entry.key} entry={entry} />
-          ))}
+          {isTenantAdmin &&
+            TENANT_ENTRIES.map((entry) => <MenuLink key={entry.key} entry={entry} />)}
+          {canBackup && <MenuLink entry={BACKUP_ENTRY} />}
         </>
       )}
       {isInstanceAdmin && (

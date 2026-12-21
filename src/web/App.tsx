@@ -14,6 +14,7 @@ import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
 import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
+import { BackupPage } from './pages/backup';
 import { TenantsPage } from './pages/tenants';
 import { UsersPage } from './pages/users';
 import { applyFontCombo } from './styles/fonts';
@@ -201,6 +202,7 @@ export function AppRoutes() {
           <Route path="defaults" element={<TenantDefaultsPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="tenants" element={<TenantsPage />} />
+          <Route path="backup" element={<BackupPage />} />
           {/* Unknown settings paths render nothing — the menu links to no
               page that is not routed here. */}
           <Route path="*" element={<></>} />

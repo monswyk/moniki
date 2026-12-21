@@ -15,6 +15,7 @@ import { registerServiceRoutes, type BuildContext } from './http/routes.js';
 import { engineChecker } from './permissions/engine.js';
 import { attachmentServices } from './services/attachments/attachments.js';
 import { backupServices } from './services/backup/backup.js';
+import { backupAccessServices } from './services/backup/access.js';
 import { backupRestoreServices } from './services/backup/restore.js';
 import { fontServices } from './services/fonts/fonts.js';
 import { coreServices } from './services/system.js';
@@ -141,6 +142,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     ...attachmentServices,
     ...fontServices,
     ...backupServices,
+    ...backupAccessServices,
     ...backupRestoreServices,
     ...(deps.extraServices ?? []),
   ]) {
