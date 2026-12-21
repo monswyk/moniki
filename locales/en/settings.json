@@ -140,6 +140,8 @@
   "backupChoose": "Choose file",
   "backupValidating": "Checking the archive…",
   "backupAttachmentSize": "Attachments: {{size}}",
+  "backupFormatVersion": "Archive format version {{version}}",
+  "backupMonikiVersion": "Created with Moniki {{version}}",
   "backupReplaceWarning": "Everything under {{path}} will be deleted and replaced by the archive.",
   "backupParentMissing": "The archived node's original parent no longer exists here; the restore would abort. Restore a parent scope first.",
   "backupConfirmLabel": "Type {{name}} to confirm:",
@@ -148,7 +150,7 @@
   "backupAnother": "Start over",
   "backupDoneTitle": "Restore finished — the content was replaced.",
   "backupFailedTitle": "Restore failed; nothing was changed.",
-  "backupPreRestoreNote": "The previous state was saved as {{file}} in /data/backups/pre-restore/.",
+  "backupPreRestoreNote": "The previous state was saved as {{path}}.",
   "backupEntity": {
     "tenants": "Tenants",
     "organizations": "Organizations",

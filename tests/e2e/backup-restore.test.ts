@@ -266,9 +266,12 @@ describe('backup and restore round trip (real browser)', () => {
     await restorePage
       .getByText('Restore finished — the content was replaced.')
       .waitFor({ timeout: 30_000 });
-    // The result names where the previous state went (the pre-restore file
-    // carries the regular export naming — the directory marks it).
-    const preRestoreLine = restorePage.getByText('/data/backups/pre-restore/');
+    // The result names where the previous state went: the real pre-restore
+    // directory of THIS run's data dir (never a hardcoded container path)
+    // plus the regular export-named file inside it.
+    const preRestoreLine = restorePage.getByText(join(env.dataDir, 'backups', 'pre-restore'), {
+      exact: false,
+    });
     await preRestoreLine.waitFor();
     expect(await preRestoreLine.textContent()).toMatch(/moniki-backup-book-book-one-.*\.zip/);
 

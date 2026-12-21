@@ -246,6 +246,8 @@ export interface RestoreJobResponse {
   stage: string;
   counts: Record<string, number> | null;
   pre_restore_backup: string | null;
+  /** Full path of the pre-restore archive under the server's data dir. */
+  pre_restore_path: string | null;
   error: string | null;
   created_at: string;
   updated_at: string;

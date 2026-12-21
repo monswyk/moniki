@@ -432,9 +432,19 @@ describe('restore round trip — book scope (full content)', () => {
       .executeTakeFirstOrThrow();
     const status = (await invoke('backup.restore_status', adminCtx, {
       jobId: latest.id,
-    })) as { status: string; stage: string; counts: Record<string, number> };
+    })) as {
+      status: string;
+      stage: string;
+      counts: Record<string, number>;
+      pre_restore_path: string | null;
+    };
     expect(status.status).toBe('succeeded');
     expect(status.counts.pages).toBe(3);
+    // Round-1 review fund 2: the status names the real location — the path
+    // is derived from the runtime data directory, not a fixed /data.
+    expect(status.pre_restore_path).toBe(
+      join(world.dataDir, PRE_RESTORE_SUBDIR, job.pre_restore_backup!),
+    );
   });
 });
 

@@ -82,7 +82,8 @@ Mechanics of the in-app path (spec 11, settings → Backup page):
   anything changes (`/api/backup/validate`), and only applied after the target name is typed
   in full. A restore first writes an automatic backup of the current state to
   `<DATA_DIR>/backups/pre-restore/` (with the Compose default: `/data/backups/pre-restore/`)
-  and then replaces the scope atomically; the result message names that pre-restore file.
+  and then replaces the scope atomically; the result message names that file with the full path
+  it was written to.
 - **Upload limit**: restore uploads are capped by `MONIKI_RESTORE_MAX_MB` (default 2048,
   see [configuration](configuration.md)); oversized uploads are refused with HTTP 413.
 

@@ -157,6 +157,9 @@ describe('scope picker', () => {
   });
 
   it('drills org → project → book with mouse clicks only and selects the book', async () => {
+    // Card B2 console standard: the normal selection path must not emit
+    // console errors (the panels used to share one React key).
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     await openBookScope();
     // The instance row stays hidden without the instance flag.
     expect(screen.queryByText('Entire instance')).toBeNull();
@@ -164,6 +167,7 @@ describe('scope picker', () => {
       'true',
     );
     expect(screen.getAllByText('Acme › Org One › Proj One › Book One').length).toBeGreaterThan(0);
+    expect(consoleError.mock.calls.map((call) => String(call[0])).join('\n')).toBe('');
   });
 });
 
@@ -253,6 +257,7 @@ describe('restore', () => {
                 stage: 'replacing',
                 counts: null,
                 pre_restore_backup: null,
+                pre_restore_path: null,
                 error: null,
                 created_at: 'x',
                 updated_at: 'x',
@@ -263,6 +268,10 @@ describe('restore', () => {
                 stage: 'done',
                 counts: { ...VALIDATE_OK.summary.entities, users_created: 0, groups_created: 0 },
                 pre_restore_backup: 'moniki-backup-pre-restore-book-Book-One.zip',
+                // The server derives this from its own data directory — the
+                // UI must show exactly this value, never a fixed /data path.
+                pre_restore_path:
+                  '/srv/moniki/data/backups/pre-restore/moniki-backup-pre-restore-book-Book-One.zip',
                 error: null,
                 created_at: 'x',
                 updated_at: 'x',
@@ -279,8 +288,10 @@ describe('restore', () => {
 
     // Summary with counts, attachments and the replacement warning. The
     // timestamp itself is locale/timezone-formatted — only assert the file
-    // name lead-in.
+    // name lead-in. The archive's Moniki version and format_version are
+    // demanded by spec 11 section 11 point 3.
     await screen.findByText(/^moniki-backup-book-book-one-.*\.zip — /);
+    screen.getByText('Archive format version 1 — Created with Moniki 0.1.71');
     screen.getByText(
       'Everything under Acme › Org One › Proj One › Book One will be deleted and replaced by the archive.',
     );
@@ -304,7 +315,7 @@ describe('restore', () => {
       timeout: 5000,
     });
     screen.getByText(
-      'The previous state was saved as moniki-backup-pre-restore-book-Book-One.zip in /data/backups/pre-restore/.',
+      'The previous state was saved as /srv/moniki/data/backups/pre-restore/moniki-backup-pre-restore-book-Book-One.zip.',
     );
     expect(statusCalls).toBeGreaterThanOrEqual(2);
     expect(bodies['POST /api/backup/restore']).toEqual({

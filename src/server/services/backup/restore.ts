@@ -556,6 +556,10 @@ const statusOutput = z.object({
    * the job is still running. */
   counts: z.record(z.string(), z.number()).nullable(),
   pre_restore_backup: z.string().nullable(),
+  /** Full path of the pre-restore archive under the runtime data directory
+   * (spec 11 section 11 point 3 — the result message must name the real
+   * location, which follows `DATA_DIR`, not a fixed `/data`). */
+  pre_restore_path: z.string().nullable(),
   /** Failure message (spec 06 error shapes); null while healthy. */
   error: z.string().nullable(),
   created_at: z.string(),
@@ -628,6 +632,13 @@ export const backupRestoreStatusService = defineService({
       stage: job.stage,
       counts,
       pre_restore_backup: job.pre_restore_backup,
+      // The archive lives under the runtime data directory (restore job
+      // runner above); derive the path from it so the UI names the real
+      // location for any DATA_DIR.
+      pre_restore_path:
+        job.pre_restore_backup === null
+          ? null
+          : join(ctx.runtime.dataDir, PRE_RESTORE_SUBDIR, job.pre_restore_backup),
       error: job.log,
       created_at: new Date(job.created_at).toISOString(),
       updated_at: new Date(job.updated_at).toISOString(),

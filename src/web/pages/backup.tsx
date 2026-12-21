@@ -635,6 +635,11 @@ function RestorePanel({ scope }: { scope: PickedScope }) {
               new Date(phase.result.summary.created_at),
             )}
           </p>
+          <p>
+            {t('settings:backupFormatVersion', { version: phase.result.summary.format_version })}
+            {' — '}
+            {t('settings:backupMonikiVersion', { version: phase.result.summary.moniki_version })}
+          </p>
           <CountList
             counts={{
               ...phase.result.summary.entities,
@@ -698,8 +703,8 @@ function RestorePanel({ scope }: { scope: PickedScope }) {
         <div className="backup-result is-ok" role="status">
           <p>{t('settings:backupDoneTitle')}</p>
           {phase.job.counts !== null && <CountList counts={phase.job.counts} />}
-          {phase.job.pre_restore_backup !== null && (
-            <p>{t('settings:backupPreRestoreNote', { file: phase.job.pre_restore_backup })}</p>
+          {phase.job.pre_restore_path !== null && (
+            <p>{t('settings:backupPreRestoreNote', { path: phase.job.pre_restore_path })}</p>
           )}
           <button
             type="button"
@@ -760,8 +765,8 @@ export function BackupPage() {
             />
             {picked === null && <p className="backup-hint">{t('settings:backupPickScope')}</p>}
           </section>
-          {picked !== null && <ExportPanel key={key} scope={picked} />}
-          {picked !== null && <RestorePanel key={key} scope={picked} />}
+          {picked !== null && <ExportPanel key={`export-${key}`} scope={picked} />}
+          {picked !== null && <RestorePanel key={`restore-${key}`} scope={picked} />}
         </>
       )}
     </>
