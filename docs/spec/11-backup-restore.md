@@ -149,6 +149,10 @@ content.
     only inbound references are remapped).
   - A created user additionally gets a `tenant_members` row (role `user`) in the target's
     tenant if it has none.
+  - `is_instance_admin` is never taken from the archive below instance scope (BR2 review
+    refinement, section 13): a created user gets `false`, and a matched user keeps the flag
+    stored in this instance. Instance-scope restore — the only restore an instance admin
+    reaches — still writes the exported value.
 - **instance/tenant scope**: users, groups and the memberships of that scope are
   **replaced** (emptied and re-inserted with the exported ids; instance scope replaces all
   users/groups/memberships globally).
@@ -175,6 +179,12 @@ Order of operations; **on any failure nothing changes**:
    `format_version` supported (section 9); every `files[]` entry exists in the archive
    with matching sha256 and size; no unknown or unsafe paths; uncompressed stream guard
    aborts over `manifest.bytes` + 1 % (zip bomb); scope type matches the chosen target.
+   **Tenant boundary** (BR2 review round 1): below instance scope every row that carries a
+   `tenant_id` must name the archive's own tenant (tenant scope: the scope id; node scopes:
+   the tenant of `scope.path`); below tenant scope `tenants.ndjson` carries no rows (a
+   tenant archive carries only its own scope tenant, section 3) and `tenant_members.ndjson`
+   carries none. An archive that plants foreign-tenant content is rejected here — the write
+   layer never binds to a row's `tenant_id` unverified.
 3. **Manifest summary to the user** (section 11) — explicit confirmation by typing the
    target node's name.
 4. **Pre-restore backup**: an automatic export of the current target scope to
@@ -276,3 +286,8 @@ overrides where they differ).
   places carrying that meaning (`docs/admin/installation.md` § Backup, overview) were
   updated instead.
 - MCP export cannot stream a binary; deviation documented in section 10 (BR1 card).
+- Security refinements (BR2 review round 1, 21.12.2026): the tenant boundary gate of
+  section 7 point 2 and the `is_instance_admin` rule of section 5 close the review's
+  reproductions in which a crafted node archive planted a foreign tenant's membership,
+  a foreign grant row, or a new instance-admin user. Legitimate BR1 archives are
+  unaffected — their content is read exclusively through `scoped(db, scopeTenant)`.

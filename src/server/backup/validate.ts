@@ -3,10 +3,11 @@
  * The JSON Schemas are the single format definition: they live in
  * `docs/spec/backup-schema/` and are mirrored byte-identically into
  * `src/server/backup/schemas/` because the runtime image ships only `dist/`
- * (see Dockerfile). The parity test
- * `tests/server/services/backup/backup-schema-parity.test.ts` fails the gate
- * whenever the two copies drift, so the runtime validation is provably the
- * schema validation the spec demands.
+ * (see Dockerfile). The parity gate is the describe block "packaged schemas
+ * mirror the spec directory" in
+ * `tests/server/services/backup/restore-rejections.test.ts`; it fails the
+ * gate whenever the two copies drift, so the runtime validation is provably
+ * the schema validation the spec demands.
  *
  * `date-time` follows the BR1 test doctrine: the format is annotation-only
  * (no ajv-formats dependency), timestamps are validated where they matter —

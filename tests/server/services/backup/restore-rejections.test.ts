@@ -319,6 +319,169 @@ async function waitJob(jobId: string): Promise<{ status: string; log: string | n
   return row;
 }
 
+// ---- tenant boundary and privilege gates (BR2 review round 1) ---------------
+
+const ISO_T0 = '2026-12-01T10:00:00Z';
+
+/** Appends one NDJSON line to an entry file and declares it in the manifest
+ * (records + entity count), so only the injected boundary defect remains. */
+function appendLine(
+  files: Record<string, Uint8Array>,
+  entity: string,
+  line: Record<string, unknown>,
+): void {
+  const path = `data/${entity}.ndjson`;
+  const text = new TextDecoder().decode(files[path]!);
+  files[path] = new TextEncoder().encode(`${text}${JSON.stringify(line)}\n`);
+  const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']!));
+  manifest.entities[entity] = (manifest.entities[entity] ?? 0) + 1;
+  const entry = manifest.files.find((f: { path: string }) => f.path === path);
+  entry.records = (entry.records ?? 0) + 1;
+  files['manifest.json'] = new TextEncoder().encode(JSON.stringify(manifest));
+}
+
+/** The full restore path (stage + backup.restore, confirmation phrase
+ * correct): the pre-execution re-validation must reject with the same plain
+ * words, drop the staged upload and never create a job. */
+async function expectRestoreRejected(archivePath: string, pattern: RegExp): Promise<void> {
+  const upload = await stageRestoreUpload(world.dataDir, archivePath);
+  const texts: string[] = [];
+  await invoke('backup.restore', adminCtx, {
+    upload_id: upload.uploadId,
+    scope_type: 'book',
+    scope_id: world.b1,
+    confirm: 'Release Handbook',
+  })
+    .then(() => {
+      throw new Error('expected rejection, got success');
+    })
+    .catch((error: unknown) => {
+      texts.push(
+        (error as Error).message,
+        ...((error as { issues?: { message: string }[] }).issues ?? []).map((i) => i.message),
+      );
+    });
+  expect(texts.join(' | ')).toMatch(pattern);
+  await expect(resolveStagedUpload(world.dataDir, upload.uploadId)).rejects.toThrow();
+  const active = await handle.db
+    .selectFrom('restore_jobs')
+    .select('id')
+    .where('status', 'in', ['queued', 'running'])
+    .execute();
+  expect(active).toEqual([]);
+}
+
+describe('tenant boundary and privilege gates reject planted archives', () => {
+  it('rejects a planted tenant-membership row before anything changes', async () => {
+    const pristine = await fingerprint();
+    const source = await exportBook();
+    // Both gates consume (delete) the archive they reject, so each call
+    // gets its own identically tampered copy.
+    const tamper = (files: Record<string, Uint8Array>): void => {
+      // Node-scope archives never carry memberships; this one claims an
+      // admin membership for the exporting admin inside the foreign tenant.
+      appendLine(files, 'tenant_members', {
+        id: randomUUID(),
+        tenant_id: world.t2,
+        user_id: world.u1,
+        role: 'admin',
+        created_at: ISO_T0,
+        updated_at: ISO_T0,
+      });
+    };
+    await expectRejected(
+      await repack(source, 'planted-membership-a.zip', tamper),
+      'book',
+      world.b1,
+      /never contain memberships/i,
+    );
+    expect(await fingerprint()).toBe(pristine);
+    await expectRestoreRejected(
+      await repack(source, 'planted-membership-b.zip', tamper),
+      /never contain memberships/i,
+    );
+    expect(await fingerprint()).toBe(pristine);
+  });
+
+  it('rejects a planted grant row that names a foreign tenant', async () => {
+    const pristine = await fingerprint();
+    const source = await exportBook();
+    // Same tenant-count consistency as a legitimate archive; the only
+    // defect is the row's tenant_id pointing at another tenant's book.
+    const tamper = (files: Record<string, Uint8Array>): void => {
+      appendLine(files, 'permissions', {
+        id: randomUUID(),
+        tenant_id: world.t2,
+        object_type: 'book',
+        object_id: world.b2,
+        principal_type: 'user',
+        principal_id: world.u1,
+        role: 'admin',
+        created_at: ISO_T0,
+        updated_at: ISO_T0,
+      });
+    };
+    await expectRejected(
+      await repack(source, 'planted-grant-a.zip', tamper),
+      'book',
+      world.b1,
+      /belongs to tenant/i,
+    );
+    expect(await fingerprint()).toBe(pristine);
+    await expectRestoreRejected(
+      await repack(source, 'planted-grant-b.zip', tamper),
+      /belongs to tenant/i,
+    );
+    expect(await fingerprint()).toBe(pristine);
+  });
+
+  it('never applies the instance-admin flag from a node-scope archive', async () => {
+    const source = await exportBook();
+    const mallory = randomUUID();
+    const crafted = await repack(source, 'instance-admin.zip', (files) => {
+      appendLine(files, 'users', {
+        id: mallory,
+        email: 'mallory@evil.example',
+        name: 'Mallory',
+        password_hash: '$argon2id$test-only-fake-hash',
+        locale: 'en',
+        is_instance_admin: true,
+        created_at: ISO_T0,
+        updated_at: ISO_T0,
+      });
+    });
+    const upload = await stageRestoreUpload(world.dataDir, crafted);
+    const started = (await invoke('backup.restore', adminCtx, {
+      upload_id: upload.uploadId,
+      scope_type: 'book',
+      scope_id: world.b1,
+      confirm: 'Release Handbook',
+    })) as { job_id: string };
+    let job = await waitJob(started.job_id);
+    for (let i = 0; i < 200 && job.status !== 'failed' && job.status !== 'succeeded'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      job = await waitJob(started.job_id);
+    }
+    expect(job.status).toBe('succeeded');
+    // The restore succeeds, but the crafted flag never lands (spec 11 §5):
+    // the created user is no instance admin and only gets the plain
+    // membership ensureCreatedUserMemberships writes itself.
+    const created = await handle.db
+      .selectFrom('users')
+      .select(['id', 'is_instance_admin'])
+      .where('id', '=', mallory)
+      .executeTakeFirstOrThrow();
+    expect(created.is_instance_admin).toBe(false);
+    const membership = await handle.db
+      .selectFrom('tenant_members')
+      .select(['tenant_id', 'role'])
+      .where('user_id', '=', mallory)
+      .executeTakeFirstOrThrow();
+    expect(membership.tenant_id).toBe(world.t1);
+    expect(membership.role).toBe('user');
+  });
+});
+
 describe('packaged schemas mirror the spec directory', () => {
   it('keeps src/server/backup/schemas equal to docs/spec/backup-schema', async () => {
     const packagedDir = new URL('../../../../src/server/backup/schemas/', import.meta.url);

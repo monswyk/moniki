@@ -132,7 +132,21 @@ export async function validateRestoreArchive(
       `the archive uses format_version ${manifest.format_version}; this instance supports version ${SUPPORTED_RESTORE_FORMAT_VERSION}`,
     ]);
   }
+  // Tenant boundary gate (spec 11 section 7 point 2; BR2 review round 1):
+  // below instance scope an archive may only ever carry rows of its own
+  // tenant. The manifest is attacker-controlled bytes until this gate has
+  // spoken, and the write binder in insertEntityFile/upsertGroups comes from
+  // the row data, so the bound must be pinned here — before anything
+  // changes. It comes from the manifest's own scope: tenant scope names
+  // itself, node scopes name their tenant in `scope.path` (the services pin
+  // the chosen target to the manifest via requireTargetMatchesManifest).
+  // Legitimate BR1 archives never violate this: archive.ts reads node and
+  // tenant content exclusively through scoped(db, scopeTenant).
+  const scopeTenant = manifestTargetTenant(manifest);
   const problems: string[] = [];
+  if (manifest.scope.type !== 'instance' && scopeTenant === null) {
+    problems.push('the manifest path does not name the tenant this archive belongs to');
+  }
   // The manifest must declare exactly the archive's file entries.
   const declared = new Map<string, { bytes: number; sha256: string }>();
   for (const file of manifest.files) {
@@ -205,6 +219,32 @@ export async function validateRestoreArchive(
       const checked = validateEntityRow(entity.key, value);
       if (!checked.ok) {
         problems.push(...checked.errors.slice(0, 3));
+      } else if (manifest.scope.type !== 'instance') {
+        // Tenant boundary gate, row by row (BR2 review round 1, fund 1):
+        // a crafted entry file must never route content into another
+        // tenant, add tenants below instance scope, or write tenant
+        // memberships below tenant scope (a node restore's only membership
+        // is the `role: user` row ensureCreatedUserMemberships adds itself).
+        if (entity.key === 'tenants') {
+          // A tenant-scope archive legitimately carries exactly one tenant:
+          // its own scope tenant (spec 11 section 3).
+          if (manifest.scope.type !== 'tenant' || checked.row.id !== manifest.scope.id) {
+            problems.push(
+              `"${file.path}" line ${lines} carries a tenant other than the archive's own scope tenant`,
+            );
+          }
+        } else if (manifest.scope.type !== 'tenant' && entity.key === 'tenant_members') {
+          problems.push(
+            `"${file.path}" line ${lines} carries a tenant membership, but archives below tenant scope never contain memberships`,
+          );
+        } else {
+          const rowTenant = checked.row.tenant_id;
+          if (typeof rowTenant === 'string' && rowTenant !== scopeTenant) {
+            problems.push(
+              `"${file.path}" line ${lines} belongs to tenant "${rowTenant}", but this archive belongs to tenant "${scopeTenant}"`,
+            );
+          }
+        }
       }
     };
     try {
@@ -751,8 +791,12 @@ interface DeferredFixup {
  * - `sink` observes every inserted row (page ids, attachment keys).
  * - `skip` suppresses rows that must not be re-inserted (existing group
  *   memberships at node scopes).
- * Rows are inserted through `scoped()` (rule g); the archive's tenant_id
- * equals the bound tenant by construction, so the stamp is a no-op.
+ * Rows are inserted through `scoped()` (rule g). The binder is never the
+ * archive's word alone: `validateRestoreArchive` has already rejected every
+ * row whose `tenant_id` differs from the tenant bound by the manifest scope
+ * before anything changed (BR2 review round 1), and `flush` re-asserts that
+ * bound here so the write path stays honest even if the executor is ever
+ * reached without that gate.
  */
 async function insertEntityFile(
   trx: Kysely<Database>,
@@ -770,6 +814,7 @@ async function insertEntityFile(
   if (entity === undefined) {
     throw new Error(`unknown backup entity "${entityKey}"`);
   }
+  const expectedTenant = manifestTargetTenant(manifest);
   const archive = await openZipArchive(archivePath);
   const file = manifest.files.find((f) => f.path === `${DATA_PREFIX}${entityKey}.ndjson`);
   if (file === undefined) {
@@ -785,6 +830,11 @@ async function insertEntityFile(
         // users and tenants are handled by dedicated loops; every tenant
         // table row carries its tenant_id by contract.
         throw new Error(`restored "${entityKey}" row is missing tenant_id`);
+      }
+      if (expectedTenant !== null && tenantId !== expectedTenant) {
+        throw invalidRestore([
+          `data/${entityKey}.ndjson holds a row of tenant "${tenantId}", which is outside the tenant this archive belongs to ("${expectedTenant}")`,
+        ]);
       }
       await scoped(trx, tenantId)
         .insertInto(entity.table as TenantScopedTable, row as never)
@@ -1065,6 +1115,11 @@ async function upsertTenants(
   plan: RestorePlan,
 ): Promise<number> {
   const rows = await loadArchiveRows(archivePath, manifest, 'tenants');
+  if (manifest.scope.type !== 'instance' && manifest.scope.type !== 'tenant' && rows.length > 0) {
+    // Defense in depth for the validation gate (BR2 review round 1): node
+    // archives never legitimately carry tenant rows.
+    throw invalidRestore(['archives below tenant scope never carry tenant rows']);
+  }
   const entity = ENTITY_BY_KEY.get('tenants')!;
   let count = 0;
   for (const raw of rows) {
@@ -1097,7 +1152,12 @@ async function upsertTenants(
 
 /** users: instance-level. Instance/tenant scopes update matched users with
  * the exported values; node scopes leave existing users completely alone
- * (spec 11 section 5) and only create the missing ones. */
+ * (spec 11 section 5) and only create the missing ones. The
+ * `is_instance_admin` flag is the one exported field no restore below
+ * instance scope may apply (spec 11 section 5, BR2 review round 1):
+ * instance-restore — reachable only by an instance admin — is the sole
+ * writer of that column in this flow; everywhere else created users get
+ * `false` and matched users keep the flag stored in this instance. */
 async function upsertUsers(
   trx: Kysely<Database>,
   archivePath: string,
@@ -1106,6 +1166,7 @@ async function upsertUsers(
 ): Promise<number> {
   const rows = await loadArchiveRows(archivePath, manifest, 'users');
   const entity = ENTITY_BY_KEY.get('users')!;
+  const adminFlagFromArchive = manifest.scope.type === 'instance';
   let count = 0;
   for (const raw of rows) {
     const values = deserializeRow(entity, raw) as Record<string, unknown>;
@@ -1113,6 +1174,9 @@ async function upsertUsers(
     if (entry.localId !== null) {
       if (plan.replacePrincipals) {
         const { id: _omit, ...rest } = values;
+        if (!adminFlagFromArchive) {
+          delete rest.is_instance_admin;
+        }
         await trx
           .updateTable('users')
           .set(rest as never)
@@ -1120,6 +1184,9 @@ async function upsertUsers(
           .execute();
       }
     } else {
+      if (!adminFlagFromArchive) {
+        values.is_instance_admin = false;
+      }
       await trx
         .insertInto('users')
         .values(values as never)
@@ -1141,12 +1208,20 @@ async function upsertGroups(
 ): Promise<{ count: number }> {
   const rows = await loadArchiveRows(archivePath, manifest, 'groups');
   const entity = ENTITY_BY_KEY.get('groups')!;
+  const expectedTenant = manifestTargetTenant(manifest);
   let count = 0;
   for (const raw of rows) {
     const values = deserializeRow(entity, raw) as Record<string, unknown>;
     const entry = plan.groups.get(String(values.id))!;
     if (entry.localId === null) {
-      await scoped(trx, String(values.tenant_id))
+      // Same re-assertion as insertEntityFile's flush (BR2 review round 1).
+      const rowTenant = String(values.tenant_id);
+      if (expectedTenant !== null && rowTenant !== expectedTenant) {
+        throw invalidRestore([
+          `data/groups.ndjson holds a group of tenant "${rowTenant}", which is outside the tenant this archive belongs to ("${expectedTenant}")`,
+        ]);
+      }
+      await scoped(trx, rowTenant)
         .insertInto(entity.table as TenantScopedTable, values as never)
         .execute();
     } else if (plan.replacePrincipals) {
