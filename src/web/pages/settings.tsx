@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { FontComboId, TenantSettings, ThemeId } from '../../shared/preferences/schema';
 import { api, apiUpload } from '../api/client';
@@ -29,6 +29,7 @@ import {
   useTheme,
   type PreferencesResponse,
 } from '../theme';
+import { landingTarget } from './LoginPage';
 import { ErrorNote } from './shared';
 
 /**
@@ -110,10 +111,13 @@ function SettingsMenu() {
  * content area; below the wrap point the menu moves under the content. The
  * Fonts screen gives its content column its own measures (720 px basis,
  * 36/48/56 padding, 28 px gap — `.settings-main--fonts`); the Users screen
- * shares the basis but keeps a tighter 24 px gap (`.settings-main--users`). */
+ * shares the basis but keeps a tighter 24 px gap (`.settings-main--users`).
+ * Card B2: the wordmark is the way out of the settings — it links to the
+ * home page, the same target a login lands on (spec 10 §8). */
 export function SettingsLayout() {
   const { t } = useTranslation();
   const location = useLocation();
+  const me = useAuthMe();
   const isFontsPage = location.pathname === '/settings/fonts';
   const isUsersPage = location.pathname === '/settings/users';
   const mainModifier = isFontsPage
@@ -121,10 +125,19 @@ export function SettingsLayout() {
     : isUsersPage
       ? ' settings-main--users'
       : '';
+  // Under RequireAuth `me.data` is present; the unlinked wordmark is only
+  // the render-before-redirect fallback.
+  const homeTarget = me.data !== undefined ? landingTarget(me.data, null) : null;
   return (
     <div className="settings-shell">
       <header className="settings-header">
-        <Wordmark size="header" />
+        {homeTarget !== null ? (
+          <Link to={homeTarget} className="settings-header__home">
+            <Wordmark size="header" />
+          </Link>
+        ) : (
+          <Wordmark size="header" />
+        )}
         <span className="settings-header__context">/ {t('settings:title')}</span>
       </header>
       <div className="settings-body">

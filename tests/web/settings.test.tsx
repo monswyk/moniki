@@ -2,7 +2,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Mock } from 'vitest';
 import { describe, expect, it } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { AppRoutes } from '../../src/web/App';
 import { STORAGE_KEYS } from '../../src/web/storage';
 import { ThemeProvider } from '../../src/web/theme';
@@ -275,5 +275,71 @@ describe('tenant default page (tenantSettings)', () => {
     expect(screen.getByRole('button', { name: 'Fjord' }).getAttribute('aria-pressed')).toBe(
       'false',
     );
+  });
+});
+
+/**
+ * Card B2 (docs/spec/10 §8): the wordmark in the settings header is the way
+ * out — it links to the same page a login lands on, and clicking it leaves
+ * every /settings/* route.
+ */
+function LocationReadout() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname}</div>;
+}
+
+function renderSettingsApp(path: string, user: unknown) {
+  mockFetch(baseResponses(user, MANUAL));
+  return renderWithProviders(
+    <ThemeProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+        <LocationReadout />
+      </MemoryRouter>
+    </ThemeProvider>,
+  );
+}
+
+function settingsHomeLink(container: HTMLElement): HTMLAnchorElement | null {
+  return container.querySelector<HTMLAnchorElement>('a.settings-header__home');
+}
+
+describe('settings wordmark leads to the home page (card B2)', () => {
+  it('links to the current tenant home and clicking it navigates there', async () => {
+    const { container } = renderSettingsApp('/settings/appearance', me('user', false));
+    await screen.findByText('MONIKI');
+
+    const link = settingsHomeLink(container);
+    expect(link?.getAttribute('href')).toBe('/t/demo');
+    if (link === null) {
+      throw new Error('the settings header has no wordmark link');
+    }
+    fireEvent.click(link);
+    await waitFor(() => {
+      expect(document.querySelector('[data-testid="location"]')?.textContent).toBe('/t/demo');
+    });
+  });
+
+  it('leads to the tenant picker when the session has no tenant selected', async () => {
+    const soloTenant = { key: 'solo', name: 'Solo', role: 'user' as const };
+    const user = {
+      user: { id: 'u1', name: 'Ada', email: 'ada@example.com', isInstanceAdmin: false },
+      tenant: null,
+      tenants: [soloTenant],
+    };
+    const { container } = renderSettingsApp('/settings/appearance', user);
+    await screen.findByText('MONIKI');
+
+    const link = settingsHomeLink(container);
+    expect(link?.getAttribute('href')).toBe('/select-tenant');
+    if (link === null) {
+      throw new Error('the settings header has no wordmark link');
+    }
+    fireEvent.click(link);
+    await waitFor(() => {
+      expect(document.querySelector('[data-testid="location"]')?.textContent).toBe(
+        '/select-tenant',
+      );
+    });
   });
 });

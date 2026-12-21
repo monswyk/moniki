@@ -31,6 +31,14 @@
   font-size: 14px;
 }
 
+/* Wordmark link out of the settings (card B2, spec 10 §8) — same recipe as
+   .app-topbar__home in the app shell. */
+.settings-header__home {
+  color: inherit;
+  display: inline-flex;
+  min-width: 0;
+}
+
 .settings-body {
   display: flex;
   flex: 1;

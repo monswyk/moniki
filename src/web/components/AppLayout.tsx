@@ -76,7 +76,6 @@ export function initialsOf(name: string): string {
 export interface AppLayoutProps {
   children: ReactNode;
   breadcrumbs?: ReactNode;
-  fullWidth?: boolean;
   pageHeader?: ReactNode;
   rightSidebar?: ReactNode;
   /** Extra class on the right aside, e.g. `app-rightbar--versions` for the
@@ -94,14 +93,14 @@ export interface AppLayoutProps {
  * with wordmark link, tenant switcher, search field (⌘K focuses it), theme
  * toggle and an avatar initials button that opens the user menu (card U13:
  * Settings and Sign out); left navigation column (272 px default,
- * resizable 220–480 px, persisted), centered reading column, 260 px right
+ * resizable 220–480 px, persisted), full-width content column (card B2,
+ * spec 10 §8), 260 px right
  * info column that wraps below the content under 1024 px, drawer tree under
  * 768 px, and the version footer.
  */
 export function AppLayout({
   children,
   breadcrumbs,
-  fullWidth = false,
   pageHeader,
   rightSidebar,
   rightSidebarClassName,
@@ -431,7 +430,7 @@ export function AppLayout({
             </nav>
           )}
           {pageHeader !== undefined && <div className="app-page-header">{pageHeader}</div>}
-          <div className={`app-content${fullWidth ? ' is-full-width' : ''}`}>{children}</div>
+          <div className="app-content">{children}</div>
         </main>
         {rightSidebar !== undefined && (
           <aside

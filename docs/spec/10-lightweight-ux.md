@@ -1,4 +1,4 @@
-# 10 Lightweight UX (binding, 19.12.2026)
+# 10 Lightweight UX (binding, 19.12.2026; §8 added 21.12.2026, card B2)
 
 Goal: lightweight, mouse-first. Structure is edited ONLY in the left tree. The right side edits ONLY content. No forms for structure.
 
@@ -42,3 +42,8 @@ Pending decision (own card).
 ## 7 Removed UI
 
 Create dialogs for all object kinds; create buttons in the content area; Edit/Done mode buttons.
+
+## 8 Way out and content width (card B2, 21.12.2026)
+
+- The logo/wordmark in the header is a link to the home page: the start page of the current tenant, the same target a login lands on (`/t/<tenantKey>`; the tenant picker when the session has no tenant selected). It works on every route, including all settings pages (the settings header wordmark carries it too).
+- The page content — read view and in-place editing (title, blocks, tables, images) and the book/chapter overview content — uses the full width of the content column; there is no fixed reading max-width. The inner padding of the column stays; the left tree and the header keep their measures.

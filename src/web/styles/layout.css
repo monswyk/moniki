@@ -265,13 +265,10 @@
   margin-block-end: var(--space-5);
 }
 
+/* Full content-column width (card B2, spec 10 §8): no reading measure —
+   the page fills the column, whose padding (.app-main) stays the gutter. */
 .app-content {
-  margin-inline: auto;
   width: 100%;
-}
-
-.app-content:not(.is-full-width) {
-  max-width: var(--reading-width);
 }
 
 /* Right sidebar (Page.dc.html: 260 px, no fill, generous top padding) */

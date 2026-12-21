@@ -3,7 +3,6 @@
    instance in the same wrapper. */
 
 .page-content {
-  max-width: var(--reading-width);
   line-height: var(--line-height-body);
   color: var(--text);
 }
