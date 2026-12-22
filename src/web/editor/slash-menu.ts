@@ -1,6 +1,6 @@
 import type { Editor, Range } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
-import { shift } from '@floating-ui/dom';
+import { shift, size } from '@floating-ui/dom';
 import { PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion';
@@ -424,6 +424,30 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
     return { column, row: index - columnStarts[column]! };
   };
 
+  /**
+   * Review round 1: at a short window the clamped popup scrolls internally
+   * (last resort), so every row has to stay REACHABLE — after a repaint
+   * (which resets `scrollTop`) bring the selected row back into the scroll
+   * viewport. In a fitting popup (the 1280×720 case) the row is already
+   * inside and nothing moves.
+   */
+  const revealSelected = (): void => {
+    if (element === null) {
+      return;
+    }
+    const row = element.querySelector<HTMLElement>('.slash-menu__item.is-selected');
+    if (row === null) {
+      return;
+    }
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top < element.scrollTop) {
+      element.scrollTop = top;
+    } else if (bottom > element.scrollTop + element.clientHeight) {
+      element.scrollTop = bottom - element.clientHeight;
+    }
+  };
+
   /** Re-groups a (filtered) item list and resets the selection to its top. */
   const setItems = (items: SlashItem[]): void => {
     columns = groupSlashItems(items);
@@ -481,6 +505,7 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
       element?.appendChild(wrapper);
     });
     element.style.display = flat.length > 0 ? '' : 'none';
+    revealSelected();
   };
 
   const destroy = (): void => {
@@ -578,14 +603,46 @@ export function SlashMenu(t: TFunction, media?: SlashMediaActions): Extension {
           char: '/',
           items: ({ query }) => filterSlashItems(items, query ?? ''),
           command: ({ editor, range, props }) => props.run(editor, range),
-          // Card U2 positioning: the plugin already flips the popup above
-          // the caret when there is no room below; `shift` slides it into
-          // the viewport when there is no room right of the caret, so the
-          // wide grid is never clipped.
-          floatingUi: { middleware: [shift({ padding: 8 })] },
+          // Card U2 positioning: the plugin's own `flip` lifts the popup
+          // above the caret when the grid does not fit below. `size` then
+          // caps the popup at the room the MORE generous side of the caret
+          // has (review round 1: at 820×720 the wrapped grid fitted neither
+          // side, flip stayed passive and the popup grew 212 px past the
+          // viewport bottom). Capping at the current placement's space
+          // would pre-empt flip's re-measure on the next autoUpdate pass
+          // (a still-fitting grid silently turned into a scrollbar), and a
+          // negative cap is an invalid declaration browsers drop — so clamp
+          // both sides to the caret rect and keep a two-row floor. `shift`
+          // (after size, per the floating-ui recommended order) contains
+          // whatever remains inside the viewport. When even the capped
+          // height is too short for the wrapped grid, `overflow: auto`
+          // gives the last-resort scrollbar.
+          floatingUi: {
+            middleware: [
+              size({
+                apply: ({ rects, elements }) => {
+                  const ref = rects.reference; // page coords: {x,y,width,height}
+                  const el = elements.floating as HTMLElement;
+                  const win = el.ownerDocument.defaultView;
+                  const caretTop = ref.y - (win?.scrollY ?? 0);
+                  const caretBottom = caretTop + ref.height;
+                  const roomBelow = (win?.innerHeight ?? 0) - caretBottom - 12;
+                  const roomAbove = caretTop - 12;
+                  Object.assign(el.style, {
+                    maxHeight: `${Math.max(Math.max(roomBelow, roomAbove), 96)}px`,
+                  });
+                },
+              }),
+              shift({ padding: 8 }),
+            ],
+          },
           // After Esc the same `/` may open the menu again right away — the
-          // dismissal is per-open, not per-position.
-          shouldResetDismissed: () => true,
+          // dismissal is per-open, not per-position. But ONLY a document
+          // change re-opens it: an unconditional `true` let every passive
+          // autosave/collab transaction re-activate the menu on the still
+          // present `/` text, so a dismissed popup could pop up unasked and
+          // swallow the next click (review round 1 theme-toggle flake).
+          shouldResetDismissed: ({ transaction }) => transaction.docChanged,
           render: () => createSlashRenderer(t),
         }),
       ];

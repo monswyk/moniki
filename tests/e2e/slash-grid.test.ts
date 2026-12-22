@@ -6,7 +6,10 @@
  * a mouse click inserts a heading and a panel (persisted, verified after
  * reload), the live filter "/tab" leaves only the table, arrow navigation
  * moves in 2D and Enter inserts, and a caret near the viewport bottom
- * opens the grid ABOVE the caret line instead of clipping it.
+ * opens the grid ABOVE the caret line instead of clipping it. Review
+ * round 1 adds the narrow-window middle-band case at 820×720: the wrapped
+ * grid is never clipped at the viewport bottom and every row stays
+ * reachable (fully visible, or clamped with internal scroll-following).
  */
 import { homedir, tmpdir } from 'node:os';
 import * as Y from 'yjs';
@@ -198,6 +201,25 @@ function gridGeometry(page: Page): Promise<GridGeometry> {
       rows,
       categories,
     };
+  });
+}
+
+/** True when the selected row sits fully inside the popup's visible box.
+ * Review round 1: at a short window the clamped popup may scroll internally,
+ * and "reachable" is only proven by the SELECTED row being visible. */
+function selectedInsidePopup(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const el = document.querySelector('.slash-menu') as HTMLElement | null;
+    if (el === null) {
+      throw new Error('no slash popup');
+    }
+    const selected = el.querySelector<HTMLElement>('.slash-menu__item.is-selected');
+    if (selected === null) {
+      throw new Error('no selected row');
+    }
+    const box = el.getBoundingClientRect();
+    const r = selected.getBoundingClientRect();
+    return r.y >= box.y - 1 && r.bottom <= box.bottom + 1;
   });
 }
 
@@ -417,6 +439,83 @@ describe('slash grid at 1280×720 (card U2)', () => {
     }
     await fx.page.keyboard.press('Escape');
   }, 120_000);
+
+  // Review round 1: the card's "narrower windows" clause. At 820×720 the
+  // five columns wrap into two row bands; the wrapped grid MUST never grow
+  // past the viewport edge — and when even flipping finds no side that fits
+  // the whole grid (exactly the reviewer's measured middle-band caret),
+  // the popup is clamped and scrolls internally as the last resort with
+  // EVERY row still reachable by keyboard and mouse.
+  test('narrow 820×720: wrapped grid is never clipped, every row stays reachable', async () => {
+    const fx = fixture as Fixture;
+    mkdirSync(shotsDir, { recursive: true });
+    try {
+      await fx.page.setViewportSize({ width: 820, height: 720 });
+      await openGridPage(fx, [para('Alpha')]);
+      await openSlash(fx);
+      const grid = await gridGeometry(fx.page);
+      const columnTops = await fx.page.$$eval(`${POPUP} .slash-menu__column`, (cols) =>
+        cols.map((c) => Math.round(c.getBoundingClientRect().top)),
+      );
+      // Wrap actually happened: five columns on more than one row band.
+      expect(columnTops).toHaveLength(5);
+      expect(new Set(columnTops).size).toBeGreaterThan(1);
+      // "Never clipped": the popup sits fully inside the 820×720 viewport
+      // on all four edges (the reviewer measured bottom 932 before the fix)
+      // and never overflows horizontally either.
+      expect(grid.x).toBeGreaterThanOrEqual(0);
+      expect(grid.y).toBeGreaterThanOrEqual(0);
+      expect(grid.x + grid.width).toBeLessThanOrEqual(821);
+      expect(grid.y + grid.height).toBeLessThanOrEqual(721);
+      expect(grid.scrollWidth).toBeLessThanOrEqual(grid.clientWidth + 1);
+      expect(grid.rows).toHaveLength(21);
+      // "Scroll only as a last resort": either the whole grid fits inside
+      // the popup, or the popup is scrollable — the walk below then proves
+      // every row stays reachable.
+      const fitsInside = grid.rows.every(
+        (r) => r.y >= grid.y - 1 && r.bottom <= grid.y + grid.height + 1,
+      );
+      const scrollable = grid.scrollHeight > grid.clientHeight;
+      expect(fitsInside || scrollable).toBe(true);
+      // Keyboard walk over EVERY row: Down inside a column, back to the top
+      // and Right across each column boundary; after every key the selected
+      // row is fully visible inside the popup box (scroll-following).
+      const counts = await fx.page.$$eval(`${POPUP} .slash-menu__column`, (cols) =>
+        cols.map((c) => c.querySelectorAll('.slash-menu__item').length),
+      );
+      expect(counts.reduce((a, b) => a + b, 0)).toBe(21);
+      for (let c = 0; c < counts.length; c += 1) {
+        for (let r = 1; r < counts[c]!; r += 1) {
+          await fx.page.keyboard.press('ArrowDown');
+          expect(await selectedInsidePopup(fx.page)).toBe(true);
+        }
+        if (c + 1 < counts.length) {
+          for (let r = counts[c]! - 1; r > 0; r -= 1) {
+            await fx.page.keyboard.press('ArrowUp');
+            expect(await selectedInsidePopup(fx.page)).toBe(true);
+          }
+          await fx.page.keyboard.press('ArrowRight');
+          expect(await selectedInsidePopup(fx.page)).toBe(true);
+        }
+      }
+      // Mouse reachability of the LAST row (file): scroll the popup to its
+      // end — it must come fully into view (trivial when nothing scrolls).
+      const lastRow = await fx.page.evaluate(() => {
+        const el = document.querySelector('.slash-menu') as HTMLElement;
+        el.scrollTop = el.scrollHeight;
+        const rows = el.querySelectorAll<HTMLElement>('.slash-menu__item');
+        const box = el.getBoundingClientRect();
+        const r = (rows[rows.length - 1] as HTMLElement).getBoundingClientRect();
+        return r.y >= box.y - 1 && r.bottom <= box.bottom + 1;
+      });
+      expect(lastRow).toBe(true);
+      await fx.page.screenshot({ path: join(shotsDir, 'slash-grid-narrow-820.png') });
+      console.log(`U2 screenshot: ${join(shotsDir, 'slash-grid-narrow-820.png')}`);
+      await fx.page.keyboard.press('Escape');
+    } finally {
+      await fx.page.setViewportSize({ width: 1280, height: 720 });
+    }
+  }, 180_000);
 
   test('no console errors across the suite', () => {
     const fx = fixture as Fixture;

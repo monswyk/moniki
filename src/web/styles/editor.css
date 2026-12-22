@@ -126,9 +126,13 @@
 /* Slash menu popup (mounted next to the editor), card U2: a multi-column
    grid grouped by category — all entries visible at 1280×720 without
    scrolling; on narrower windows the columns wrap, and only a window too
-   short for even the wrapped grid gets a scrollbar (last resort). Row
-   anatomy per Editor.dc.html: 32 px icon tile + title; the hint lives in
-   the row's tooltip. */
+   short for even the wrapped grid gets a scrollbar (last resort). Review
+   round 1: the Floating UI `size` middleware writes a placement-aware
+   inline max-height, so the popup never grows past the viewport edge;
+   this static cap only guards the first paint before the middleware has
+   run, and `overscroll-behavior` keeps the last-resort scroll inside the
+   popup. Row anatomy per Editor.dc.html: 32 px icon tile + title; the
+   hint lives in the row's tooltip. */
 .slash-menu {
   position: absolute;
   top: 0;
@@ -141,6 +145,7 @@
   max-width: min(96vw, 1100px);
   max-height: calc(100vh - 24px);
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 12px;
