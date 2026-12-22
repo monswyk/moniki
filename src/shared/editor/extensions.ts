@@ -9,6 +9,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { common, createLowlight } from 'lowlight';
 import { BlockId } from './blockId.js';
 import { Attachment } from './attachment.js';
+import { MonikiColumn, MonikiColumns } from './columns.js';
 import { DetailsContent, DetailsSummary, MonikiDetails } from './details.js';
 import { MonikiImage } from './image.js';
 import { MonikiMermaid } from './mermaid.js';
@@ -65,6 +66,11 @@ export interface CoreExtensionsOptions {
   /** Node view factory for the code block (card 26): adds the language
    * picker (edit) and the copy button (read) around the highlighted code. */
   codeBlockNodeView?: NodeViewRenderer;
+  /** Node view factory for the two columns (card U3): only the editing web
+   * surface passes one (the empty-column placeholder). The read-only view
+   * and every DOM-less consumer render the plain `div.editor-columns`
+   * markup of `columns.ts`. */
+  columnsNodeView?: NodeViewRenderer;
 }
 
 function headingExtension(options: CoreExtensionsOptions): Extensions[number] {
@@ -118,6 +124,13 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     options.mermaidNodeView === undefined
       ? MonikiMermaid
       : MonikiMermaid.extend({ addNodeView: () => options.mermaidNodeView ?? null });
+  // Same seam for the two columns (card U3): each column gets the
+  // placeholder NodeView in the editing surface; every other consumer
+  // renders the plain two-div layout.
+  const column =
+    options.columnsNodeView === undefined
+      ? MonikiColumn
+      : MonikiColumn.extend({ addNodeView: () => options.columnsNodeView ?? null });
   return [
     StarterKit.configure({
       // Heading is configured separately so the anchor-id rendering can be
@@ -164,6 +177,10 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     // mermaid diagram block.
     toc,
     mermaid,
+    // The two columns block (docs/spec/04, card U3): fixed 50/50 layout,
+    // nesting of column blocks excluded by COLUMN_CONTENT.
+    MonikiColumns,
+    column,
     BlockId,
   ];
 }

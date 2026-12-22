@@ -32,6 +32,8 @@ export const MOVABLE_BLOCK_TYPES: ReadonlySet<string> = new Set([
   'taskList',
   'listItem',
   'taskItem',
+  // Card U3: the whole two columns block moves as one object.
+  'columns',
 ]);
 
 const ITEM_TYPES: ReadonlySet<string> = new Set(['listItem', 'taskItem']);
@@ -54,6 +56,10 @@ const SLOT_CONTAINER_TYPES: ReadonlySet<string> = new Set([
   'bulletList',
   'orderedList',
   'taskList',
+  // Card U3: grid slots are drawn inside each column of the two columns
+  // block; COLUMN_CONTENT decides which objects may land there (a columns
+  // block itself never finds a slot inside a column).
+  'column',
 ]);
 
 /** The movable object addressed by a document position, with its range. */

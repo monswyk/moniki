@@ -3,7 +3,7 @@
 ## Editor schema
 The ProseMirror schema lives in `src/shared/editor/` and is used by the web editor, the server (collaboration, markdown conversion, MCP) and tests. Each block node has a stable `blockId` attribute (UUIDv7) created once.
 
-Blocks: paragraph, heading (1–4), bulletList, orderedList, taskList, table (header row, column widths, add/remove rows/columns, merged cells allowed), image (attachment, width, caption, alignment), codeBlock (language, highlighting via lowlight), blockquote, horizontalRule, panel (info/note/warning/success), details (collapsible), toc, status (inline badge with color), attachment (inline file link), mermaid (code rendered as diagram).
+Blocks: paragraph, heading (1–4), bulletList, orderedList, taskList, table (header row, column widths, add/remove rows/columns, merged cells allowed), image (attachment, width, caption, alignment), codeBlock (language, highlighting via lowlight), blockquote, horizontalRule, panel (info/note/warning/success), details (collapsible), toc, status (inline badge with color), attachment (inline file link), mermaid (code rendered as diagram), columns (exactly two columns holding any blocks except another columns block).
 Marks: bold, italic, underline, strike, code, link (internal/external, see 05), highlight, commentAnchor.
 
 ## Editing UX
@@ -23,6 +23,9 @@ Marks: bold, italic, underline, strike, code, link (internal/external, see 05), 
 | Image/column edge | resize |
 | Right-click tree node | context menu: new, rename, copy, move, export, delete |
 Every move shows a toast with "Undo". Every drag action has a keyboard alternative.
+
+## Two columns block (card U3)
+Inserted from the slash menu (category Blocks). Exactly two columns at a fixed 50/50 split — no resizing (the resize row above concerns table column widths, not this block); gap and styling come from the design tokens in light and dark theme. Nesting another columns block inside a column is impossible at schema level. An empty column shows a placeholder and accepts typing and `/`. Tile interaction (10 §5) applies at both levels: single objects move into a column, out of it and between the two columns, slot bands are drawn inside each column, and the whole block lifts as one tile. The block's context action offers delete-as-a-whole and unwrap (contents stay, left column first, then right). Below 720 px content width the columns stack (left above right) in both read and edit view.
 
 ## Collaboration
 - Hocuspocus server at `/collab`, document name `page:<pageId>`. Auth with session cookie or API token; requires `edit` (read-only connection for `read`).

@@ -15,6 +15,7 @@
 - `get_page` returns markdown, title, version, path. `update_page` requires `base_version`; mismatch → error `version_conflict` with current version.
 - `edit_section`: replace or append under a heading (heading text or blockId) without sending the full page.
 - Writes go to the live Yjs document (04) and are published as a new version with source `mcp` and the token name.
+- The two columns block (04) round-trips through MCP unchanged: `get_page_meta` returns it inside `contentJson` with both columns, and `create_page`/`publish_page` accept a document containing it (validated by the same `validateDoc` as the web editor). In Markdown it appears between the `<!-- moniki:columns -->` markers of 08, so an agent can read and fill it with plain text.
 - Resources: `moniki://<type>/<id>`.
 
 ## Tools (minimum set)

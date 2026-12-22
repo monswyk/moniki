@@ -557,3 +557,35 @@
   color: var(--text);
   background: var(--soft);
 }
+
+/* Two columns block (docs/spec/04 "Editor schema", card U3): the fixed
+   50/50 grid that the read view renders from the shared schema and the
+   editor renders around the same markup. The gap is the spacing token, the
+   accent-free look keeps the layout itself quiet. The content root
+   (`div.tiptap` of both views) is a size container so the stacking rule
+   below reacts to the CONTENT width, not the viewport (card: "< 720 px
+   content width") — ProseMirror's own overlays (handle, tile bands) live
+   outside the root element and are unaffected by the containment. */
+.page-content .tiptap {
+  container: moniki-content / inline-size;
+}
+
+.page-content .editor-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.page-content .editor-column {
+  position: relative;
+  min-width: 0;
+}
+
+/* Narrow content: the columns stack left above right, in read and edit
+   view alike. */
+@container moniki-content (max-width: 719.98px) {
+  .page-content .editor-columns {
+    grid-template-columns: 1fr;
+  }
+}

@@ -266,8 +266,9 @@ describe('slash grid at 1280×720 (card U2)', () => {
     expect(await fx.page.evaluate(() => document.documentElement.dataset.theme)).toBe('monikihell');
     await openSlash(fx);
     const light = await gridGeometry(fx.page);
-    // The real editor offers 21 entries across all five category columns.
-    expect(light.rows).toHaveLength(21);
+    // The real editor offers 22 entries across all five category columns
+    // (card U3 added "Two columns" to Blocks).
+    expect(light.rows).toHaveLength(22);
     expect(light.categories).toEqual(['Text', 'Lists', 'Blocks', 'Panels', 'Media']);
     // No scrollbar in either axis — the grid content fits the popup...
     expect(light.scrollHeight).toBeLessThanOrEqual(light.clientHeight);
@@ -294,7 +295,7 @@ describe('slash grid at 1280×720 (card U2)', () => {
       .toBe('moniki');
     await openSlash(fx);
     const dark = await gridGeometry(fx.page);
-    expect(dark.rows).toHaveLength(21);
+    expect(dark.rows).toHaveLength(22);
     expect(dark.scrollHeight).toBeLessThanOrEqual(dark.clientHeight);
     expect(dark.scrollWidth).toBeLessThanOrEqual(dark.clientWidth);
     expect(dark.y + dark.height).toBeLessThanOrEqual(720);
@@ -468,7 +469,7 @@ describe('slash grid at 1280×720 (card U2)', () => {
       expect(grid.x + grid.width).toBeLessThanOrEqual(821);
       expect(grid.y + grid.height).toBeLessThanOrEqual(721);
       expect(grid.scrollWidth).toBeLessThanOrEqual(grid.clientWidth + 1);
-      expect(grid.rows).toHaveLength(21);
+      expect(grid.rows).toHaveLength(22);
       // "Scroll only as a last resort": either the whole grid fits inside
       // the popup, or the popup is scrollable — the walk below then proves
       // every row stays reachable.
@@ -483,7 +484,7 @@ describe('slash grid at 1280×720 (card U2)', () => {
       const counts = await fx.page.$$eval(`${POPUP} .slash-menu__column`, (cols) =>
         cols.map((c) => c.querySelectorAll('.slash-menu__item').length),
       );
-      expect(counts.reduce((a, b) => a + b, 0)).toBe(21);
+      expect(counts.reduce((a, b) => a + b, 0)).toBe(22);
       for (let c = 0; c < counts.length; c += 1) {
         for (let r = 1; r < counts[c]!; r += 1) {
           await fx.page.keyboard.press('ArrowDown');

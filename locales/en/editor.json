@@ -142,5 +142,11 @@
   "langSwift": "Swift",
   "langTypescript": "TypeScript",
   "langXml": "XML",
-  "langYaml": "YAML"
+  "langYaml": "YAML",
+  "twoColumn": "Two columns",
+  "hintTwoColumn": "Fixed 50/50 layout",
+  "columnsEmptyColumn": "Empty column — type or press /",
+  "columnsMenuLabel": "Columns",
+  "columnsUnwrap": "Single column",
+  "columnsDelete": "Delete columns"
 }

@@ -188,6 +188,18 @@
   background: var(--soft);
 }
 
+/* Density fallback (card U3): applied once, per open, when the viewport
+   cannot show the natural grid — keeps U2's "all entries visible without
+   scrolling" criterion for the 22-entry menu. */
+.slash-menu[data-slash-dense='1'] .slash-menu__item {
+  padding: 4px 10px;
+}
+
+.slash-menu[data-slash-dense='1'] .slash-menu__tile {
+  width: 26px;
+  height: 26px;
+}
+
 .slash-menu__tile {
   display: flex;
   width: 32px;
@@ -968,4 +980,26 @@
   outline: none;
   border-color: var(--accent);
   color: var(--text);
+}
+
+/* Two columns block while editing (card U3): the dashed hairline shows the
+   two column areas (the read view shows none of it); the empty column
+   carries the placeholder of its node view — the generic paragraph
+   placeholder is suppressed inside a column so the two never double up. */
+.page-editor .tiptap .editor-column {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+
+.page-editor .tiptap .editor-column__placeholder {
+  position: absolute;
+  inset: 0;
+  color: var(--muted);
+  pointer-events: none;
+  user-select: none;
+}
+
+.page-editor .tiptap .editor-column .is-empty::before {
+  content: none;
 }

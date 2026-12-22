@@ -381,6 +381,7 @@ describe('image NodeView (card 22b)', () => {
       'divider',
       'table',
       'toc',
+      'twoColumn',
       'panelInfo',
       'panelNote',
       'panelWarning',

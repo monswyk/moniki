@@ -28,6 +28,10 @@ const KEEP_CLASS_TOKENS = new Set([
   'editor-status',
   'editor-mermaid',
   'editor-toc',
+  // Card U3: the two-column layout survives a copy/paste round trip
+  // (Moniki export -> Moniki paste) through these schema classes.
+  'editor-columns',
+  'editor-column',
   'tableWrapper',
   'attachment-link',
 ]);
@@ -642,6 +646,47 @@ function mapConfluenceTaskLists(root: Element): void {
   }
 }
 
+/**
+ * Confluence two-column layouts -> the Moniki two columns block (card U3).
+ * The storage format wraps side-by-side content in a layout table
+ * (`table.layout` with two `td.layout-cell` cells, each holding a
+ * `div.layout-content`); newer markup nests the same `layout-cell` class in
+ * plain `div.layout`/`div.layout-section` containers. EXACTLY two cells map
+ * to the block — any other count is left to the general rules, because the
+ * Moniki block is fixed at exactly two columns. An empty cell still becomes
+ * a column: the schema's column requires one block, so it gets an empty
+ * paragraph.
+ */
+function mapConfluenceLayouts(root: Element): void {
+  const containers = Array.from(
+    root.querySelectorAll('table.layout, div.layout, div.layout-section'),
+  ).filter((element) => element.closest('.editor-columns') === null);
+  for (const container of containers) {
+    const cells = Array.from(container.querySelectorAll('.layout-cell')).filter(
+      (cell) => cell.closest('table.layout, div.layout, div.layout-section') === container,
+    );
+    if (cells.length !== 2) {
+      continue;
+    }
+    const doc = container.ownerDocument;
+    const columns = doc.createElement('div');
+    columns.className = 'editor-columns';
+    for (const cell of cells) {
+      const column = doc.createElement('div');
+      column.className = 'editor-column';
+      const inner = cell.querySelector('div.layout-content') ?? cell;
+      while (inner.firstChild !== null) {
+        column.appendChild(inner.firstChild);
+      }
+      if (column.firstElementChild === null) {
+        column.appendChild(doc.createElement('p'));
+      }
+      columns.appendChild(column);
+    }
+    container.replaceWith(columns);
+  }
+}
+
 /** Google Docs wraps the whole paste in a fake-bold `<b>` (or another
  * element) carrying a `docs-internal-guid-*` id: a container, never a mark. */
 function unwrapGoogleWrapper(root: Element): void {
@@ -898,6 +943,9 @@ export function cleanPasteHtml(html: string): string {
   mapConfluenceStatus(body);
   mapConfluenceCode(body);
   mapConfluenceTaskLists(body);
+  // Card U3: the two-column layout table maps onto the columns block while
+  // the table tags are still in the tree (the walk drops them afterwards).
+  mapConfluenceLayouts(body);
   marksFromStyles(body);
   normalizeTree(body);
   groupWordLists(body);

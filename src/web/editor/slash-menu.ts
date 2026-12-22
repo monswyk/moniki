@@ -5,6 +5,7 @@ import { PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion';
 import type { TFunction } from 'i18next';
+import { emptyColumnsContent } from '../../shared/editor/columns.js';
 import type { PanelKind } from '../../shared/editor/panel.js';
 
 /**
@@ -133,6 +134,36 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
       run: (editor, range) =>
         editor.chain().focus().deleteRange(range).insertContent({ type: 'toc' }).run(),
     },
+    {
+      // Card U3: the two columns block — exactly two columns, each with one
+      // empty paragraph (the content expression's minimum). Like the section
+      // entry above, the caret is placed by scanning the inserted node from
+      // the insert point: it belongs in the LEFT column so the next
+      // keystrokes and `/` land there.
+      id: 'twoColumn',
+      title: t('editor:twoColumn'),
+      run: (editor, range) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .insertContent(emptyColumnsContent())
+          .command(({ tr }) => {
+            let caret = -1;
+            tr.doc.descendants((node, pos) => {
+              if (caret === -1 && pos >= range.from && node.type.name === 'column') {
+                caret = pos + 2; // into the column's first paragraph
+              }
+              return caret === -1;
+            });
+            if (caret === -1) {
+              return false;
+            }
+            tr.setSelection(TextSelection.near(tr.doc.resolve(caret), 1));
+            return true;
+          })
+          .run(),
+    },
     // Card 25: the four panel kinds, the collapsible section and the status
     // badge. Every insert builds schema-valid JSON, so what the menu offers
     // always survives server-side validation and the Yjs sync.
@@ -255,11 +286,14 @@ const SLASH_ICONS: Record<string, string[]> = {
   // rows "Inhaltsverzeichnis" and "Diagramm".
   toc: ['M4 6h16M8 12h12M8 18h12'],
   mermaid: ['M4 4h6v6H4zM14 14h6v6h-6zM10 7h4v10'],
+  // Card U3: the two equal halves of the layout block, drawn in the same
+  // stroke language as the `table` glyph.
+  twoColumn: ['M4 5h7v14H4zM13 5h7v14h-7z'],
 };
 
 /** Hint line of each row — the `editor:*` key of the 12 px muted text.
  * The keys reach `t()` through the map lookup, hence the declaration line. */
-// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile editor:hintPanelInfo editor:hintPanelNote editor:hintPanelWarning editor:hintPanelSuccess editor:hintDetails editor:hintStatus editor:hintToc editor:hintMermaid
+// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile editor:hintPanelInfo editor:hintPanelNote editor:hintPanelWarning editor:hintPanelSuccess editor:hintDetails editor:hintStatus editor:hintToc editor:hintMermaid editor:hintTwoColumn
 const SLASH_HINT_KEYS: Record<string, string> = {
   heading1: 'editor:hintHeading1',
   heading2: 'editor:hintHeading2',
@@ -288,6 +322,8 @@ const SLASH_HINT_KEYS: Record<string, string> = {
   // row's hint is the library name itself.
   toc: 'editor:hintToc',
   mermaid: 'editor:hintMermaid',
+  // Card U3.
+  twoColumn: 'editor:hintTwoColumn',
 };
 
 /** Fills one slash row with icon tile + title (plain DOM APIs keep the
@@ -358,7 +394,7 @@ const SLASH_CATEGORIES: readonly { id: string; labelKey: string; itemIds: string
   {
     id: 'blocks',
     labelKey: 'editor:catBlocks',
-    itemIds: ['table', 'toc', 'divider', 'details', 'mermaid', 'status'],
+    itemIds: ['table', 'twoColumn', 'toc', 'divider', 'details', 'mermaid', 'status'],
   },
   {
     id: 'panels',
@@ -628,9 +664,18 @@ export function SlashMenu(t: TFunction, media?: SlashMediaActions): Extension {
                   const caretBottom = caretTop + ref.height;
                   const roomBelow = (win?.innerHeight ?? 0) - caretBottom - 12;
                   const roomAbove = caretTop - 12;
-                  Object.assign(el.style, {
-                    maxHeight: `${Math.max(Math.max(roomBelow, roomAbove), 96)}px`,
-                  });
+                  const cap = Math.max(Math.max(roomBelow, roomAbove), 96);
+                  Object.assign(el.style, { maxHeight: `${cap}px` });
+                  // Density fallback (card U3): the U2 acceptance criterion
+                  // promises every entry visible without scrolling; with the
+                  // 22nd entry the tallest column outgrew the room on the
+                  // default caret line. When the capped popup cannot show
+                  // its content, the whole grid compacts once (latched —
+                  // removing it again would oscillate with the measurement)
+                  // instead of scrolling.
+                  if (el.scrollHeight > cap && el.dataset['slashDense'] === undefined) {
+                    el.dataset['slashDense'] = '1';
+                  }
                 },
               }),
               shift({ padding: 8 }),

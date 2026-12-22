@@ -193,6 +193,7 @@ describe('PageEditor (card 20)', () => {
       'divider',
       'table',
       'toc',
+      'twoColumn',
       'panelInfo',
       'panelNote',
       'panelWarning',

@@ -21,6 +21,8 @@ import { TocNodeView } from './toc-node-view';
 import { MermaidNodeView } from './mermaid-node-view';
 import { CodeBlockNodeView } from './code-block-node-view';
 import { BlockDragHandle } from './block-drag';
+import { ColumnsMenu, shouldShowColumnsMenu } from './columns-menu';
+import { ColumnsNodeView } from './columns-node-view';
 
 /**
  * The editable page editor (card 20, docs/spec/04). It composes the SHARED
@@ -132,6 +134,8 @@ export function pageEditorExtensions(
       tocNodeView: ReactNodeViewRenderer(TocNodeView),
       mermaidNodeView: ReactNodeViewRenderer(MermaidNodeView),
       codeBlockNodeView: ReactNodeViewRenderer(CodeBlockNodeView),
+      // Card U3: the empty-column placeholder of the two columns block.
+      columnsNodeView: ReactNodeViewRenderer(ColumnsNodeView),
       // Card 24 (spec 04): in Yjs mode the collaboration extension drives
       // undo/redo off the shared document, so the local history is off.
       history: collab ? false : undefined,
@@ -288,6 +292,10 @@ export function PageEditor({
       {/* Card 25: kind switch and unwrap for the panel under the caret. */}
       <BubbleMenu editor={editor} shouldShow={shouldShowPanelMenu}>
         <PanelMenu editor={editor} />
+      </BubbleMenu>
+      {/* Card U3: unwrap and whole-block delete for the two columns block. */}
+      <BubbleMenu editor={editor} shouldShow={shouldShowColumnsMenu}>
+        <ColumnsMenu editor={editor} />
       </BubbleMenu>
     </div>
   );
