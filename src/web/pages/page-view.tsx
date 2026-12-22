@@ -6,12 +6,14 @@ import {
   rootChildren,
   usePage,
   usePagePublish,
+  usePageUnpublish,
   useTreeRoot,
   useVersion,
   useVersionsPage,
 } from '../api/queries';
 import { api, ApiError } from '../api/client';
 import { isPageContentEmpty } from '../api/types';
+import { PAGE_META_MAP } from '../../shared/page-meta';
 import { useAuthMe } from '../auth';
 import { pageHref, parsePageParam } from '../routes';
 import { PageContent } from '../components/PageContent';
@@ -37,7 +39,9 @@ import { BreadcrumbTrail, ErrorNote, LoadingNote, useTenantCrumb } from './share
  * opens; there is no Edit/Done mode switch and no `E` shortcut. The title is
  * an inline field saved through `nodes.rename` on blur. The content lives in
  * the shared Yjs document that the collaboration server persists live, and
- * "Publish" snapshots that live state into a new version.
+ * the Publish/Unpublish toggle (card U1) snapshots that live state into a
+ * new version — or, when live and published content are equal, sets the
+ * page back to draft.
  *
  * Viewers keep the read-only rendering: an empty document shows the i18n
  * hint "No content yet", real documents render through `PageContent`.
@@ -76,6 +80,7 @@ export function PageView() {
   const queryClient = useQueryClient();
   const me = useAuthMe();
   const publish = usePagePublish();
+  const unpublish = usePageUnpublish();
 
   const canEdit = page.data?.role === 'editor' || page.data?.role === 'admin';
   // The version and diff views are read-only renderings — the live editor
@@ -168,6 +173,79 @@ export function PageView() {
       },
     );
   };
+  // Card U1: the header carries ONE toggle. It offers "Unpublish" exactly
+  // when the page is published AND the live state equals the published
+  // content — a published page with pending changes must be published
+  // first, then it can be unpublished (decided by Torsten for card U1).
+  // The equality verdict comes from the server (hasUnpublishedChanges: the
+  // timestamp pre-filter refined by a content comparison, see pages.get).
+  const canUnpublish =
+    page.data !== undefined &&
+    page.data.status === 'published' &&
+    !hasUnpublishedChanges(page.data);
+  const onToggle = (): void => {
+    if (canUnpublish) {
+      unpublish.mutate({ pageId });
+    } else {
+      onPublish();
+    }
+  };
+
+  // Card U1: keep the header honest while the page is live. The badge and
+  // the toggle follow every change in the collaboration document: content
+  // changes make the server see unpublished changes (debounced refetch —
+  // the verdict is the server's, the client only asks again), and the
+  // status stamp that publish/unpublish leave on the document makes ALL
+  // connected clients refetch immediately, so the badge and the toggle
+  // flip for other editors within one round trip.
+  useEffect(() => {
+    const ydoc = collab.session?.ydoc;
+    if (ydoc === undefined || ydoc === null) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let storeTimer: ReturnType<typeof setTimeout> | null = null;
+    const refetchPage = (delay: number): void => {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        void queryClient.invalidateQueries({ queryKey: ['page', pageId] });
+      }, delay);
+    };
+    // Typing (local or remote): let the burst settle, then ask the server.
+    // A SECOND ask lands after the server's debounced collab store (~2 s,
+    // docs/spec/04) has moved the persisted state — only then can the
+    // server's comparison see the new content, so this is what flips the
+    // toggle to "Publish" while the user keeps typing.
+    const onContent = (): void => {
+      refetchPage(800);
+      if (storeTimer !== null) {
+        clearTimeout(storeTimer);
+      }
+      storeTimer = setTimeout(() => {
+        storeTimer = null;
+        void queryClient.invalidateQueries({ queryKey: ['page', pageId] });
+      }, 3200);
+    };
+    // A publish/unpublish stamp: refetch at once.
+    const onMeta = (): void => refetchPage(0);
+    const content = ydoc.getXmlFragment('default');
+    const meta = ydoc.getMap(PAGE_META_MAP);
+    content.observe(onContent);
+    meta.observe(onMeta);
+    return () => {
+      content.unobserve(onContent);
+      meta.unobserve(onMeta);
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      if (storeTimer !== null) {
+        clearTimeout(storeTimer);
+      }
+    };
+  }, [collab.session, pageId, queryClient]);
   // --------------------------------------------------------------------------
 
   const crumbs = (() => {
@@ -323,12 +401,23 @@ export function PageView() {
               <button
                 type="button"
                 className="btn btn--primary"
+                data-testid="publish-toggle"
                 // Publishing before the document synced would snapshot an
-                // empty state — the button waits for the connection.
-                disabled={publish.isPending || collab.status !== 'connected'}
-                onClick={onPublish}
+                // empty state — the button waits for the connection. The
+                // toggle keeps that gate for both directions: flipping the
+                // status from a view that is offline and possibly stale
+                // would undo (or repeat) an action the user cannot see
+                // anymore (card U1).
+                disabled={publish.isPending || unpublish.isPending || collab.status !== 'connected'}
+                onClick={onToggle}
               >
-                {publish.isPending ? t('editor:publishing') : t('editor:publish')}
+                {publish.isPending
+                  ? t('editor:publishing')
+                  : unpublish.isPending
+                    ? t('editor:unpublishing')
+                    : canUnpublish
+                      ? t('editor:unpublish')
+                      : t('editor:publish')}
               </button>
             </div>
           </div>

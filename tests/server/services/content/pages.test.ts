@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
+import * as Y from 'yjs';
+import { prosemirrorJSONToYDoc } from 'y-prosemirror';
 import { buildApp } from '../../../../src/server/app.js';
 import { hashPassword } from '../../../../src/server/auth/password.js';
 import { resetLoginRateLimiter } from '../../../../src/server/auth/services.js';
@@ -14,16 +16,35 @@ import type {
 } from '../../../../src/server/db/schema.js';
 import { newId, nowMs } from '../../../../src/server/db/util.js';
 import { slugify } from '../../../../src/server/services/content/pages.js';
+import { getEditorSchema } from '../../../../src/shared/editor/schema.js';
+import { peekLoadedDocumentNames } from '../../../../src/server/collab/live.js';
+import type { CollabOptions } from '../../../../src/server/collab/server.js';
 import { testDb } from '../../../db/helpers.js';
 import { testEnv } from '../helpers.js';
 
 const PASSWORD = 'correct-' + 'horse-22';
 
 /** Opens a migrated database plus an app over it; every test gets its own pair. */
-async function openTest() {
+async function openTest(collab: CollabOptions = {}) {
   const handle: DatabaseHandle = await testDb();
-  const app = buildApp(loadConfig(testEnv()), { db: handle, migrate: false });
+  const app = buildApp(loadConfig(testEnv()), { db: handle, migrate: false, collab });
   return { handle, db: handle.db, app };
+}
+
+/** Card U1 test support: worlds that pass `idleUnloadMs: 1` drop a loaded
+ * document right after the publish's direct connection leaves. Waiting until
+ * the document is gone (and its store flushed) makes subsequent row-level
+ * writes deterministic — the persisted state then IS the live state the
+ * `getLiveJson` cascade reads, exactly as for a page nobody has open. */
+async function waitLiveDocGone(pageId: string): Promise<void> {
+  const name = `page:${pageId}`;
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    if (!peekLoadedDocumentNames().includes(name)) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`collab document ${name} stayed loaded`);
 }
 
 type TestApp = Awaited<ReturnType<typeof openTest>>['app'];
@@ -882,7 +903,7 @@ describe('pages.get hasUnpublishedChanges (card 24)', () => {
   });
 
   const world = async () => {
-    const { app, db } = await openTest();
+    const { app, db } = await openTest({ idleUnloadMs: 1 });
     const tenantId = await seedTenant(db, 'default');
     const ada = await seedUser(db, 'ada@example.com', 'Ada');
     await seedMembership(db, tenantId, ada, 'admin');
@@ -965,6 +986,13 @@ describe('pages.get hasUnpublishedChanges (card 24)', () => {
       .where('version', '=', 1)
       .executeTakeFirstOrThrow();
     const t1 = Number(v1.created_at);
+    // Card U1 note: the app under test BINDS the collab server, so the
+    // publish's direct connection used to leave the document loaded for the
+    // whole warm window — and a loaded document IS the live state
+    // (getLiveJson reads it first). This world shortens that window to 1 ms;
+    // waiting for the unload (store flushed) makes the row-level writes
+    // below deterministic: afterwards the persisted row IS the live state.
+    await waitLiveDocGone(created.id);
 
     // Publishing re-seeds the live state with exactly the published content
     // (replaceContent), so a fresh publish never shows the badge.
@@ -1020,5 +1048,366 @@ describe('pages.get hasUnpublishedChanges (card 24)', () => {
     expect(await hasUnpublished(app, cookie, draft)).toBe(false);
     await putCollabState(db, tenantId, draft, nowMs());
     expect(await hasUnpublished(app, cookie, draft)).toBe(true);
+  });
+});
+
+describe('pages.unpublish (card U1)', () => {
+  beforeEach(() => {
+    resetLoginRateLimiter();
+  });
+
+  const world = async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const vera = await seedUser(db, 'vera@example.com', 'Vera');
+    await seedMembership(db, tenantId, vera, 'user');
+    const cookie = await signIn(app, 'ada@example.com');
+    const readerCookie = await signIn(app, 'vera@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    return { app, db, tenantId, cookie, readerCookie, bookId };
+  };
+
+  const doc = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+
+  /** Creates a page through the UI (draft) and publishes it once. */
+  const createPublished = async (
+    app: TestApp,
+    cookie: string,
+    bookId: string,
+    title: string,
+    text: string,
+  ): Promise<PageJson> => {
+    const created = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/pages',
+        payload: { bookId, title },
+        headers: { cookie },
+      })
+    ).json() as PageJson;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: doc(text) },
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return created;
+  };
+
+  const unpublish = (app: TestApp, cookie: string, pageId: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/pages/${pageId}/unpublish`,
+      headers: { cookie },
+    });
+
+  interface TreeJson {
+    id: string;
+    type: string;
+    children?: TreeJson[];
+  }
+
+  const treeHas = async (
+    app: TestApp,
+    cookie: string,
+    bookId: string,
+    pageId: string,
+  ): Promise<boolean> => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/tree?rootType=book&rootId=${bookId}&depth=3`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const collect = (nodes: TreeJson[]): boolean =>
+      nodes.some(
+        (node) => node.id === pageId || (node.children !== undefined && collect(node.children)),
+      );
+    return collect((res.json() as { nodes: TreeJson[] }).nodes);
+  };
+
+  it('flips published back to draft and touches nothing else', async () => {
+    const { app, db, tenantId, cookie, bookId } = await world();
+    const created = await createPublished(app, cookie, bookId, 'Toggle Page', 'hello');
+    const columns = [
+      'content_json',
+      'version',
+      'title',
+      'slug',
+      'updated_at',
+      'updated_by',
+    ] as const;
+    const before = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select(columns)
+      .where('id', '=', created.id)
+      .executeTakeFirstOrThrow();
+
+    const res = await unpublish(app, cookie, created.id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'draft' });
+
+    const row = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select([...columns, 'status'])
+      .where('id', '=', created.id)
+      .executeTakeFirstOrThrow();
+    expect(row.status).toBe('draft');
+    // The unpublish is a visibility flip: content, version counter, slug and
+    // the content-change stamp all keep their values.
+    const { status: _status, ...after } = row;
+    expect(after).toEqual(before);
+    // History is untouched — no new version row was created.
+    const versions = await scoped(db, tenantId)
+      .selectFrom('page_versions')
+      .select('version')
+      .where('page_id', '=', created.id)
+      .orderBy('version', 'asc')
+      .execute();
+    expect(versions.map((v) => v.version)).toEqual([1]);
+
+    // Idempotent: already a draft stays a draft, with a 200.
+    const again = await unpublish(app, cookie, created.id);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual({ status: 'draft' });
+  });
+
+  it('hides the page from readers everywhere and keeps it for editors', async () => {
+    const { app, db, tenantId, cookie, readerCookie, bookId } = await world();
+    // A public book is how a plain tenant member becomes a READER of its
+    // pages at all (spec 03); without this the reader would not even see
+    // the published page (403), which is not what this test is about.
+    await scoped(db, tenantId)
+      .updateTable('books')
+      .set({ is_public: true })
+      .where('id', '=', bookId)
+      .execute();
+    const created = await createPublished(app, cookie, bookId, 'Visible Page', 'shown');
+
+    // Published: readers see the page itself and find it in the tree.
+    const seen = await app.inject({
+      method: 'GET',
+      url: `/api/pages/${created.id}`,
+      headers: { cookie: readerCookie },
+    });
+    expect(seen.statusCode).toBe(200);
+    expect(await treeHas(app, readerCookie, bookId, created.id)).toBe(true);
+
+    expect((await unpublish(app, cookie, created.id)).statusCode).toBe(200);
+
+    // Draft again: a reader's direct read answers as if the page were gone
+    // (spec 04 "drafts are visible to editors only") and the tree filter
+    // drops it — the same guards a never-published draft runs into.
+    const hidden = await app.inject({
+      method: 'GET',
+      url: `/api/pages/${created.id}`,
+      headers: { cookie: readerCookie },
+    });
+    expect(hidden.statusCode).toBe(404);
+    expect(await treeHas(app, readerCookie, bookId, created.id)).toBe(false);
+
+    // Editors keep full access.
+    const editorView = await app.inject({
+      method: 'GET',
+      url: `/api/pages/${created.id}`,
+      headers: { cookie },
+    });
+    expect(editorView.statusCode).toBe(200);
+    expect((editorView.json() as PageJson).status).toBe('draft');
+    expect(await treeHas(app, cookie, bookId, created.id)).toBe(true);
+  });
+
+  it('republishing after unpublish creates the next version', async () => {
+    const { app, db, tenantId, cookie, readerCookie, bookId } = await world();
+    await scoped(db, tenantId)
+      .updateTable('books')
+      .set({ is_public: true })
+      .where('id', '=', bookId)
+      .execute();
+    const created = await createPublished(app, cookie, bookId, 'Round Trip', 'first');
+    expect((await unpublish(app, cookie, created.id)).statusCode).toBe(200);
+
+    const republished = await app.inject({
+      method: 'POST',
+      url: `/api/pages/${created.id}/publish`,
+      payload: { contentJson: doc('second') },
+      headers: { cookie },
+    });
+    expect(republished.statusCode).toBe(200);
+    expect(republished.json()).toEqual({ version: 2 });
+
+    const row = await scoped(db, tenantId)
+      .selectFrom('pages')
+      .select(['status', 'content_json'])
+      .where('id', '=', created.id)
+      .executeTakeFirstOrThrow();
+    expect(row.status).toBe('published');
+    expect(row.content_json).toBe(JSON.stringify(doc('second')));
+    const readers = await app.inject({
+      method: 'GET',
+      url: `/api/pages/${created.id}`,
+      headers: { cookie: readerCookie },
+    });
+    expect(readers.statusCode).toBe(200);
+  });
+
+  it('enforces the edit gate and the usual 404s', async () => {
+    const { app, db, tenantId, cookie, readerCookie, bookId } = await world();
+    const created = await createPublished(app, cookie, bookId, 'Gated Page', 'text');
+
+    // Readers never unpublish (spec 03/04: unpublish rides the edit gate).
+    const denied = await unpublish(app, readerCookie, created.id);
+    expect(denied.statusCode).toBe(403);
+
+    // Unknown and soft-deleted pages answer 404 like every other page route.
+    expect((await unpublish(app, cookie, 'no-such-page')).statusCode).toBe(404);
+    const trashed = await seedPage(db, tenantId, bookId, {
+      title: 'Trashed',
+      status: 'published',
+      deletedAt: nowMs(),
+    });
+    expect((await unpublish(app, cookie, trashed)).statusCode).toBe(404);
+  });
+});
+
+describe('pages.get published/live equality (card U1)', () => {
+  beforeEach(() => {
+    resetLoginRateLimiter();
+  });
+
+  const world = async () => {
+    const { app, db } = await openTest({ idleUnloadMs: 1 });
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com', 'Ada');
+    await seedMembership(db, tenantId, ada, 'admin');
+    const cookie = await signIn(app, 'ada@example.com');
+    const orgId = await seedOrganization(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const bookId = await seedBook(db, tenantId, projectId, 'Book One');
+    return { app, db, tenantId, cookie, bookId };
+  };
+
+  const doc = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+
+  /** The bytes the collab server would store: it loads a document seeded
+   * through `prosemirrorJSONToYDoc(..., 'default')` and stores it with
+   * `Y.encodeStateAsUpdate` over the whole doc (server.ts) — building the
+   * state the same way makes these rows indistinguishable from real ones. */
+  const storedYdoc = (json: unknown): Uint8Array => {
+    const seeded = prosemirrorJSONToYDoc(getEditorSchema(), json as never, 'default');
+    try {
+      return Y.encodeStateAsUpdate(seeded);
+    } finally {
+      seeded.destroy();
+    }
+  };
+
+  const putCollabBytes = async (
+    db: Kysely<Database>,
+    tenantId: string,
+    pageId: string,
+    ydoc: Uint8Array,
+    updatedAt: number,
+  ): Promise<void> => {
+    // Publishing through the UI already stores a state (replaceContent
+    // re-seeds the row) — same existing-row dance as the card-24 helper.
+    const scopedDb = scoped(db, tenantId);
+    const existing = await scopedDb
+      .selectFrom('page_collab_state')
+      .select('page_id')
+      .where('page_id', '=', pageId)
+      .executeTakeFirst();
+    if (existing !== undefined) {
+      await scopedDb
+        .updateTable('page_collab_state')
+        .set({ ydoc, updated_at: updatedAt })
+        .where('page_id', '=', pageId)
+        .execute();
+      return;
+    }
+    await scopedDb
+      .insertInto('page_collab_state', { page_id: pageId, ydoc, updated_at: updatedAt })
+      .execute();
+  };
+
+  const publishedAt = async (
+    db: Kysely<Database>,
+    tenantId: string,
+    pageId: string,
+  ): Promise<number> => {
+    const row = await scoped(db, tenantId)
+      .selectFrom('page_versions')
+      .select('created_at')
+      .where('page_id', '=', pageId)
+      .where('version', '=', 1)
+      .executeTakeFirstOrThrow();
+    return Number(row.created_at);
+  };
+
+  const hasUnpublished = async (app: TestApp, cookie: string, pageId: string): Promise<boolean> => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/pages/${pageId}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return (res.json() as { hasUnpublishedChanges: boolean }).hasUnpublishedChanges;
+  };
+
+  it('shows no unpublished changes when a newer stored state EQUALS the published content', async () => {
+    const { app, db, tenantId, cookie, bookId } = await world();
+    const pageId = await seedPage(db, tenantId, bookId, { title: 'Equal State' });
+    await app.inject({
+      method: 'POST',
+      url: `/api/pages/${pageId}/publish`,
+      payload: { contentJson: doc('hello') },
+      headers: { cookie },
+    });
+    const t1 = await publishedAt(db, tenantId, pageId);
+    // Short warm window + wait: the PERSISTED row becomes the live state
+    // deterministically (see the card-24 note above).
+    await waitLiveDocGone(pageId);
+
+    // A store write after the publish carrying the SAME content (the real
+    // case: the debounced store lands a second after publishing, or a status
+    // stamp) moves the timestamp but must not flip the toggle to "Publish" —
+    // equality is decided by comparing decoded live state to content_json.
+    await putCollabBytes(db, tenantId, pageId, storedYdoc(doc('hello')), t1 + 60_000);
+    expect(await hasUnpublished(app, cookie, pageId)).toBe(false);
+  });
+
+  it('shows unpublished changes when a newer stored state DIFFERS, and keeps undecidable state dirty', async () => {
+    const { app, db, tenantId, cookie, bookId } = await world();
+    const pageId = await seedPage(db, tenantId, bookId, { title: 'Changed State' });
+    await app.inject({
+      method: 'POST',
+      url: `/api/pages/${pageId}/publish`,
+      payload: { contentJson: doc('hello') },
+      headers: { cookie },
+    });
+    const t1 = await publishedAt(db, tenantId, pageId);
+    // Short warm window + wait: the PERSISTED row becomes the live state
+    // deterministically (see the card-24 note above).
+    await waitLiveDocGone(pageId);
+
+    await putCollabBytes(db, tenantId, pageId, storedYdoc(doc('hello edited')), t1 + 60_000);
+    expect(await hasUnpublished(app, cookie, pageId)).toBe(true);
+
+    // Undecidable counts as changed: "Unpublish" is only earned when
+    // equality provably holds. A corrupt stored state therefore keeps the
+    // page on "Publish" instead of hiding the pending-edit signal.
+    await putCollabBytes(db, tenantId, pageId, new Uint8Array([1, 2, 3]), t1 + 120_000);
+    expect(await hasUnpublished(app, cookie, pageId)).toBe(true);
   });
 });

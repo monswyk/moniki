@@ -20,8 +20,13 @@ import type { Kysely } from 'kysely';
 import type { JSONContent } from '@tiptap/core';
 
 import { emptyDoc, getEditorSchema, validateDoc } from '../../shared/editor/schema.js';
+import {
+  PAGE_META_MAP,
+  PAGE_META_STAMP_KEY,
+  PAGE_META_STATUS_KEY,
+} from '../../shared/page-meta.js';
 import { scoped } from '../db/repositories/scoped.js';
-import type { Database } from '../db/schema.js';
+import type { Database, PageStatus } from '../db/schema.js';
 // Type-only imports: server.ts registers the handle exported here at runtime,
 // so a value import in this direction would create a cycle.
 import type { Server } from '@hocuspocus/server';
@@ -225,4 +230,38 @@ export async function getLiveJson(
     return null;
   }
   return page.content_json === null ? emptyDoc() : JSON.parse(page.content_json);
+}
+
+/**
+ * Stamp the page's current lifecycle status onto the live document so every
+ * connected editor refetches the page and updates its badge and the
+ * Publish/Unpublish toggle (card U1, spec 04 "Publish and versions"). The
+ * stamp rides `withLiveDoc`, so it reaches connected clients immediately and
+ * an unloaded document simply absorbs the value into its next load.
+ *
+ * Best-effort by design: the status itself is already committed when this
+ * runs, and the stamp is only a propagation hint — a connected client that
+ * misses one refetches on its next navigation or change. A failing stamp
+ * must therefore never fail the publish/unpublish it follows. Without a
+ * bound collab handle the call is a no-op, like every live.ts entry point.
+ */
+export async function stampPageStatus(
+  tenantId: string,
+  pageId: string,
+  status: PageStatus,
+): Promise<void> {
+  if (bound === null) {
+    return;
+  }
+  try {
+    await withLiveDoc(tenantId, pageId, (document) => {
+      const meta = document.getMap(PAGE_META_MAP);
+      meta.set(PAGE_META_STATUS_KEY, status);
+      // The stamp value makes repeated stamps of the same status observable
+      // too (setting an unchanged value fires no Yjs change event).
+      meta.set(PAGE_META_STAMP_KEY, Date.now());
+    });
+  } catch {
+    // Intentionally silent — see the best-effort note above.
+  }
 }

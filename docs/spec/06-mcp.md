@@ -27,7 +27,7 @@
 | Links | insert_link, list_broken_links |
 | Attachments | upload_attachment, list_attachments, get_attachment |
 | Comments | add_comment, add_inline_comment, list_comments, resolve_comment |
-| Versions | restore_version, publish_page |
+| Versions | restore_version, publish_page, unpublish_page |
 | Trash | delete, restore, purge |
 | Export/Import | export_markdown, import_markdown, import_confluence, import_wikijs, get_import_status |
 | Templates | list_templates, create_from_template |

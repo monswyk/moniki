@@ -137,7 +137,9 @@ const pageBody = {
 };
 
 /** Every page-view fetch stubbed for an editor member. */
-function stubs(extra: Record<string, { body: unknown }> = {}): Record<string, { body: unknown }> {
+function stubs(
+  extra: Record<string, { body: unknown; holdUntil?: Promise<void> }> = {},
+): Record<string, { body: unknown; holdUntil?: Promise<void> }> {
   return {
     'GET /api/auth/me': {
       body: {
@@ -234,14 +236,16 @@ function connectSession(): void {
 }
 
 describe('page always editable (card L6, spec 10 §4)', () => {
-  it('the page opens directly editable: title field, connected indicator, enabled Publish, no Edit/Done', async () => {
+  it('the page opens directly editable: title field, connected indicator, enabled toggle, no Edit/Done', async () => {
     await openEditor();
     expect(screen.queryByTestId('unpublished-chip')).toBeNull();
     expect(screen.getByDisplayValue('Release Notes')).toBeTruthy();
     // Card B3: the editor boots only after the provider synced, so the
     // indicator already reads connected on the first editor frame.
     expect(screen.getByTestId('connection-state').textContent).toContain('Connected');
-    expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false);
+    // Card U1: the fixture is published and live-equal, so the single
+    // header toggle offers "Unpublish" (enabled while connected).
+    expect(screen.getByRole('button', { name: 'Unpublish' }).hasAttribute('disabled')).toBe(false);
     // Spec 10 §7: the mode-switch buttons are gone for good.
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
@@ -252,13 +256,20 @@ describe('page always editable (card L6, spec 10 §4)', () => {
     await openEditor();
     connectSession();
     expect(screen.getByTestId('connection-state').textContent).toContain('Connected · saved');
-    expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Unpublish' }).hasAttribute('disabled')).toBe(false);
     act(() => collabMock.last?.setDisconnected());
     expect(screen.getByTestId('connection-state').textContent).toContain('Offline');
-    expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Unpublish' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('publish snapshots the live state: no contentJson in the request, page stays editable', async () => {
+    // Card U1: the toggle offers "Publish" on a published page only while
+    // the live state differs from the published content (fixture override).
+    fetchMock = mockFetch(
+      stubs({
+        [`GET /api/pages/${PAGE_ID}`]: { body: { ...pageBody, hasUnpublishedChanges: true } },
+      }),
+    );
     await openEditor();
     connectSession();
 
@@ -308,6 +319,8 @@ describe('page always editable (card L6, spec 10 §4)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Release Notes' })).toBeTruthy();
     expect(screen.queryByTestId('page-editor')).toBeNull();
     expect(screen.queryByLabelText('Title')).toBeNull();
+    // Card U1: the version view is a read view — no toggle in its header.
+    expect(screen.queryByTestId('publish-toggle')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
     // Read-only views never create a Yjs session.
     expect(collabMock.last).toBeNull();
@@ -376,5 +389,110 @@ describe('page always editable (card L6, spec 10 §4)', () => {
     await openEditor();
     const chip = await screen.findByTestId('unpublished-chip');
     expect(chip.textContent).toBe('Unpublished changes');
+  });
+});
+
+describe('Publish/Unpublish toggle (card U1)', () => {
+  it('a draft page offers Publish', async () => {
+    mockFetch(stubs({ [`GET /api/pages/${PAGE_ID}`]: { body: { ...pageBody, status: 'draft' } } }));
+    await openEditor();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Unpublish' })).toBeNull();
+  });
+
+  it('a published page with pending changes offers Publish (publish first, then unpublish)', async () => {
+    mockFetch(
+      stubs({
+        [`GET /api/pages/${PAGE_ID}`]: { body: { ...pageBody, hasUnpublishedChanges: true } },
+      }),
+    );
+    await openEditor();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
+    // The chip stays as the pending-edit signal next to it (card 24).
+    expect(await screen.findByTestId('unpublished-chip')).toBeTruthy();
+  });
+
+  it('unpublishing labels itself, calls the unpublish route and the header follows the refetch', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchMock = mockFetch(
+      stubs({
+        [`POST /api/pages/${PAGE_ID}/unpublish`]: { body: { status: 'draft' }, holdUntil: gate },
+      }),
+    );
+    await openEditor();
+    connectSession();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
+    // No silent action (spec 10): the pending state is labelled and locked.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Unpublishing…' }).hasAttribute('disabled')).toBe(
+        true,
+      ),
+    );
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        ([url, init]) => url === `/api/pages/${PAGE_ID}/unpublish` && init?.method === 'POST',
+      );
+      expect(call).toBeTruthy();
+    });
+
+    // The server answers draft from now on; the mutation's invalidation
+    // refetches the page, and badge plus toggle must follow immediately.
+    fetchMock = mockFetch(
+      stubs({ [`GET /api/pages/${PAGE_ID}`]: { body: { ...pageBody, status: 'draft' } } }),
+    );
+    act(() => release());
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Unpublish' })).toBeNull();
+    expect(screen.getByText('Draft')).toBeTruthy();
+  });
+
+  it('publishing labels itself while the request is in flight', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockFetch(
+      stubs({
+        [`GET /api/pages/${PAGE_ID}`]: { body: { ...pageBody, hasUnpublishedChanges: true } },
+        [`POST /api/pages/${PAGE_ID}/publish`]: { body: { version: 4 }, holdUntil: gate },
+      }),
+    );
+    await openEditor();
+    connectSession();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Publishing…' }).hasAttribute('disabled')).toBe(
+        true,
+      ),
+    );
+    act(() => release());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy());
+  });
+
+  it('readers never see the toggle', async () => {
+    mockFetch(
+      stubs({
+        'GET /api/auth/me': {
+          body: {
+            user: { id: 'u-1', email: 'a@b.c', name: 'Ann', isInstanceAdmin: false, locale: 'en' },
+            tenant: { key: 'acme', name: 'Acme', role: 'user' },
+            tenants: [{ key: 'acme', name: 'Acme', role: 'user' }],
+          },
+        },
+        [`GET /api/pages/${PAGE_ID}`]: { body: { ...pageBody, role: 'reader' } },
+      }),
+    );
+    await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
+    // Read view for readers: title as heading, no editor chrome at all.
+    await screen.findByRole('heading', { level: 1, name: 'Release Notes' });
+    expect(screen.queryByTestId('publish-toggle')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unpublish' })).toBeNull();
   });
 });

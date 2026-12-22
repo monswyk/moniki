@@ -198,6 +198,28 @@ export function usePagePublish(): UseMutationResult<
   });
 }
 
+/** `pages.unpublish` (card U1): flips the page back to draft — content,
+ * version and history stay as they are, readers lose visibility (spec 04).
+ * The badge and the tree both follow the status, so both caches go stale. */
+export function usePageUnpublish(): UseMutationResult<
+  { status: 'draft' },
+  Error,
+  { pageId: string }
+> {
+  const queryClient = useQueryClient();
+  return useMutation<{ status: 'draft' }, Error, { pageId: string }>({
+    mutationFn: (vars) =>
+      api<{ status: 'draft' }>(`/api/pages/${vars.pageId}/unpublish`, {
+        method: 'POST',
+        body: {},
+      }),
+    onSuccess: (_result, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['page', vars.pageId] });
+      void queryClient.invalidateQueries({ queryKey: ['tree'] });
+    },
+  });
+}
+
 /**
  * Versions UI (card 29, docs/spec/04 "History"). `versions.list` pages
  * newest-first; the infinite query keeps a stable ['page', id, 'versions']

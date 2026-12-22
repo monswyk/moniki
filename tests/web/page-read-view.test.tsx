@@ -152,6 +152,8 @@ describe('Page read view (card U6, viewer side after card L6)', () => {
     expect(screen.queryByRole('heading', { level: 1, name: 'Release Notes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
+    // Card U1: published and live-equal fixture -> the single toggle reads
+    // "Unpublish" for editors (viewers above never see it at all).
+    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeTruthy();
   });
 });

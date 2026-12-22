@@ -1,6 +1,8 @@
 {
   "publish": "Publish",
   "publishing": "Publishing…",
+  "unpublish": "Unpublish",
+  "unpublishing": "Unpublishing…",
   "done": "Done",
   "stateConnected": "Connected · saved",
   "stateConnecting": "Connecting…",

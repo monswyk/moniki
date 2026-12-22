@@ -6,7 +6,7 @@ import { scoped } from '../../db/repositories/scoped.js';
 import type { Database } from '../../db/schema.js';
 import { newId } from '../../db/util.js';
 import { effectiveRole } from '../../permissions/engine.js';
-import { getLiveJson, replaceContent } from '../../collab/live.js';
+import { getLiveJson, replaceContent, stampPageStatus } from '../../collab/live.js';
 import { defineService } from '../define.js';
 import { NotFoundError, ValidationError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/organizations.js';
@@ -332,6 +332,51 @@ export const pagesCreateService = defineService({
   },
 });
 
+/**
+ * Canonical JSON for the U1 published/live equality check: object keys are
+ * sorted recursively and `undefined` members dropped, so documents built
+ * through different paths (Yjs decode vs. client-supplied JSON) compare
+ * without serialisation or property order deciding. Arrays keep their order
+ * — they ARE the document structure.
+ */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/**
+ * True when the live working state — in-memory document, else stored collab
+ * state, else the published content itself (the `getLiveJson` cascade) —
+ * equals the published `content_json` (card U1). Anything undecidable (a
+ * corrupt stored ydoc, unparseable published content) counts as different:
+ * "Unpublish" is only earned when equality provably holds.
+ */
+async function liveEqualsPublished(
+  tenantId: string,
+  pageId: string,
+  publishedContentJson: string,
+  db: Kysely<Database>,
+): Promise<boolean> {
+  try {
+    const live = await getLiveJson(tenantId, pageId, db);
+    if (live === null) {
+      return false;
+    }
+    return canonicalJson(live) === canonicalJson(JSON.parse(publishedContentJson));
+  } catch {
+    return false;
+  }
+}
+
 export const pagesGetService = defineService({
   name: 'pages.get',
   description:
@@ -452,6 +497,12 @@ export const pagesGetService = defineService({
     // publish time comes from the newest `page_versions` row — every publish
     // inserts one, while `pages.updated_at` also moves on renames; a page
     // without versions (draft) counts any stored collab state as unpublished.
+    // Card U1 refines this for PUBLISHED pages: the toggle may only offer
+    // "Unpublish" when the live state really EQUALS the published content,
+    // and writes with equal content (debounced store right after a publish,
+    // a status stamp) do move timestamps. The timestamp check stays as the
+    // cheap pre-filter; only when it signals a change does the content
+    // comparison decide, and undecidable states count as changed.
     const collabState = await db
       .selectFrom('page_collab_state')
       .select('updated_at')
@@ -469,6 +520,19 @@ export const pagesGetService = defineService({
       hasUnpublishedChanges =
         lastPublish === undefined ||
         Number(collabState.updated_at) > Number(lastPublish.created_at);
+      if (
+        hasUnpublishedChanges &&
+        page.status === 'published' &&
+        contentRow !== undefined &&
+        contentRow.content_json !== null
+      ) {
+        hasUnpublishedChanges = !(await liveEqualsPublished(
+          tenantId,
+          id,
+          contentRow.content_json,
+          ctx.db,
+        ));
+      }
     }
     return {
       ...page,
@@ -562,7 +626,7 @@ export const pagesPublishService = defineService({
     const contentJson = JSON.stringify(content);
     const now = ctx.now().getTime();
     const authorId = ctx.user!.id;
-    return ctx.db.transaction().execute(async (trx) => {
+    const result = await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       await db
         .updateTable('pages')
@@ -596,8 +660,67 @@ export const pagesPublishService = defineService({
         .execute();
       return { version };
     });
+    // Card U1: connected editors only notice the new status through the
+    // document, so the committed status rides along as a live-document
+    // stamp. It runs after the commit — clients refetched by it must see
+    // the published state, never the one before.
+    await stampPageStatus(tenantId, input.id, 'published');
+    return result;
+  },
+});
+
+/** Unpublish input (card U1): the page alone — nothing else changes. */
+const unpublishInputSchema = z.object({ id: idSchema });
+
+export const pagesUnpublishService = defineService({
+  name: 'pages.unpublish',
+  description:
+    'Sets a published page back to draft (spec 04 "Publish and versions", card U1). The published content, the version counter and the page_versions history stay untouched — no new version is created. From then on the page behaves like a never-published draft: visible to editors and admins only, hidden from readers everywhere (page read, tree, overview, search, internal links). Re-publishing later creates the next version as usual. Already an unpublished draft? Idempotent success. Requires edit on the book.',
+  input: unpublishInputSchema,
+  output: z.object({ status: z.literal('draft') }),
+  // The same `edit` gate as publish (spec 03/04): readers never unpublish.
+  permission: {
+    action: 'edit',
+    object: (input) => ({ type: 'page', id: input.id }),
+  },
+  http: { method: 'POST', path: '/api/pages/:id/unpublish' },
+  mcp: { tool: 'unpublish_page' },
+  handler: async (ctx, { id }) => {
+    const { tenantId } = requireTenantContext(ctx, 'Unpublishing pages');
+    // Lookups before the transaction (SQLite doctrine, see publish).
+    const page = await livePageRow(ctx.db, tenantId, id);
+    if (page === undefined) {
+      throw new NotFoundError();
+    }
+    if (page.status === 'draft') {
+      // Idempotent: nothing to undo, and no stamp churn on documents that
+      // did not see a status change.
+      return { status: 'draft' as const };
+    }
+    // Status only. content_json, version and the page_versions history keep
+    // their values — an unpublish is a visibility flip, not a content
+    // operation (card U1; spec 04 keeps "restore creates a new version" to
+    // mean the next publish). updated_at/updated_by stay untouched too:
+    // they answer "when did the content change last", and it did not.
+    await ctx.db.transaction().execute(async (trx) => {
+      await scoped(trx, tenantId)
+        .updateTable('pages')
+        .set({ status: 'draft' })
+        .where('id', '=', id)
+        .where('deleted_at', 'is', null)
+        .execute();
+    });
+    // After the commit, same reasoning as in publish: the stamp is the
+    // propagation channel for connected clients.
+    await stampPageStatus(tenantId, id, 'draft');
+    return { status: 'draft' as const };
   },
 });
 
 /** Page services registered with every instance. */
-export const pageServices = [pagesCreateService, pagesGetService, pagesPublishService];
+export const pageServices = [
+  pagesCreateService,
+  pagesGetService,
+  pagesPublishService,
+  pagesUnpublishService,
+];

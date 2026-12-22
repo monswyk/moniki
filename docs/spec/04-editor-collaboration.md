@@ -35,6 +35,8 @@ Every move shows a toast with "Undo". Every drag action has a keyboard alternati
 - The live Yjs state is the working state. Readers see the published state (`pages.content_json`).
 - "Publish" converts the Yjs state to ProseMirror JSON, writes `pages.content_json`, increments `pages.version`, inserts `page_versions` (source ui/mcp/import).
 - New pages start as draft until first publish; drafts are visible to editors only.
+- The page header carries ONE toggle button (card U1): it shows "Publish" while the page is a draft or the live Yjs state differs from the published `content_json`, and "Unpublish" when the page is published and live and published content are equal. A published page with pending changes must therefore be published before it can be unpublished — intended.
+- "Unpublish" (route `POST /api/pages/:id/unpublish`, MCP `unpublish_page`, editors/admins only) sets `pages.status` back to `draft` and changes nothing else: no new version, `content_json`, `version` and `page_versions` stay untouched. The page then behaves exactly like a never-published draft: invisible to viewers in tree, overview, direct URL, search results and internal link resolution; visible to editors. Re-publishing works as before and creates the next version. The status badge and the toggle update immediately for the acting editor and for all other connected editors.
 - History: list, view, diff (block level with inline text changes), restore (restore = new version).
 
 ## Comments
