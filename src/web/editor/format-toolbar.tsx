@@ -1,13 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
 
 /**
  * The persistent formatting toolbar of Editor.dc.html (U7): 48 px bar on
- * `var(--side)` above the editor — block-type select, separator, and icon
+ * `var(--side)` above the editor — block-type picker, separator, and icon
  * buttons for the marks and blocks that exist today (cards 20/22/22b).
  * The image button only appears when the editor has an upload context
  * (`onPickImage`), mirroring the slash menu's Image entry.
+ *
+ * Card B5: the block-type picker is a button + listbox, NOT a native
+ * <select>. The toolbar pattern `onMouseDown preventDefault` (keep the
+ * editor selection) is correct for buttons but fatal on a native <select>:
+ * it cancels the picker opening, so the control was mouse-inert in a real
+ * browser. The listbox is portalled to <body> (the toolbar's overflow-x
+ * would clip it) and anchored to the trigger; every mousedown inside the
+ * picker is preventDefault'ed, so focus and selection never leave the
+ * editor — the block under the cursor is exactly what gets changed.
  */
 
 /** Icon geometry from Editor.dc.html renderVals() `tools` (stroke 2, round). */
@@ -33,10 +43,22 @@ interface ToolButton {
   needsImage?: boolean;
 }
 
-/** The select's option set: exactly the block types the editor can set
+/** The option set: exactly the block types the editor can set
  * today (paragraph and heading levels 1–4, same set as bubble/shortcuts). */
 const BLOCK_OPTIONS = ['p', 'h1', 'h2', 'h3', 'h4'] as const;
 type BlockOption = (typeof BLOCK_OPTIONS)[number];
+
+const MENU_ID = 'editor-block-type-menu';
+
+/** i18n keys per option — literal strings, the check-i18n scanner reads them. */
+// i18n-keys: editor:paragraph editor:heading1 editor:heading2 editor:heading3 editor:heading4
+const BLOCK_LABEL_KEYS: Record<BlockOption, string> = {
+  p: 'editor:paragraph',
+  h1: 'editor:heading1',
+  h2: 'editor:heading2',
+  h3: 'editor:heading3',
+  h4: 'editor:heading4',
+};
 
 function currentBlock(editor: Editor): BlockOption {
   for (const level of [1, 2, 3, 4] as const) {
@@ -134,36 +156,146 @@ export function FormatToolbar({
     editor.chain().focus().setHeading({ level }).run();
   };
 
+  // --- block-type picker state ------------------------------------------------
+  const current = currentBlock(editor);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [highlight, setHighlight] = useState<BlockOption>('p');
+
+  const openMenu = (): void => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect !== undefined) {
+      setAnchor({ top: rect.bottom + 4, left: rect.left });
+    }
+    setHighlight(current);
+    setOpen(true);
+  };
+
+  const applyOption = (option: BlockOption): void => {
+    setOpen(false);
+    setBlock(option);
+  };
+
+  // A click anywhere outside closes the menu; scrolling or resizing moves the
+  // trigger away from the fixed-positioned menu, so those close it too —
+  // the simplest behavior a lightweight, mouse-first UI needs.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onMousedown = (event: MouseEvent): void => {
+      const target = event.target as Node | null;
+      if (
+        target !== null &&
+        (menuRef.current?.contains(target) ?? false) === false &&
+        (triggerRef.current?.contains(target) ?? false) === false
+      ) {
+        setOpen(false);
+      }
+    };
+    const close = (): void => setOpen(false);
+    window.addEventListener('mousedown', onMousedown, true);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('mousedown', onMousedown, true);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  const onTriggerKeydown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key === 'Escape') {
+      setOpen(false);
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) {
+        openMenu();
+        return;
+      }
+      const at = BLOCK_OPTIONS.indexOf(highlight);
+      const next = event.key === 'ArrowDown' ? at + 1 : at - 1;
+      setHighlight(
+        BLOCK_OPTIONS[Math.min(Math.max(next, 0), BLOCK_OPTIONS.length - 1)] ?? highlight,
+      );
+      return;
+    }
+    if (open && (event.key === 'Enter' || event.key === ' ')) {
+      // The native button click would only toggle the menu closed — while it
+      // is open, keys pick the highlighted entry instead.
+      event.preventDefault();
+      applyOption(highlight);
+    }
+  };
+
+  const picker = open
+    ? createPortal(
+        <div
+          ref={menuRef}
+          id={MENU_ID}
+          role="listbox"
+          className="editor-topbar__menu"
+          aria-label={t('editor:blockTypeLabel')}
+          style={{ top: `${String(anchor.top)}px`, left: `${String(anchor.left)}px` }}
+          onMouseDown={(event) => event.preventDefault() /* keep the selection */}
+        >
+          {BLOCK_OPTIONS.map((option) => (
+            <div
+              key={option}
+              id={`editor-block-type-opt-${option}`}
+              role="option"
+              aria-selected={option === current}
+              className={
+                option === highlight ? 'editor-topbar__option is-active' : 'editor-topbar__option'
+              }
+              onClick={() => applyOption(option)}
+            >
+              {t(BLOCK_LABEL_KEYS[option])}
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )
+    : null;
+
   return (
     <div className="editor-topbar" role="toolbar" aria-label={t('editor:toolbarLabel')}>
       <span className="editor-topbar__block">
-        <select
+        <button
+          ref={triggerRef}
+          type="button"
+          role="combobox"
           className="editor-topbar__select"
           aria-label={t('editor:blockTypeLabel')}
-          value={currentBlock(editor)}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={open ? MENU_ID : undefined}
+          aria-activedescendant={open ? `editor-block-type-opt-${highlight}` : undefined}
           onMouseDown={(event) => event.preventDefault() /* keep the selection */}
-          onChange={(event) => setBlock(event.target.value as BlockOption)}
+          onClick={() => (open ? setOpen(false) : openMenu())}
+          onKeyDown={onTriggerKeydown}
         >
-          {BLOCK_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {option === 'p' ? t('editor:paragraph') : t(`editor:heading${option.slice(1)}`)}
-            </option>
-          ))}
-        </select>
-        <svg
-          className="editor-topbar__chevron"
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+          {t(BLOCK_LABEL_KEYS[current])}
+          <svg
+            className="editor-topbar__chevron"
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        {picker}
       </span>
       <span className="editor-topbar__separator" aria-hidden="true" />
       {tools

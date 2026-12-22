@@ -75,7 +75,7 @@ describe('Editor chrome (U7, Editor.dc.html)', () => {
     const { editor } = await renderEditor('p-1');
     expect(editor.isEditable).toBe(true);
     const toolbar = await screen.findByRole('toolbar', { name: t('editor:toolbarLabel') });
-    const buttons = Array.from(toolbar.querySelectorAll('button'));
+    const buttons = Array.from(toolbar.querySelectorAll('.editor-topbar__button'));
     // bold, italic, strike, bullet, ordered, task, table, image, code block.
     expect(buttons).toHaveLength(9);
     for (const button of buttons) {
@@ -93,7 +93,7 @@ describe('Editor chrome (U7, Editor.dc.html)', () => {
       t('editor:image'),
       t('editor:codeBlock'),
     ]);
-    // The block-type select is named as well.
+    // The block-type picker is named as well.
     expect(screen.getByRole('combobox', { name: t('editor:blockTypeLabel') })).toBeTruthy();
   });
 
@@ -101,25 +101,35 @@ describe('Editor chrome (U7, Editor.dc.html)', () => {
     const { editor } = await renderEditor();
     expect(editor.isEditable).toBe(true);
     const toolbar = await screen.findByRole('toolbar', { name: t('editor:toolbarLabel') });
-    expect(Array.from(toolbar.querySelectorAll('button'))).toHaveLength(8);
+    expect(Array.from(toolbar.querySelectorAll('.editor-topbar__button'))).toHaveLength(8);
     expect(screen.queryByRole('button', { name: t('editor:image') })).toBeNull();
   });
 
-  it('the block select lists paragraph and the four heading levels', async () => {
+  it('the block-type picker lists paragraph and the four heading levels', async () => {
     const { editor } = await renderEditor();
-    const select = screen.getByRole('combobox', { name: t('editor:blockTypeLabel') });
-    const options = Array.from((select as HTMLSelectElement).options).map((o) => o.textContent);
-    expect(options).toEqual([
+    const combo = screen.getByRole('combobox', { name: t('editor:blockTypeLabel') });
+    expect(combo.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(combo);
+    const listbox = await screen.findByRole('listbox', { name: t('editor:blockTypeLabel') });
+    const options = Array.from(listbox.querySelectorAll('[role="option"]'));
+    const titles = options.map((option) => option.textContent);
+    expect(titles).toEqual([
       t('editor:paragraph'),
       t('editor:heading1'),
       t('editor:heading2'),
       t('editor:heading3'),
       t('editor:heading4'),
     ]);
-    // Switching to Heading 2 applies it to the cursor block.
-    select.focus();
-    fireEvent.change(select, { target: { value: 'h2' } });
+    // Exactly the cursor block's type carries aria-selected.
+    expect(options.filter((option) => option.getAttribute('aria-selected') === 'true')).toEqual([
+      expect.objectContaining({ textContent: t('editor:paragraph') }),
+    ]);
+    // Clicking the Heading 2 row applies it to the cursor block and closes.
+    const heading2 = options.find((option) => option.textContent === t('editor:heading2'));
+    if (heading2 === undefined) throw new Error('heading2 option missing');
+    fireEvent.click(heading2);
     await waitFor(() => expect(editor.isActive('heading', { level: 2 })).toBe(true));
+    expect(screen.queryByRole('listbox', { name: t('editor:blockTypeLabel') })).toBeNull();
   });
 
   it('the slash menu marks exactly the selected option with aria-selected', async () => {
