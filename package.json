@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "MIT",
