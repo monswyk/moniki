@@ -137,7 +137,8 @@ describe('slash menu inserts the custom blocks (card 25)', () => {
 
   it('inserts a collapsible section with the caret in the summary', async () => {
     const editor = makeEditor();
-    typeStr(editor, '/coll');
+    // Card U2 filters on the canonical id, so the keyword is "details".
+    typeStr(editor, '/details');
     await screen.findByRole('listbox', { name: t('editor:slashMenuLabel') });
     fireEvent.keyDown(editor.view.dom, { key: 'Enter' });
     await waitFor(() => expect(nodeNames(editor.getJSON())).toContain('details'));

@@ -343,12 +343,12 @@ describe('table editing UX (card 22)', () => {
     const editor = makeEditor();
     typeStr(editor, '/table');
     const popup = await screen.findByRole('listbox', { name: t('editor:slashMenuLabel') });
-    // U7: rows show title + hint, so the title element carries the label.
-    // Since card 26 the query "/table" also matches "Table of contents".
+    // Card U2 re-defined the filter to the canonical keyword id: "/table"
+    // answers with the table alone — no longer also "Table of contents".
     const titles = Array.from(popup.querySelectorAll('.slash-menu__title')).map(
       (button) => button.textContent,
     );
-    expect(titles).toEqual([t('editor:table'), t('editor:toc')]);
+    expect(titles).toEqual([t('editor:table')]);
 
     fireEvent.keyDown(editor.view.dom, { key: 'Enter' });
     await waitFor(() => expect(nodeNames(editor.getJSON())).toContain('table'));

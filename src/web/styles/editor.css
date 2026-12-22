@@ -123,24 +123,47 @@
   color: var(--text);
 }
 
-/* Slash menu popup (mounted next to the editor), per Editor.dc.html:
-   320 px wide listbox of icon-tile rows. */
+/* Slash menu popup (mounted next to the editor), card U2: a multi-column
+   grid grouped by category — all entries visible at 1280×720 without
+   scrolling; on narrower windows the columns wrap, and only a window too
+   short for even the wrapped grid gets a scrollbar (last resort). Row
+   anatomy per Editor.dc.html: 32 px icon tile + title; the hint lives in
+   the row's tooltip. */
 .slash-menu {
   position: absolute;
   top: 0;
   left: 0;
   z-index: var(--z-popover, 60);
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  width: 320px;
-  max-height: 18rem;
-  overflow-y: auto;
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+  max-width: min(96vw, 1100px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--card);
   box-shadow: var(--slash-shadow);
+}
+
+.slash-menu__column {
+  display: flex;
+  width: 200px;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Column heading: the section-label idiom of the design system
+   (README §Layout: 11 px, 600, uppercase, letter-spacing 0.06em). */
+.slash-menu__category {
+  padding: 2px 10px 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .slash-menu__item {
@@ -182,11 +205,6 @@
   color: var(--text);
   font-size: var(--font-size-sm);
   font-weight: 500;
-}
-
-.slash-menu__hint {
-  color: var(--muted);
-  font-size: 0.75rem;
 }
 
 /* Bubble toolbar over the selection (Editor.dc.html): 4 px padding,

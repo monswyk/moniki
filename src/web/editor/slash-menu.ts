@@ -1,5 +1,6 @@
 import type { Editor, Range } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
+import { shift } from '@floating-ui/dom';
 import { PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion';
@@ -7,18 +8,23 @@ import type { TFunction } from 'i18next';
 import type { PanelKind } from '../../shared/editor/panel.js';
 
 /**
- * Slash menu (docs/spec/04 "Editing UX", card 20): typing `/` at the start
- * of a line or after a space opens a filterable list of core blocks, moved
- * with the arrow keys, inserted with Enter, dismissed with Esc. Built on
- * `@tiptap/suggestion` (MIT) whose popup anchoring runs on Floating UI
- * (`@floating-ui/dom`, MIT) through the `mount` helper — the popup itself is
- * a small imperative listbox, so the editor lifecycle stays independent from
- * React while the menu is open. The plugin's default `allowedPrefixes`
- * (empty prefix or a space before the `/`) is exactly the "line start or
- * after a space" rule of the card.
+ * Slash menu (docs/spec/04 "Editing UX", card 20; grid layout card U2):
+ * typing `/` at the start of a line or after a space opens a filterable
+ * grid of core blocks grouped into the category columns Text, Lists,
+ * Blocks, Panels and Media — every entry visible without scrolling on a
+ * 1280×720 window, columns wrapping on narrower windows. Up/Down move
+ * within a column, Left/Right across columns, Enter inserts, Esc closes.
+ * Built on `@tiptap/suggestion` (MIT) whose popup anchoring runs on
+ * Floating UI (`@floating-ui/dom`, MIT) through the `mount` helper with
+ * flip (above/below) and shift (never clipped at the horizontal edges);
+ * the popup itself is a small imperative listbox, so the editor lifecycle
+ * stays independent from React while the menu is open. The plugin's
+ * default `allowedPrefixes` (empty prefix or a space before the `/`) is
+ * exactly the "line start or after a space" rule of the card.
  */
 
-/** One menu entry: the translated label drives both display and filtering. */
+/** One menu entry: `title` drives the display, `id` the keyword filter
+ * (card U2 — the id is the canonical English keyword of the block). */
 export interface SlashItem {
   id: string;
   title: string;
@@ -219,10 +225,10 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
   return items;
 }
 
-/** Popup geometry per item (Editor.dc.html slash list): a 32 px icon tile,
- * the title and a 12 px muted hint. Paths follow the screen's stroke-2
- * round-cap style — `table`, `image`, the lists and the code block are the
- * screen's own `tools` geometry; the rest draw the same idea. */
+/** Popup geometry: U2's grid row is a 32 px icon tile plus the title — the
+ * 12 px hints below became the row's tooltip. Paths follow the screen's
+ * stroke-2 round-cap style — `table`, `image`, the lists and the code block
+ * are the screen's own `tools` geometry; the rest draw the same idea. */
 const SLASH_ICONS: Record<string, string[]> = {
   heading1: ['M6 5v14M18 5v14M6 12h12'],
   heading2: ['M6 5v14M18 5v14M6 12h12'],
@@ -284,9 +290,11 @@ const SLASH_HINT_KEYS: Record<string, string> = {
   mermaid: 'editor:hintMermaid',
 };
 
-/** Fills one slash row with icon tile + title column (plain DOM APIs keep
- * the imperative renderer React-free; markup per Editor.dc.html slash list). */
-function fillSlashRow(row: HTMLElement, title: string, hint: string, iconPaths: string[]): void {
+/** Fills one slash row with icon tile + title (plain DOM APIs keep the
+ * imperative renderer React-free; markup per Editor.dc.html slash rows —
+ * card U2 moves the 12 px hint out of the row into the `title` tooltip,
+ * which the renderer sets). */
+function fillSlashRow(row: HTMLElement, title: string, iconPaths: string[]): void {
   const tile = document.createElement('span');
   tile.className = 'slash-menu__tile';
   tile.setAttribute('aria-hidden', 'true');
@@ -310,20 +318,70 @@ function fillSlashRow(row: HTMLElement, title: string, hint: string, iconPaths: 
   const titleEl = document.createElement('span');
   titleEl.className = 'slash-menu__title';
   titleEl.textContent = title;
-  const hintEl = document.createElement('span');
-  hintEl.className = 'slash-menu__hint';
-  hintEl.textContent = hint;
-  col.append(titleEl, hintEl);
+  col.append(titleEl);
   row.append(tile, col);
 }
 
-/** Substring filter on the label, case-insensitive; empty query keeps all. */
+/** Substring filter on the canonical English id, case-insensitive; empty
+ * query keeps all. Card U2 fixes the semantics: the filter answers a
+ * keyword ("tab" → the table alone), so it matches the entry ids, not the
+ * translated titles — a title filter would answer "tab" with the table AND
+ * the "Table of contents", which the card excludes. The ids are the
+ * English block keywords the Editor.dc.html rows teach the user. */
 export function filterSlashItems(items: SlashItem[], query: string): SlashItem[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') {
     return items;
   }
-  return items.filter((item) => item.title.toLowerCase().includes(needle));
+  return items.filter((item) => item.id.toLowerCase().includes(needle));
+}
+
+/** One category column of the grid (card U2): heading label key plus the
+ * entries belonging to it, in menu order. */
+export interface SlashCategory {
+  id: string;
+  labelKey: string;
+  items: SlashItem[];
+}
+
+/** The category grid of card U2: column order and the entry order within
+ * each column. Every id must appear exactly once, otherwise the entry
+ * silently disappears from the grid (the unit test guards this). */
+// i18n-keys: editor:catText editor:catLists editor:catBlocks editor:catPanels editor:catMedia
+const SLASH_CATEGORIES: readonly { id: string; labelKey: string; itemIds: string[] }[] = [
+  {
+    id: 'text',
+    labelKey: 'editor:catText',
+    itemIds: ['heading1', 'heading2', 'heading3', 'heading4', 'quote', 'codeBlock'],
+  },
+  { id: 'lists', labelKey: 'editor:catLists', itemIds: ['bulletList', 'orderedList', 'taskList'] },
+  {
+    id: 'blocks',
+    labelKey: 'editor:catBlocks',
+    itemIds: ['table', 'toc', 'divider', 'details', 'mermaid', 'status'],
+  },
+  {
+    id: 'panels',
+    labelKey: 'editor:catPanels',
+    itemIds: ['panelInfo', 'panelNote', 'panelWarning', 'panelSuccess'],
+  },
+  { id: 'media', labelKey: 'editor:catMedia', itemIds: ['image', 'file'] },
+];
+
+/** Groups a (filtered) item list into the category columns, dropping the
+ * empty ones — the compact filtered view of card U2. */
+export function groupSlashItems(items: SlashItem[]): SlashCategory[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const columns: SlashCategory[] = [];
+  for (const category of SLASH_CATEGORIES) {
+    const column = category.itemIds
+      .map((id) => byId.get(id))
+      .filter((item): item is SlashItem => item !== undefined);
+    if (column.length > 0) {
+      columns.push({ id: category.id, labelKey: category.labelKey, items: column });
+    }
+  }
+  return columns;
 }
 
 /** Dedicated plugin key so tests (and later the collaboration card) can
@@ -340,42 +398,89 @@ interface SlashRenderer {
 /**
  * The popup renderer. `props.mount` (from `@tiptap/suggestion`) attaches the
  * element and keeps it pinned to the `/` anchor through Floating UI; the
- * renderer owns only content, selection and keyboard handling. Esc is closed
- * by the plugin itself (it calls `onKeyDown` once and then exits), which
- * tears the element down through `onExit`.
+ * renderer owns only content, selection and keyboard handling. Card U2
+ * renders the entries as category columns (Text, Lists, Blocks, Panels,
+ * Media): the selection is a flat index whose column/row position drives
+ * the 2D arrow navigation. Esc is closed by the plugin itself (it calls
+ * `onKeyDown` once and then exits), which tears the element down through
+ * `onExit`.
  */
 function createSlashRenderer(t: TFunction): SlashRenderer {
   let element: HTMLDivElement | null = null;
   let unmount: (() => void) | null = null;
-  let items: SlashItem[] = [];
+  let columns: SlashCategory[] = [];
+  let flat: SlashItem[] = [];
+  /** Flat index of the first row of each column (`locate` in reverse). */
+  let columnStarts: number[] = [];
   let selected = 0;
   let runSelected: ((index: number) => void) | null = null;
+
+  /** Column/row position of a flat index inside the grid. */
+  const locate = (index: number): { column: number; row: number } => {
+    let column = 0;
+    while (column + 1 < columnStarts.length && index >= columnStarts[column + 1]!) {
+      column += 1;
+    }
+    return { column, row: index - columnStarts[column]! };
+  };
+
+  /** Re-groups a (filtered) item list and resets the selection to its top. */
+  const setItems = (items: SlashItem[]): void => {
+    columns = groupSlashItems(items);
+    columnStarts = [];
+    flat = [];
+    for (const column of columns) {
+      columnStarts.push(flat.length);
+      flat.push(...column.items);
+    }
+    selected = 0;
+  };
 
   const paint = (): void => {
     if (element === null) {
       return;
     }
     element.replaceChildren();
-    items.forEach((item, index) => {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = index === selected ? 'slash-menu__item is-selected' : 'slash-menu__item';
-      row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', String(index === selected));
-      fillSlashRow(
-        row,
-        item.title,
-        t(SLASH_HINT_KEYS[item.id] ?? 'editor:slashMenuLabel'),
-        SLASH_ICONS[item.id] ?? [],
-      );
-      // mousedown with preventDefault keeps the editor selection alive.
-      row.addEventListener('mousedown', (event) => {
-        event.preventDefault();
-        runSelected?.(index);
+    columns.forEach((category, columnIndex) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'slash-menu__column';
+      wrapper.setAttribute('role', 'group');
+      const label = t(category.labelKey);
+      wrapper.setAttribute('aria-label', label);
+      wrapper.dataset['slashCategory'] = category.id;
+      const heading = document.createElement('div');
+      heading.className = 'slash-menu__category';
+      heading.setAttribute('aria-hidden', 'true');
+      heading.textContent = label;
+      wrapper.appendChild(heading);
+      category.items.forEach((item, row) => {
+        const index = columnStarts[columnIndex]! + row;
+        const rowEl = document.createElement('button');
+        rowEl.type = 'button';
+        rowEl.className = index === selected ? 'slash-menu__item is-selected' : 'slash-menu__item';
+        rowEl.setAttribute('role', 'option');
+        rowEl.setAttribute('aria-selected', String(index === selected));
+        // Card U2: the hint text of the row lives in the native tooltip so
+        // the columns stay narrow enough for the viewport-wide grid.
+        rowEl.title = t(SLASH_HINT_KEYS[item.id] ?? 'editor:slashMenuLabel');
+        fillSlashRow(rowEl, item.title, SLASH_ICONS[item.id] ?? []);
+        // mousedown with preventDefault keeps the editor selection alive.
+        rowEl.addEventListener('mousedown', (event) => {
+          event.preventDefault();
+          runSelected?.(index);
+        });
+        // Hovering highlights: the pointer takes over the selection.
+        rowEl.addEventListener('mouseenter', () => {
+          if (selected !== index) {
+            selected = index;
+            paint();
+          }
+        });
+        wrapper.appendChild(rowEl);
       });
-      element?.appendChild(row);
+      element?.appendChild(wrapper);
     });
-    element.style.display = items.length > 0 ? '' : 'none';
+    element.style.display = flat.length > 0 ? '' : 'none';
   };
 
   const destroy = (): void => {
@@ -383,7 +488,9 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
     unmount = null;
     element?.remove();
     element = null;
-    items = [];
+    columns = [];
+    flat = [];
+    columnStarts = [];
     selected = 0;
     runSelected = null;
   };
@@ -394,10 +501,9 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
       element.className = 'slash-menu';
       element.setAttribute('role', 'listbox');
       element.setAttribute('aria-label', t('editor:slashMenuLabel'));
-      items = props.items;
-      selected = 0;
+      setItems(props.items);
       runSelected = (index) => {
-        const item = items[index];
+        const item = flat[index];
         if (item !== undefined) {
           props.command(item);
         }
@@ -406,10 +512,9 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
       paint();
     },
     onUpdate: (props) => {
-      items = props.items;
-      selected = 0;
+      setItems(props.items);
       runSelected = (index) => {
-        const item = items[index];
+        const item = flat[index];
         if (item !== undefined) {
           props.command(item);
         }
@@ -417,20 +522,35 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
       paint();
     },
     onKeyDown: ({ event }) => {
+      if (flat.length === 0) {
+        return false;
+      }
+      const { column, row } = locate(selected);
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        if (items.length === 0) {
-          return false;
-        }
+        // Vertical stays inside the column and clamps at its ends (card U2).
         event.preventDefault();
         const delta = event.key === 'ArrowDown' ? 1 : -1;
-        selected = (selected + delta + items.length) % items.length;
+        const next = row + delta;
+        if (next >= 0 && next < columns[column]!.items.length) {
+          selected += delta;
+        }
+        paint();
+        return true;
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        // Horizontal crosses columns, keeping the row (clamped to the
+        // height of the target column).
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? 1 : -1;
+        const target = column + delta;
+        if (target >= 0 && target < columns.length) {
+          const targetRow = Math.min(row, columns[target]!.items.length - 1);
+          selected = columnStarts[target]! + targetRow;
+        }
         paint();
         return true;
       }
       if (event.key === 'Enter') {
-        if (items.length === 0) {
-          return false;
-        }
         event.preventDefault();
         runSelected?.(selected);
         return true;
@@ -458,6 +578,11 @@ export function SlashMenu(t: TFunction, media?: SlashMediaActions): Extension {
           char: '/',
           items: ({ query }) => filterSlashItems(items, query ?? ''),
           command: ({ editor, range, props }) => props.run(editor, range),
+          // Card U2 positioning: the plugin already flips the popup above
+          // the caret when there is no room below; `shift` slides it into
+          // the viewport when there is no room right of the caret, so the
+          // wide grid is never clipped.
+          floatingUi: { middleware: [shift({ padding: 8 })] },
           // After Esc the same `/` may open the menu again right away — the
           // dismissal is per-open, not per-position.
           shouldResetDismissed: () => true,

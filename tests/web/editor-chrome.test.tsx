@@ -142,10 +142,11 @@ describe('Editor chrome (U7, Editor.dc.html)', () => {
         (row) => row.querySelector('.slash-menu__title')?.textContent,
       );
     expect(selectedTitles()).toEqual([t('editor:heading1')]);
-    // Rows carry the screen anatomy: icon tile, title and hint.
+    // Rows carry the icon tile and the title; card U2 moved the hint text
+    // into the row tooltip so the grid columns stay narrow.
     const first = popup.querySelector('[role="option"]');
     expect(first?.querySelector('.slash-menu__tile svg')).toBeTruthy();
-    expect(first?.querySelector('.slash-menu__hint')?.textContent).toBe(t('editor:hintHeading1'));
+    expect(first?.getAttribute('title')).toBe(t('editor:hintHeading1'));
     fireEvent.keyDown(editor.view.dom, { key: 'ArrowDown' });
     expect(selectedTitles()).toEqual([t('editor:heading2')]);
   });
