@@ -386,10 +386,18 @@ function assertClean(fx: Fixture): void {
   expect(fx.consoleErrors).toEqual([]);
 }
 
-/** Switch the theme through the stored preference and reload. */
+/** Switch the theme through the REAL header toggle and assert the painted
+ * `<html data-theme>` id before anything is captured. A bare localStorage
+ * write is dead code: the ThemeProvider owns that key and overwrites it
+ * with the server preference on boot, so both "dark" artefacts measured
+ * light in review round 1. Same path slash-grid.test.ts uses — the
+ * provider repaints live, no reload needed. */
 async function setTheme(page: Page, themeId: string): Promise<void> {
-  await page.evaluate((value) => window.localStorage.setItem('moniki.theme', value), themeId);
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  const painted = () => page.evaluate(() => document.documentElement.dataset.theme);
+  if ((await painted()) !== themeId) {
+    await page.getByRole('button', { name: /theme/i }).click();
+  }
+  await expect.poll(painted).toBe(themeId);
 }
 
 // --- the flow itself -------------------------------------------------------------
@@ -423,13 +431,27 @@ describe('two columns (card U3, docs/spec/04)', () => {
     expect(await fx.page.locator('.editor-column').nth(0).textContent()).toContain('IN-LINKS');
     expect(await fx.page.locator('.editor-column').nth(1).textContent()).toContain('IN-RECHTS');
     await expectOrder(fx.page, ['Seed', 'IN-LINKS IN-RECHTS']);
+    // Pixel evidence counts only on the asserted theme: light before the
+    // light capture, dark before the dark capture (review round 1). The
+    // columns menu follows the caret, so park it in the plain "Seed"
+    // paragraph above the block — with an empty selection no bubble mark
+    // toolbar opens either, and both shots stay free of overlays.
+    expect(await fx.page.evaluate(() => document.documentElement.dataset.theme)).toBe('monikihell');
+    // Ctrl+Home parks the caret at the very start (plain paragraph, empty
+    // selection): the columns menu steps back, no mark toolbar opens, and
+    // no pixel click is needed — the open menu would intercept one.
+    await fx.page.keyboard.press('Control+Home');
+    await expect
+      .poll(async () => await fx.page.locator('.bubble-toolbar, .panel-menu').count())
+      .toBe(0);
     await fx.page.screenshot({ path: SHOT_PATHS.editLight });
     await setTheme(fx.page, 'moniki');
-    await fx.page.waitForSelector(EDITOR);
     await expectOrder(fx.page, ['Seed', 'IN-LINKS IN-RECHTS']);
+    await expect
+      .poll(async () => await fx.page.locator('.bubble-toolbar, .panel-menu').count())
+      .toBe(0);
     await fx.page.screenshot({ path: SHOT_PATHS.editDark });
     await setTheme(fx.page, 'monikihell');
-    await fx.page.waitForSelector(EDITOR);
     await expectPersisted(fx, pageId, ['Seed', 'IN-LINKS IN-RECHTS']);
     await reloadAndExpect(fx, ['Seed', 'IN-LINKS IN-RECHTS']);
     assertClean(fx);
@@ -495,6 +517,11 @@ describe('two columns (card U3, docs/spec/04)', () => {
     ]);
     await expectOrder(reader.page, ['Vorher', 'Links Rechts'], '.page-content .tiptap');
     expect(await columnTracks(reader.page, '.page-content .editor-columns')).toHaveLength(2);
+    // The reader context is a logged-in user too — same real toggle path,
+    // same theme assertion before each capture (review round 1).
+    expect(await reader.page.evaluate(() => document.documentElement.dataset.theme)).toBe(
+      'monikihell',
+    );
     await reader.page.screenshot({ path: SHOT_PATHS.readLight });
     await reader.page.setViewportSize({ width: 620, height: 900 });
     await expect
@@ -502,7 +529,7 @@ describe('two columns (card U3, docs/spec/04)', () => {
       .toBe(1);
     await reader.page.setViewportSize({ width: 1280, height: 900 });
     await setTheme(reader.page, 'moniki');
-    await reader.page.waitForSelector('.page-content .tiptap');
+    expect(await columnTracks(reader.page, '.page-content .editor-columns')).toHaveLength(2);
     await reader.page.screenshot({ path: SHOT_PATHS.readDark });
     assertClean(fx);
   }, 180_000);
