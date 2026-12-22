@@ -7,6 +7,8 @@ import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/pro
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import type { Extensions } from '@tiptap/core';
+import type { Awareness } from 'y-protocols/awareness';
+import { removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
 /** Presence palette size: Editor.dc.html shows exactly these two pairs. */
@@ -149,6 +151,50 @@ export function collabExtensions(
   ];
 }
 
+/** The 'change' payload y-protocols emits on an Awareness instance. */
+interface AwarenessChange {
+  added: number[];
+  updated: number[];
+  removed: number[];
+}
+
+/**
+ * Spec 04 (card B4): a caret is never rendered for an awareness state that
+ * has no `user`. The vendor caret plugin (y-tiptap createDecorations)
+ * fabricates the fallback label "User: <clientId>" for such states instead
+ * of skipping them, so the session itself removes every remote state that
+ * carries a cursor without a user.
+ *
+ * The guard listens on 'change', not 'update': y-protocols emits 'change'
+ * before 'update', and the session is created before the editor mounts the
+ * caret plugin, so this listener runs first — no decoration is ever
+ * computed from a userless state. The removal leaves the client as a
+ * regular awareness update (state null), so every other client drops the
+ * state as well and the document heals network-wide.
+ */
+export function guardUserlessCursors(awareness: Awareness | null): void {
+  if (awareness === null) {
+    return;
+  }
+  awareness.on('change', (payload: AwarenessChange) => {
+    const states = awareness.getStates();
+    const stray = payload.added.concat(payload.updated).filter((clientId) => {
+      if (clientId === awareness.clientID) {
+        return false; // own tab never renders its own caret anyway
+      }
+      const state = states.get(clientId);
+      if (state === undefined) {
+        return false;
+      }
+      const noUser = state.user === undefined || state.user === null;
+      return noUser && state.cursor != null;
+    });
+    if (stray.length > 0) {
+      removeAwarenessStates(awareness, stray, 'moniki:userless-caret-guard');
+    }
+  });
+}
+
 /** One session per page. The provider keeps local changes while the socket
  * is down and replays them on the next connect — that is the offline half
  * of spec 04, the UI only reports the state. */
@@ -167,6 +213,7 @@ export function collabSession(pageId: string, user: CollabUser): CollabSession {
   const slot = slotFor(user.id);
   const presence: PresenceUser = { ...user, slot, color: resolvePresenceColor(slot) };
   provider.awareness?.setLocalStateField('user', presence);
+  guardUserlessCursors(provider.awareness ?? null);
   return {
     pageId,
     ydoc,

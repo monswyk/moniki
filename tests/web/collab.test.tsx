@@ -7,6 +7,8 @@ import { Editor } from '@tiptap/core';
 import type { TFunction } from 'i18next';
 import i18next from 'i18next';
 import { afterEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import {
   collabSession,
   collabUrl,
@@ -127,6 +129,49 @@ describe('collab session', () => {
     expect(typeof user.name).toBe('string');
     expect(typeof user.color).toBe('string');
     expect(user.slot).toBe(slotFor('u-1'));
+  });
+
+  it('drops a remote awareness state that carries a cursor without a user', () => {
+    // Spec 04 / card B4: a caret is never rendered for a state without a
+    // `user` — the vendor fallback would label such a stray "User: <clientId>".
+    const session = collabSession('page-guard', { id: 'u-9', name: 'Ann' });
+    sessions.push(session);
+    const awareness = session.provider.awareness;
+    expect(awareness).not.toBeNull();
+    if (awareness === null) throw new Error('unreachable');
+    // A stranger client publishes a cursor but never sets a `user` field.
+    const strangerDoc = new Y.Doc();
+    const stranger = new Awareness(strangerDoc);
+    stranger.setLocalState({
+      cursor: {
+        anchor: { type: 'default', clock: 1 },
+        head: { type: 'default', clock: 1 },
+      },
+    });
+    const strangerId = stranger.clientID;
+    applyAwarenessUpdate(awareness, encodeAwarenessUpdate(stranger, [strangerId]), 'unit-test');
+    // Removed before any later 'change' listener (the caret plugin) sees it.
+    expect(awareness.getStates().has(strangerId)).toBe(false);
+  });
+
+  it('keeps a remote awareness state that has a cursor and a user', () => {
+    const session = collabSession('page-keep', { id: 'u-10', name: 'Ann' });
+    sessions.push(session);
+    const awareness = session.provider.awareness;
+    expect(awareness).not.toBeNull();
+    if (awareness === null) throw new Error('unreachable');
+    const strangerDoc = new Y.Doc();
+    const stranger = new Awareness(strangerDoc);
+    stranger.setLocalState({
+      user: { id: 'u-11', name: 'Bob', slot: 1, color: '#111111' },
+      cursor: {
+        anchor: { type: 'default', clock: 1 },
+        head: { type: 'default', clock: 1 },
+      },
+    });
+    const strangerId = stranger.clientID;
+    applyAwarenessUpdate(awareness, encodeAwarenessUpdate(stranger, [strangerId]), 'unit-test');
+    expect(awareness.getStates().has(strangerId)).toBe(true);
   });
 });
 
