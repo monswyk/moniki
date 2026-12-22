@@ -1,4 +1,4 @@
-# 10 Lightweight UX (binding, 19.12.2026; §8 added 21.12.2026, card B2)
+# 10 Lightweight UX (binding, 19.12.2026; §8 added 21.12.2026, card B2; §5 rewritten 21.12.2026, card B3)
 
 Goal: lightweight, mouse-first. Structure is edited ONLY in the left tree. The right side edits ONLY content. No forms for structure.
 
@@ -29,11 +29,16 @@ Goal: lightweight, mouse-first. Structure is edited ONLY in the left tree. The r
 - Pages are always editable in place for editor/admin roles: no Edit button, no `E` mode switch, no Done button. Viewers read only. Save/publish behaviour and live collaboration stay as they are.
 - Overview pages (organization, project, book, chapter) show their children as navigation only: no create buttons, no create dialogs.
 
-## 5 Move a block by long press
+## 5 Move any object as a tile (card B3, 21.12.2026; replaces the 1 s long press)
 
-- In the editor, press and hold the mouse 1 s on a top-level block without moving more than 5 px: the block lifts (shadow), a ghost follows the pointer, a 2 px `accent` insertion line shows the drop position between blocks. Release drops, Esc cancels.
-- During the hold the block outline fades in over the 1 s as feedback. Moving the pointer before 1 s keeps normal text selection.
-- The existing ⋮⋮ grip handle stays.
+- EVERY object in a page behaves like a tile that can be moved with the mouse: headings, paragraphs, list items, task items, tables, images, code blocks, info panels, expand/sections, TOC block, custom blocks — and objects nested inside containers (panel, section, list). The press always grabs the INNERMOST object under the pointer, at any depth.
+- Layout stays ONE column: a move changes order only, never side-by-side placement or widths.
+- Press and hold the mouse button 3 s without moving more than 5 px. During the hold the object outline fades in as feedback. After 3 s:
+  - the object is shown as a tile (accent box, radius 6 px, lifted with shadow);
+  - the page grid is underlaid: every valid slot (the gaps between objects at all allowed levels, incl. before the first and after the last object, and inside containers) is drawn as a visible slot band (dashed accent, subtle background). Invalid slots per schema (no invalid nesting) are not drawn.
+- Moving the mouse drags the tile (a ghost follows the pointer); the nearest valid slot is highlighted (solid 2 px accent). On release the object SNAPS into that slot. Esc or release outside the page cancels; the grid disappears afterwards.
+- Moving the pointer more than 5 px before 3 s = normal text selection, no tile. A plain click = cursor placement.
+- The ⋮⋮ grip stays as an immediate alternative: grabbing it starts the same session at once, with the same grid and snapping. One undo step (Cmd/Ctrl+Z) reverts a move; moves sync to other connected editors; Alt-Shift-ArrowUp/Down keeps moving the current top-level block.
 
 ## 6 Page → book
 

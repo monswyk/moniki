@@ -1,36 +1,53 @@
-import { Extension, type Editor } from '@tiptap/core';
-import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
+/**
+ * Tile drag for the editor (docs/spec/10 §5, card B3; grip per card 26).
+ *
+ * Two pointer affordances move ONE object onto ONE schema-valid slot:
+ *
+ * - Long press (3 s, ≤ 5 px travel): the object under the pointer — the
+ *   innermost movable object at ANY depth (block-slots.ts) — lifts as a
+ *   tile: accent box, radius, shadow. The page is underlaid with the slot
+ *   grid: every gap the object may legally occupy is drawn as a dashed
+ *   band (invalid gaps per schema never appear). Releasing snaps the object
+ *   into the highlighted slot; Esc or releasing outside the page cancels.
+ *   Moving more than 5 px before 3 s stays ordinary text selection.
+ * - The ⋮⋮ grip (hover a block, grab): starts the SAME session immediately
+ *   at the hovered object — grid, snapping and undo are identical.
+ *
+ * Root cause of the reported "grip drag does nothing" (card B3): the grip
+ * lives OUTSIDE view.dom, so moving the pointer from the block onto the
+ * grip fired `mouseleave` on view.dom, which nulled the hover state — the
+ * grip vanished and the native dragstart handler refused to start without
+ * a hover position. On top, the grip only ever knew TOP-LEVEL blocks. The
+ * grip is now pointer-driven like the long press, keeps its anchor while
+ * the pointer is on it, and resolves nested objects through block-slots.
+ *
+ * Why not `@tiptap/extension-drag-handle`: MIT, yes, but its release
+ * hard-imports `@tiptap/y-tiptap` plus `@tiptap/pm-node-pos-to-dom`, a
+ * second Yjs/ProseMirror binding stack next to this project's
+ * y-prosemirror setup from cards 23/24. Rejected in favour of this
+ * self-contained plugin (docs/rules/hermes-rules.md rule h).
+ *
+ * Moves run as ONE transaction through `moveNodeToSlotTransaction`, so
+ * Yjs sees one undoable change (one Cmd/Ctrl+Z) and collaborators receive
+ * it through the normal sync path, exactly like the keyboard move.
+ */
+import { Extension } from '@tiptap/core';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import {
-  finalIndexForDropGap,
-  indexOfTopLevelChild,
-  moveBlockTransaction,
-  moveCurrentTopLevelBlock,
-} from './block-move.js';
-
-/**
- * Block drag handle (docs/spec/04 "Drag & drop": "Block handle — move block
- * within the page", card 26). A `⋮⋮` grip appears left of the top-level
- * block under the pointer while editing; dragging it re-inserts that block
- * at the drop position.
- *
- * Own ProseMirror plugin — `@tiptap/extension-drag-handle` is MIT as well,
- * but its current release hard-imports `@tiptap/y-tiptap` and
- * `@tiptap/extension-node-range`, a second Yjs/ProseMirror binding stack
- * that contradicts this project's y-prosemirror collaboration setup
- * (cards 23/24); pulling it in just for the grip would bundle a parallel
- * collab implementation. The keyboard alternative of the spec
- * (`Alt+Shift+Up/Down`) lives in `block-move.ts`.
- *
- * The same extension also carries the long-press drag of docs/spec/10 §5
- * (card L7): holding the mouse 1 s on a top-level block lifts it and drags
- * it through the same drop-gap move path, without touching the grip.
- */
+  moveNodeToSlotTransaction,
+  objectRangeAtPos,
+  validSlotsFor,
+  type MoveSlot,
+  type ObjectRange,
+} from '../../shared/editor/block-slots';
+import { moveCurrentTopLevelBlock } from './block-move';
+import { ensureBlockIds } from '../../shared/editor/blockId.js';
 
 interface DragHandleState {
-  /** Document position of the top-level block under the pointer. */
+  /** Document `from` position of the object under the pointer (any depth). */
   hoverPos: number | null;
-  /** Document position of the block currently being dragged. */
+  /** `from` position of the object of the running tile session. */
   fromPos: number | null;
 }
 
@@ -44,98 +61,273 @@ const dragKey = new PluginKey<DragHandleState>('blockDragHandle');
 /** The grip glyph: two columns of three dots, per the card ("⋮⋮"). */
 const GRIP = '⋮⋮';
 
-/** Gap between the block's left edge and the grip. */
+/** Gap between the object's left edge and the grip. */
 const HANDLE_GAP = 4;
 
 /**
- * Long-press drag (docs/spec/10 §5): hold duration until the block lifts.
- * The hold-outline fade in editor.css reads this value through the
- * `--block-hold-ms` custom property the plugin writes onto the block, so
- * the constant stays the single source of truth.
+ * Tile hold (docs/spec/10 §5, card B3): 3 s of stillness turn a press into
+ * a tile. The fade-in in editor.css reads this value through the
+ * `--block-hold-ms` custom property, so the constant is the single source
+ * of truth.
  */
-export const LONG_PRESS_MS = 1000;
+export const TILE_HOLD_MS = 3000;
 
-/** Pointer travel that counts as "moving more than 5 px" and cancels the hold. */
+/** Pointer travel that cancels the hold (ordinary text selection resumes). */
 const HOLD_MOVE_LIMIT_PX = 5;
 
-/** State classes written onto the block and the overlay elements. */
-const HOLD_CLASS = 'block-hold';
-const HOLD_ON_CLASS = 'block-hold--active';
-const LIFT_CLASS = 'block-lift';
-const GHOST_CLASS = 'block-ghost';
-const DROP_LINE_CLASS = 'block-drop-line';
+const FADE_CLASS = 'block-hold-fade';
+const FADE_ON_CLASS = 'block-hold-fade--on';
+const TILE_SOURCE_CLASS = 'tile-source';
+const TILE_GRID_CLASS = 'tile-grid';
+const TILE_SLOT_CLASS = 'tile-slot';
+const TILE_SLOT_ACTIVE_CLASS = 'tile-slot--active';
+const TILE_GHOST_CLASS = 'tile-ghost';
 const DRAG_ROOT_CLASS = 'block-drag-source';
 
-function topLevelPosAt(view: EditorView, event: MouseEvent): number | null {
-  if (!view.editable) {
-    return null;
-  }
-  const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
-  if (coords === null) {
-    return null;
-  }
-  const $pos = view.state.doc.resolve(coords.pos);
-  // Only top-level blocks get a grip; pointer positions between blocks
-  // (depth 0) resolve to nothing.
-  return $pos.depth >= 1 ? $pos.before(1) : null;
+/** Band height of a drawn slot (matches .tile-slot in editor.css). */
+const SLOT_BAND_PX = 12;
+
+interface SlotVisual {
+  slot: MoveSlot;
+  el: HTMLElement;
+  left: number;
+  right: number;
+  centerY: number;
 }
 
-const longPressKey = new PluginKey('blockLongPress');
-
-/** True while a text selection is in progress inside the code block that
- * starts at `blockPos` — the long press must not steal it (card L7). */
-function selectingInCodeBlock(view: EditorView, blockPos: number): boolean {
-  const { doc, selection } = view.state;
-  const index = indexOfTopLevelChild(doc, blockPos);
-  if (index === null || doc.child(index).type.name !== 'codeBlock') {
-    return false;
-  }
-  return (
-    selection instanceof TextSelection &&
-    !selection.empty &&
-    selection.$from.depth >= 1 &&
-    selection.$from.before(1) === blockPos
-  );
-}
-
-/** One running hold/lift; `null` means no long-press session. */
-interface LongPressSession {
+interface TileSession {
   lifted: boolean;
   pointerId: number;
   startX: number;
   startY: number;
   x: number;
   y: number;
-  blockPos: number;
+  range: ObjectRange;
   blockEl: HTMLElement;
   timer: number;
   ghost: HTMLElement | null;
-  line: HTMLElement | null;
+  grid: HTMLElement | null;
+  slots: SlotVisual[];
+  activeSlot: number;
   offsetX: number;
   offsetY: number;
+  fade: HTMLElement | null;
+  sourceEl: HTMLElement | null;
 }
 
-/**
- * Long-press block drag (docs/spec/10 §5, card L7). Pressing a top-level
- * block starts a hold; the outline fades in over `LONG_PRESS_MS`. Moving
- * more than 5 px or releasing before the timer ends cancels it and normal
- * text selection continues. At 1 s the block lifts (shadow class), a ghost
- * clone follows the pointer and a 2 px accent line marks the drop gap; the
- * text selection is cleared at that moment. Releasing drops through the
- * shared `dropBlock` path — one transaction, collaboration-safe exactly as
- * the grip drag — Esc cancels. The grip and the keyboard move are untouched.
- */
-function createLongPressPlugin(editor: Editor): Plugin {
-  return new Plugin({
-    key: longPressKey,
+function isHtmlElement(node: Node | null | undefined): node is HTMLElement {
+  return node instanceof HTMLElement;
+}
+
+/** The DOM element rendering the node that starts at `pos`. */
+/** Card B3: ProseMirror rebuilds a block's DOM the moment its blockId
+ * attribute is first assigned — which used to erase the hold/tile classes
+ * added mid-press on freshly opened pages. Assign the missing ids BEFORE
+ * styling the element, so the fade and tile survive the hold. */
+function settleBlockIds(view: EditorView): void {
+  const tr = view.state.tr;
+  if (ensureBlockIds(tr)) {
+    view.dispatch(tr);
+  }
+}
+
+/** Keep the hold-fade overlay glued to the block being pressed. */
+function positionFade(fade: HTMLElement, blockEl: HTMLElement): void {
+  const rect = blockEl.getBoundingClientRect();
+  fade.style.left = `${rect.left - 3}px`;
+  fade.style.top = `${rect.top - 3}px`;
+  fade.style.width = `${rect.width + 6}px`;
+  fade.style.height = `${rect.height + 6}px`;
+}
+
+function elementForPos(view: EditorView, pos: number): HTMLElement | null {
+  const direct = view.nodeDOM(pos);
+  if (isHtmlElement(direct)) {
+    return direct;
+  }
+  if (direct !== null && direct !== undefined && isHtmlElement(direct.parentElement)) {
+    return direct.parentElement;
+  }
+  const fromCoords = view.domAtPos(pos).node;
+  return isHtmlElement(fromCoords) ? fromCoords : fromCoords.parentElement;
+}
+
+/** True while a text selection is in progress inside a code block — the
+ * tile hold must not steal it (card L7 heritage). */
+function selectingInCodeBlock(view: EditorView, range: ObjectRange): boolean {
+  if (range.typeName !== 'codeBlock') {
+    return false;
+  }
+  const { selection } = view.state;
+  return selection instanceof TextSelection && !selection.empty;
+}
+
+function createDragPlugin(label: string): Plugin {
+  return new Plugin<DragHandleState>({
+    key: dragKey,
+    state: {
+      init: () => ({ hoverPos: null, fromPos: null }),
+      apply: (transaction, value) => {
+        const meta = transaction.getMeta(dragKey) as DragHandleMeta | undefined;
+        return meta === undefined ? value : { ...value, ...meta };
+      },
+    },
+    props: {
+      handleDOMEvents: {
+        // Card B3: the tile drag owns the pointer. Browsers start native
+        // text dragging a few pixels into a held press; ProseMirror's own
+        // drop handling then moved content a SECOND time on release,
+        // corrupting the document next to our snapped move. Native drag
+        // never moves editor content here (files dropped from the OS
+        // arrive via the drop event and stay handled).
+        dragstart: () => true,
+      },
+    },
     view(view) {
-      let session: LongPressSession | null = null;
+      const grip = document.createElement('button');
+      grip.type = 'button';
+      grip.className = 'block-handle';
+      grip.title = label;
+      grip.setAttribute('aria-label', label);
+      grip.setAttribute('aria-hidden', 'true');
+      grip.setAttribute('tabindex', '-1');
+      grip.textContent = GRIP;
+      grip.draggable = false;
+      grip.style.display = 'none';
+      (view.dom.parentElement ?? document.body).appendChild(grip);
+
+      /** The object the grip currently points at; kept while the pointer
+       * is ON the grip — the heart of the card B3 grip bug fix. */
+      let anchorRange: ObjectRange | null = null;
+
+      let session: TileSession | null = null;
 
       const detachWindow = (): void => {
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
-        window.removeEventListener('pointercancel', endSession);
+        window.removeEventListener('pointercancel', onPointerCancel);
         window.removeEventListener('keydown', onKeyDown);
+      };
+
+      /** Nearest slot to the pointer; -1 when no slots are drawn. */
+      const nearestSlot = (x: number, y: number): number => {
+        if (session === null) {
+          return -1;
+        }
+        let best = -1;
+        let bestScore = Number.POSITIVE_INFINITY;
+        session.slots.forEach((slotVisual, index) => {
+          const pad = SLOT_BAND_PX; // generous hit area around the band
+          const dx = Math.max(0, slotVisual.left - pad - x, x - slotVisual.right - pad);
+          const dy = Math.max(0, slotVisual.centerY - pad - y, y - slotVisual.centerY - pad);
+          const score = dx * dx + dy * dy;
+          if (score < bestScore) {
+            bestScore = score;
+            best = index;
+          }
+        });
+        return best;
+      };
+
+      const highlightSlot = (index: number): void => {
+        if (session === null || session.activeSlot === index) {
+          return;
+        }
+        session.slots.forEach((slotVisual, i) => {
+          slotVisual.el.classList.toggle(TILE_SLOT_ACTIVE_CLASS, i === index);
+        });
+        session.activeSlot = index;
+      };
+
+      /** Build the slot grid: one dashed band per schema-valid gap. */
+      const buildGrid = (s: TileSession): void => {
+        const grid = document.createElement('div');
+        grid.className = TILE_GRID_CLASS;
+        grid.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(grid);
+        s.grid = grid;
+        const doc = view.state.doc;
+        for (const slot of validSlotsFor(doc, s.range)) {
+          const parentEl = slot.parentDepth === 0 ? view.dom : elementForPos(view, slot.parentPos);
+          if (parentEl === null) {
+            continue;
+          }
+          const parent = slot.parentDepth === 0 ? doc : doc.nodeAt(slot.parentPos);
+          const childCount = parent?.childCount ?? 0;
+          const parentRect = parentEl.getBoundingClientRect();
+          let left = parentRect.left + 12;
+          let right = parentRect.right - 12;
+          let centerY = parentRect.top + SLOT_BAND_PX / 2;
+          // Anchor element for the band: the object AFTER the gap, the
+          // last one for the after-last slot, none when empty.
+          if (childCount > 0) {
+            const anchorChild = slot.gapIndex < childCount ? slot.gapIndex : childCount - 1;
+            let anchorPos = slot.parentDepth === 0 ? 0 : slot.parentPos + 1;
+            for (let i = 0; i < anchorChild; i += 1) {
+              anchorPos += parent!.child(i).nodeSize;
+            }
+            const anchorRect = elementForPos(view, anchorPos)?.getBoundingClientRect();
+            if (anchorRect !== undefined) {
+              left = Math.max(parentRect.left + 4, anchorRect.left - 8);
+              right = Math.min(parentRect.right - 4, anchorRect.right + 8);
+              centerY =
+                slot.gapIndex < childCount
+                  ? anchorRect.top - SLOT_BAND_PX / 2
+                  : anchorRect.bottom - SLOT_BAND_PX / 2;
+            }
+          }
+          const band = document.createElement('div');
+          band.className = TILE_SLOT_CLASS;
+          band.dataset.slotType = slot.parentType;
+          band.dataset.slotGap = String(slot.gapIndex);
+          band.style.left = `${left}px`;
+          band.style.width = `${Math.max(right - left, 40)}px`;
+          band.style.top = `${centerY - SLOT_BAND_PX / 2}px`;
+          grid.appendChild(band);
+          s.slots.push({ slot, el: band, left, right, centerY });
+        }
+      };
+
+      const lift = (): void => {
+        if (session === null) {
+          return;
+        }
+        const s = session;
+        s.lifted = true;
+        // The tile takes the pointer — any text selection is cleared (spec §5).
+        if (!view.state.selection.empty) {
+          view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc)));
+        }
+        view.dispatch(view.state.tr.setMeta(dragKey, { fromPos: s.range.from }));
+        s.fade?.remove();
+        s.fade = null;
+        // The block-Id settling (or any remote echo while the button was held)
+        // can replace the element captured at pointerdown — so the tile box is
+        // a fixed OVERLAY in body (like the hold fade), never a class on a
+        // ProseMirror-managed element; only its GEOMETRY re-reads the current
+        // DOM each tick.
+        const sourceEl = document.createElement('div');
+        sourceEl.className = TILE_SOURCE_CLASS;
+        document.body.appendChild(sourceEl);
+        s.sourceEl = sourceEl;
+        view.dom.classList.add(DRAG_ROOT_CLASS);
+        s.blockEl = elementForPos(view, s.range.from) ?? s.blockEl;
+        const rect = s.blockEl.getBoundingClientRect();
+        sourceEl.style.left = `${rect.left - 2}px`;
+        sourceEl.style.top = `${rect.top - 2}px`;
+        sourceEl.style.width = `${rect.width + 4}px`;
+        sourceEl.style.height = `${rect.height + 4}px`;
+        s.offsetX = s.x - rect.left;
+        s.offsetY = s.y - rect.top;
+        const ghost = s.blockEl.cloneNode(true) as HTMLElement;
+        ghost.classList.add(TILE_GHOST_CLASS);
+        ghost.style.width = `${rect.width}px`;
+        ghost.style.left = `${rect.left}px`;
+        ghost.style.top = `${rect.top}px`;
+        document.body.appendChild(ghost);
+        s.ghost = ghost;
+        buildGrid(s);
+        highlightSlot(nearestSlot(s.x, s.y));
       };
 
       const endSession = (): void => {
@@ -146,109 +338,47 @@ function createLongPressPlugin(editor: Editor): Plugin {
         session = null;
         window.clearTimeout(s.timer);
         detachWindow();
-        s.blockEl.classList.remove(HOLD_CLASS, HOLD_ON_CLASS, LIFT_CLASS);
-        s.blockEl.style.removeProperty('--block-hold-ms');
+        s.sourceEl?.remove();
+        s.sourceEl = null;
+        s.fade?.remove();
+        s.fade = null;
         s.ghost?.remove();
-        s.line?.remove();
+        s.grid?.remove();
         view.dom.classList.remove(DRAG_ROOT_CLASS);
         if (s.lifted && !view.isDestroyed) {
-          // Release the grip plugin's drag suppression again.
           view.dispatch(view.state.tr.setMeta(dragKey, { fromPos: null }));
         }
       };
 
-      /** Place the ghost and the insertion line at the current pointer. */
-      const followPointer = (x: number, y: number): void => {
-        if (session === null) {
-          return;
+      /** Releasing left of the page column, right of it or above it
+       * cancels; releasing below the last object drops into the
+       * after-last slot (the pointer is still "over the page"). */
+      const releaseOutsidePage = (x: number, y: number): boolean => {
+        const pageEl = view.dom.parentElement;
+        if (pageEl === null) {
+          return false;
         }
-        const s = session;
-        if (s.ghost !== null) {
-          s.ghost.style.left = `${x - s.offsetX}px`;
-          s.ghost.style.top = `${y - s.offsetY}px`;
-        }
-        if (s.line === null) {
-          return;
-        }
-        const gapIndex = gapIndexAtPointer(view, { clientX: x, clientY: y });
-        const blocks = view.dom.children;
-        if (gapIndex === null || blocks.length === 0) {
-          s.line.style.display = 'none';
-          return;
-        }
-        const count = blocks.length;
-        const anchor = (
-          blocks[Math.min(gapIndex, count - 1)] as HTMLElement
-        ).getBoundingClientRect();
-        s.line.style.display = '';
-        s.line.style.left = `${anchor.left}px`;
-        s.line.style.width = `${anchor.width}px`;
-        s.line.style.top = `${gapIndex < count ? anchor.top : anchor.bottom}px`;
+        const rect = pageEl.getBoundingClientRect();
+        return x < rect.left - 24 || x > rect.right + 24 || y < rect.top - 24;
       };
 
-      const lift = (): void => {
-        if (session === null || session.lifted) {
+      const commitDrop = (s: TileSession): void => {
+        const slotVisual = s.activeSlot >= 0 ? s.slots[s.activeSlot] : undefined;
+        if (slotVisual === undefined) {
           return;
         }
-        const s = session;
-        s.lifted = true;
-        // Clear any text selection as the lift starts, and set the grip
-        // plugin's fromPos so its handle stays hidden during the drag.
-        const tr = view.state.tr.setMeta(dragKey, { fromPos: s.blockPos });
-        if (!view.state.selection.empty) {
-          const coords = view.posAtCoords({ left: s.x, top: s.y });
-          const at = Math.min(
-            coords === null ? s.blockPos : coords.pos,
-            view.state.doc.content.size,
-          );
-          tr.setSelection(TextSelection.near(view.state.doc.resolve(at)));
+        const tr = moveNodeToSlotTransaction(view.state, s.range, slotVisual.slot);
+        if (tr !== null) {
+          view.dispatch(tr.scrollIntoView());
         }
-        view.dispatch(tr);
-        s.blockEl.classList.remove(HOLD_CLASS, HOLD_ON_CLASS);
-        s.blockEl.classList.add(LIFT_CLASS);
-        view.dom.classList.add(DRAG_ROOT_CLASS);
-        const rect = s.blockEl.getBoundingClientRect();
-        s.offsetX = s.x - rect.left;
-        s.offsetY = s.y - rect.top;
-        const ghost = s.blockEl.cloneNode(true) as HTMLElement;
-        ghost.classList.add(GHOST_CLASS);
-        ghost.removeAttribute('id');
-        for (const withId of Array.from(ghost.querySelectorAll('[id]'))) {
-          withId.removeAttribute('id');
-        }
-        ghost.setAttribute('contenteditable', 'false');
-        ghost.setAttribute('aria-hidden', 'true');
-        ghost.style.width = `${rect.width}px`;
-        document.body.appendChild(ghost);
-        s.ghost = ghost;
-        const line = document.createElement('div');
-        line.className = DROP_LINE_CLASS;
-        line.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(line);
-        s.line = line;
-        followPointer(s.x, s.y);
       };
 
-      const onPointerDown = (event: PointerEvent): void => {
-        if (session !== null || event.button !== 0) {
-          return;
-        }
-        const target = event.target as HTMLElement | null;
-        if (
-          target !== null &&
-          target.closest('.block-handle, input, textarea, select, button') !== null
-        ) {
-          // The grip drags on its own; form controls keep their pointer.
-          return;
-        }
-        const blockPos = topLevelPosAt(view, event);
-        if (blockPos === null || selectingInCodeBlock(view, blockPos)) {
-          return;
-        }
-        const blockEl = view.nodeDOM(blockPos);
-        if (!(blockEl instanceof HTMLElement)) {
-          return;
-        }
+      const startSession = (
+        event: PointerEvent,
+        range: ObjectRange,
+        blockEl: HTMLElement,
+        immediate: boolean,
+      ): void => {
         session = {
           lifted: false,
           pointerId: event.pointerId,
@@ -256,55 +386,85 @@ function createLongPressPlugin(editor: Editor): Plugin {
           startY: event.clientY,
           x: event.clientX,
           y: event.clientY,
-          blockPos,
+          range,
           blockEl,
-          timer: 0,
+          timer: immediate ? 0 : window.setTimeout(lift, TILE_HOLD_MS),
           ghost: null,
-          line: null,
+          grid: null,
+          slots: [],
+          activeSlot: -1,
           offsetX: 0,
           offsetY: 0,
+          fade: null,
+          sourceEl: null,
         };
-        // Fade the outline in over the hold: the first class frames the
-        // transparent start color, the second switches to `accent` and the
-        // CSS transition animates the change over exactly LONG_PRESS_MS.
-        blockEl.style.setProperty('--block-hold-ms', `${LONG_PRESS_MS}ms`);
-        blockEl.classList.add(HOLD_CLASS);
-        void blockEl.offsetWidth; // commit the start frame before switching
-        blockEl.classList.add(HOLD_ON_CLASS);
-        session.timer = window.setTimeout(lift, LONG_PRESS_MS);
         window.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', onPointerUp);
-        window.addEventListener('pointercancel', endSession);
+        window.addEventListener('pointercancel', onPointerCancel);
         window.addEventListener('keydown', onKeyDown);
+        if (immediate) {
+          lift();
+        } else {
+          // The fade is an overlay, not a class on the block: ProseMirror
+          // rebuilds a node's DOM the moment a blockId attribute lands
+          // (including the Yjs echo of our own settle), which erased the
+          // class mid-press. A body-level overlay survives every rebuild.
+          const fade = document.createElement('div');
+          fade.className = FADE_CLASS;
+          fade.style.setProperty('--block-hold-ms', `${TILE_HOLD_MS}ms`);
+          positionFade(fade, blockEl);
+          document.body.appendChild(fade);
+          session.fade = fade;
+          void fade.offsetWidth; // force reflow so the fade transition starts
+          fade.classList.add(FADE_ON_CLASS);
+        }
       };
 
       const onPointerMove = (event: PointerEvent): void => {
         if (session === null || event.pointerId !== session.pointerId) {
           return;
         }
-        session.x = event.clientX;
-        session.y = event.clientY;
-        if (!session.lifted) {
-          const dx = event.clientX - session.startX;
-          const dy = event.clientY - session.startY;
-          if (Math.hypot(dx, dy) > HOLD_MOVE_LIMIT_PX) {
-            // Moving before 1 s: normal text selection continues.
+        const s = session;
+        s.x = event.clientX;
+        s.y = event.clientY;
+        if (!s.lifted && s.fade !== null) {
+          positionFade(s.fade, s.blockEl);
+        }
+        if (!s.lifted) {
+          const travel = Math.hypot(event.clientX - s.startX, event.clientY - s.startY);
+          if (travel > HOLD_MOVE_LIMIT_PX) {
+            // Ordinary text selection wins before the 3 s (spec §5).
             endSession();
           }
           return;
         }
-        // Suppress native drag text-selection while the ghost follows.
-        event.preventDefault();
-        followPointer(event.clientX, event.clientY);
+        if (s.ghost !== null) {
+          s.ghost.style.left = `${event.clientX - s.offsetX}px`;
+          s.ghost.style.top = `${event.clientY - s.offsetY}px`;
+        }
+        if (s.sourceEl !== null) {
+          s.blockEl = elementForPos(view, s.range.from) ?? s.blockEl;
+          const r = s.blockEl.getBoundingClientRect();
+          s.sourceEl.style.left = `${r.left - 2}px`;
+          s.sourceEl.style.top = `${r.top - 2}px`;
+          s.sourceEl.style.width = `${r.width + 4}px`;
+          s.sourceEl.style.height = `${r.height + 4}px`;
+        }
+        highlightSlot(nearestSlot(event.clientX, event.clientY));
       };
 
       const onPointerUp = (event: PointerEvent): void => {
         if (session === null || event.pointerId !== session.pointerId) {
           return;
         }
-        if (session.lifted) {
-          dropBlock(editor, view, event, session.blockPos);
+        const s = session;
+        if (s.lifted && !releaseOutsidePage(event.clientX, event.clientY)) {
+          commitDrop(s);
         }
+        endSession();
+      };
+
+      const onPointerCancel = (): void => {
         endSession();
       };
 
@@ -315,11 +475,147 @@ function createLongPressPlugin(editor: Editor): Plugin {
         }
       };
 
+      const onPointerDown = (event: PointerEvent): void => {
+        if (
+          session !== null ||
+          event.button !== 0 ||
+          !view.editable ||
+          (event.target as HTMLElement).closest?.('.block-handle, input, textarea, select, button')
+        ) {
+          return;
+        }
+        const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (coords === null) {
+          return;
+        }
+        const range = objectRangeAtPos(view.state.doc, coords.pos);
+        if (range === null || selectingInCodeBlock(view, range)) {
+          return;
+        }
+        settleBlockIds(view);
+        const blockEl = elementForPos(view, range.from);
+        if (blockEl === null) {
+          return;
+        }
+        startSession(event, range, blockEl, false);
+      };
+
+      // Grip: grabbing starts the SAME session at once (spec §5), anchored
+      // on the hovered object — which survives the pointer crossing onto
+      // the grip itself.
+      const onGripPointerDown = (event: PointerEvent): void => {
+        if (session !== null || event.button !== 0 || anchorRange === null || !view.editable) {
+          return;
+        }
+        event.preventDefault();
+        settleBlockIds(view);
+        const blockEl = elementForPos(view, anchorRange.from);
+        if (blockEl === null) {
+          return;
+        }
+        startSession(event, anchorRange, blockEl, true);
+      };
+      grip.addEventListener('pointerdown', onGripPointerDown);
+
+      // THE GRIP BUG FIX (card B3, root cause): the grip lives OUTSIDE
+      // view.dom (its parent container, to the left of the block). Hover
+      // tracking that listens ON view.dom sees a mouseleave the moment the
+      // pointer crosses onto the grip or the gap in front of the block, the
+      // old code nulled the hover there, the grip hid itself and the drag
+      // died at dragstart. Hover tracking therefore lives on the CONTAINER
+      // that spans block and grip: a move that does not resolve inside the
+      // document keeps the last target, and the hover only clears when the
+      // pointer actually leaves the whole editor area.
+      const container = (view.dom.parentElement ?? view.dom) as HTMLElement;
+
+      const onMouseMove = (event: MouseEvent): void => {
+        if (session !== null) {
+          return; // the grip keeps its target while a tile drag runs
+        }
+        const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (coords === null) {
+          return; // grip, gap or elsewhere in the container — keep the hover
+        }
+        const range = objectRangeAtPos(view.state.doc, coords.pos);
+        const next = range?.from ?? null;
+        anchorRange = range;
+        const state = dragKey.getState(view.state);
+        if (next !== (state?.hoverPos ?? null)) {
+          view.dispatch(view.state.tr.setMeta(dragKey, { hoverPos: next }));
+        }
+      };
+      container.addEventListener('mousemove', onMouseMove);
+
+      const onMouseLeave = (event: MouseEvent): void => {
+        const related = event.relatedTarget as Element | null;
+        if (related === null || container.contains(related)) {
+          // A synthetic jump (automation) reports no target — do not clear
+          // the hover; the next move anywhere re-establishes or clears it.
+          return;
+        }
+        const state = dragKey.getState(view.state);
+        if ((state?.hoverPos ?? null) !== null) {
+          view.dispatch(view.state.tr.setMeta(dragKey, { hoverPos: null }));
+        }
+      };
+      container.addEventListener('mouseleave', onMouseLeave);
+
       view.dom.addEventListener('pointerdown', onPointerDown);
+      // The fixed grip would keep its coordinates while the text scrolls;
+      // hiding it on scroll is cheaper than tracking and never misleading.
+      const onScrollHide = (): void => {
+        hideGrip();
+      };
+      view.dom.addEventListener('scroll', onScrollHide);
+
+      const hideGrip = (): void => {
+        grip.style.display = 'none';
+        grip.style.pointerEvents = 'none'; // never eat presses while hidden
+        grip.classList.remove('is-visible');
+      };
+
       return {
-        destroy: () => {
+        update(updatedView) {
+          const state = dragKey.getState(updatedView.state);
+          if (state === undefined) {
+            return;
+          }
+          if (state.fromPos !== null) {
+            hideGrip(); // a tile session owns the pointer
+            return;
+          }
+          if (state.hoverPos === null) {
+            hideGrip();
+            return;
+          }
+          const el = elementForPos(updatedView, state.hoverPos);
+          if (el === null) {
+            hideGrip();
+            return;
+          }
+          const rect = el.getBoundingClientRect();
+          // The handle is position: fixed (see styles/editor.css): its left/top
+          // are VIEWPORT coordinates. The old code wrote container-relative
+          // numbers here, which pushed the grip off-screen (negative x)
+          // whenever the editor column had less than a handle of gutter —
+          // half of the deployed "grip shows but drags nothing" bug: the few
+          // clipped pixels were ungrabbable and the old hover tracking lost
+          // the target across the gap anyway.
+          grip.style.display = '';
+          grip.style.pointerEvents = '';
+          grip.classList.add('is-visible');
+          grip.style.left = `${Math.max(6, rect.left - grip.offsetWidth - HANDLE_GAP)}px`;
+          grip.style.top = `${rect.top}px`;
+        },
+        destroy() {
+          container.removeEventListener('mousemove', onMouseMove);
+          container.removeEventListener('mouseleave', onMouseLeave);
           view.dom.removeEventListener('pointerdown', onPointerDown);
+          view.dom.removeEventListener('scroll', onScrollHide);
+          grip.removeEventListener('pointerdown', onGripPointerDown);
+          detachWindow();
           endSession();
+          grip.remove();
         },
       };
     },
@@ -330,7 +626,7 @@ export const BlockDragHandle = Extension.create<{ label: string }>({
   name: 'blockDragHandle',
 
   addOptions() {
-    return { label: '' };
+    return { label: 'Move block' };
   },
 
   addKeyboardShortcuts() {
@@ -341,176 +637,6 @@ export const BlockDragHandle = Extension.create<{ label: string }>({
   },
 
   addProseMirrorPlugins() {
-    const editor = this.editor;
-    const label = this.options.label;
-    return [
-      new Plugin<DragHandleState>({
-        key: dragKey,
-        state: {
-          init: () => ({ hoverPos: null, fromPos: null }),
-          apply: (transaction, value) => {
-            const meta = transaction.getMeta(dragKey) as DragHandleMeta | undefined;
-            return meta === undefined ? value : { ...value, ...meta };
-          },
-        },
-        props: {
-          handleDOMEvents: {
-            mousemove(view, event) {
-              // While a drag is running the grip must not change target.
-              const state = dragKey.getState(view.state);
-              if (state?.fromPos !== null && state?.fromPos !== undefined) {
-                return false;
-              }
-              const hoverPos = topLevelPosAt(view, event as MouseEvent);
-              view.dispatch(view.state.tr.setMeta(dragKey, { hoverPos }));
-              return false;
-            },
-            mouseleave(view) {
-              view.dispatch(view.state.tr.setMeta(dragKey, { hoverPos: null }));
-              return false;
-            },
-            dragover(view, event) {
-              const state = dragKey.getState(view.state);
-              if (state?.fromPos === null || state?.fromPos === undefined) {
-                return false;
-              }
-              event.preventDefault();
-              if (event.dataTransfer !== null) {
-                event.dataTransfer.dropEffect = 'move';
-              }
-              return false;
-            },
-            drop(view, event) {
-              const state = dragKey.getState(view.state);
-              const fromPos = state?.fromPos;
-              if (fromPos === null || fromPos === undefined) {
-                return false;
-              }
-              event.preventDefault();
-              dropBlock(editor, view, event as DragEvent, fromPos);
-              view.dispatch(view.state.tr.setMeta(dragKey, { fromPos: null, hoverPos: null }));
-              return true;
-            },
-            dragend(view) {
-              view.dispatch(view.state.tr.setMeta(dragKey, { fromPos: null }));
-              return false;
-            },
-          },
-        },
-        view: (view) => {
-          const grip = document.createElement('div');
-          grip.className = 'block-handle';
-          grip.textContent = GRIP;
-          grip.title = label;
-          grip.setAttribute('aria-hidden', 'true');
-          grip.draggable = true;
-          grip.addEventListener('dragstart', (event) => {
-            const dragEvent = event as DragEvent;
-            const state = dragKey.getState(view.state);
-            if (state?.hoverPos === null || state?.hoverPos === undefined) {
-              dragEvent.preventDefault();
-              return;
-            }
-            if (dragEvent.dataTransfer !== null) {
-              dragEvent.dataTransfer.effectAllowed = 'move';
-              // Firefox starts a drag only when some data is set.
-              dragEvent.dataTransfer.setData('text/plain', 'moniki-block');
-            }
-            view.dispatch(view.state.tr.setMeta(dragKey, { fromPos: state.hoverPos }));
-          });
-          view.dom.parentElement?.appendChild(grip);
-          const position = (_view: EditorView, state: EditorState): void => {
-            const pluginState = dragKey.getState(state) as DragHandleState;
-            const visible =
-              view.editable &&
-              pluginState.fromPos === null &&
-              pluginState.hoverPos !== null &&
-              editor.isEditable;
-            if (!visible || pluginState.hoverPos === null) {
-              grip.classList.remove('is-visible');
-              return;
-            }
-            const target = view.nodeDOM(pluginState.hoverPos);
-            if (!(target instanceof HTMLElement)) {
-              grip.classList.remove('is-visible');
-              return;
-            }
-            const rect = target.getBoundingClientRect();
-            grip.style.position = 'fixed';
-            grip.style.top = `${Math.round(rect.top)}px`;
-            grip.style.left = `${Math.round(rect.left) - grip.offsetWidth - HANDLE_GAP}px`;
-            grip.classList.add('is-visible');
-          };
-          return {
-            update: position,
-            destroy: () => grip.remove(),
-          };
-        },
-      }),
-      createLongPressPlugin(editor),
-    ];
+    return [createDragPlugin(this.options.label)];
   },
 });
-
-/**
- * The drop gap the pointer currently marks, as a gap index of the ORIGINAL
- * document: gap g means "insert after the first g top-level blocks". A
- * position between blocks is that gap directly; on a block its upper/lower
- * half decides before/after. Shared by the grip drop and the long-press
- * drop (and its insertion line) so both mark exactly the same gap.
- */
-function gapIndexAtPointer(
-  view: EditorView,
-  event: { clientX: number; clientY: number },
-): number | null {
-  const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
-  if (coords === null) {
-    return null;
-  }
-  const $pos = view.state.doc.resolve(coords.pos);
-  if ($pos.depth === 0) {
-    // Pointer sits in the gap between blocks: the gap right there.
-    return $pos.index(0);
-  }
-  const currentIndex = $pos.index(0);
-  const nodeStart = $pos.before(1);
-  const element = view.nodeDOM(nodeStart);
-  if (element instanceof HTMLElement) {
-    const rect = element.getBoundingClientRect();
-    // Upper half inserts before the hovered block, lower half after it.
-    return event.clientY > (rect.top + rect.bottom) / 2 ? currentIndex + 1 : currentIndex;
-  }
-  return coords.pos > nodeStart ? currentIndex + 1 : currentIndex;
-}
-
-/** Resolve the drop target and move the dragged block there. */
-function dropBlock(
-  editor: Editor,
-  view: EditorView,
-  event: { clientX: number; clientY: number },
-  fromPos: number,
-): void {
-  const doc = view.state.doc;
-  const fromIndex = indexOfTopLevelChild(doc, fromPos);
-  if (fromIndex === null) {
-    return;
-  }
-  const gapIndex = gapIndexAtPointer(view, event);
-  if (gapIndex === null) {
-    return;
-  }
-  // Gaps are original-document coordinates; the move works with final
-  // indices. finalIndexForDropGap adjusts for the removed block and caps at
-  // `childCount - 1` — the confirmed "append at the end" limit (review
-  // round 1: a drop into the lower half of the last block must land AFTER
-  // it, e.g. [A,B,C] dropping A below C gives [B,C,A]).
-  const tr = moveBlockTransaction(
-    editor,
-    fromIndex,
-    finalIndexForDropGap(fromIndex, gapIndex, doc.childCount),
-  );
-  if (tr === null) {
-    return;
-  }
-  view.dispatch(tr.scrollIntoView());
-}

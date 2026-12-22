@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -99,6 +99,24 @@ export function PageView() {
     userId: me.data?.user.id,
     userName: me.data?.user.name,
   });
+
+  // Card B3: never mount the editor against an unsynced Yjs doc. The fresh
+  // editor's local empty placeholder paragraph merges additively into the
+  // shared fragment when the server document differs structurally and stays
+  // there as a ghost block — the same collision card 24 avoided for
+  // explicit dispatches (see PageEditor onCreate). provider.synced ('connected')
+  // means the server fragment is fully local; the 'offline' fallback keeps
+  // the editor usable when the collab server is unreachable (same behaviour
+  // as before this fix). Reconnects do not remount: boot latches per page.
+  const [editorBooted, setEditorBooted] = useState(false);
+  useEffect(() => {
+    setEditorBooted(false);
+  }, [pageId]);
+  useEffect(() => {
+    if (collab.status === 'connected') {
+      setEditorBooted(true);
+    }
+  }, [collab.status]);
 
   const renamePage = useMutation<void, Error, string>({
     mutationFn: async (title) => {
@@ -388,10 +406,13 @@ export function PageView() {
           )}
         </>
       ) : editorOpen ? (
-        collab.session === null ? (
+        collab.session === null || !(editorBooted || collab.status === 'offline') ? (
           // The session appears on the commit where auth and page data
           // resolved; one frame of loading beats mounting an editor that
           // would then be torn down and rebuilt with the Yjs bindings.
+          // The second condition is the card-B3 ghost-block gate: the
+          // editor only boots on the first synced doc (or when collab is
+          // definitively offline).
           <LoadingNote />
         ) : (
           <>

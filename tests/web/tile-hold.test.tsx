@@ -6,9 +6,11 @@ import { PageEditor } from '../../src/web/editor/PageEditor';
 import { installCleanup, renderWithProviders } from './helpers';
 
 /**
- * Card L7 (docs/spec/10 §5): move a top-level block by holding the mouse
- * 1 s. Timer lift, cancel by movement before the lift, drop at the marked
- * gap in one transaction, Esc cancel, and the code-block selection guard.
+ * Card B3 (docs/spec/10 §5): hold the mouse 3 s on an object and it lifts
+ * into a tile over a slot grid. Timer lift, cancel by movement before the
+ * lift, drop into the nearest slot in one transaction, Esc cancel, and the
+ * code-block selection guard. All overlays (fade, source, ghost, grid) are
+ * body-level because y-prosemirror may replace the node DOM while holding.
  */
 
 installCleanup();
@@ -87,12 +89,21 @@ const texts = (editor: Editor): string[] => {
   return out;
 };
 
+const fades = (): HTMLElement[] => Array.from(document.querySelectorAll('.block-hold-fade'));
+
+const tileState = (): { source: number; grid: number; slots: number; ghost: number } => ({
+  source: document.querySelectorAll('.tile-source').length,
+  grid: document.querySelectorAll('.tile-grid').length,
+  slots: document.querySelectorAll('.tile-slot').length,
+  ghost: document.querySelectorAll('.tile-ghost').length,
+});
+
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('long-press block drag (spec 10 §5)', () => {
-  it('lifts the block after holding 1 s, marks the gap and clears the text selection', async () => {
+describe('tile hold interaction (spec 10 §5)', () => {
+  it('lifts the object into a tile after holding 3 s and clears the text selection', async () => {
     const editor = await renderEditor(textDoc('alpha', 'beta', 'gamma'));
     trim(editor, 3);
     stubLayout(editor);
@@ -100,51 +111,54 @@ describe('long-press block drag (spec 10 §5)', () => {
     expect(editor.state.selection.empty).toBe(false);
 
     vi.useFakeTimers();
-    const first = blockElements(editor)[0] as HTMLElement;
-    fireEvent.pointerDown(first, { clientX: 10, clientY: 5, button: 0 });
-    // The outline fade starts immediately (transparent -> accent over 1 s).
-    expect(first.classList.contains('block-hold')).toBe(true);
-    expect(first.classList.contains('block-hold--active')).toBe(true);
+    fireEvent.pointerDown(blockElements(editor)[0] as HTMLElement, {
+      clientX: 10,
+      clientY: 5,
+      button: 0,
+    });
+    // The outline fade is a body overlay from the first press (the node DOM
+    // is unstable while holding — y-prosemirror may replace it at any time).
+    expect(fades()).toHaveLength(1);
 
-    vi.advanceTimersByTime(999);
-    expect(first.classList.contains('block-lift')).toBe(false);
-    expect(document.querySelector('.block-ghost')).toBeNull();
+    vi.advanceTimersByTime(2999);
+    expect(tileState()).toEqual({ source: 0, grid: 0, slots: 0, ghost: 0 });
 
     vi.advanceTimersByTime(1);
-    expect(first.classList.contains('block-lift')).toBe(true);
-    expect(first.classList.contains('block-hold')).toBe(false);
-    const ghost = document.querySelector('.block-ghost');
-    expect(ghost).not.toBeNull();
-    expect(ghost?.textContent).toContain('alpha');
-    expect(document.querySelector('.block-drop-line')).not.toBeNull();
+    // Three top-level blocks -> four gaps: before the first, two between,
+    // after the last.
+    expect(tileState()).toEqual({ source: 1, grid: 1, slots: 4, ghost: 1 });
+    expect(document.querySelector('.tile-ghost')?.textContent).toContain('alpha');
     expect(editor.state.selection.empty).toBe(true);
 
     // Leave no session behind for the cleanup.
     fireEvent.keyDown(window, { key: 'Escape' });
+    expect(tileState()).toEqual({ source: 0, grid: 0, slots: 0, ghost: 0 });
   });
 
-  it('cancels when the pointer moves more than 5 px before 1 s', async () => {
+  it('cancels when the pointer moves more than 5 px before 3 s', async () => {
     const editor = await renderEditor(textDoc('alpha', 'beta', 'gamma'));
     trim(editor, 3);
     stubLayout(editor);
 
     vi.useFakeTimers();
-    const first = blockElements(editor)[0] as HTMLElement;
-    fireEvent.pointerDown(first, { clientX: 10, clientY: 5, button: 0 });
-    expect(first.classList.contains('block-hold')).toBe(true);
+    fireEvent.pointerDown(blockElements(editor)[0] as HTMLElement, {
+      clientX: 10,
+      clientY: 5,
+      button: 0,
+    });
+    expect(fades()).toHaveLength(1);
     // 25 px of travel at 500 ms — the hold dies, normal selection rules.
     vi.advanceTimersByTime(500);
     fireEvent.pointerMove(window, { clientX: 10, clientY: 30 });
-    expect(first.classList.contains('block-hold')).toBe(false);
+    expect(fades()).toHaveLength(0);
 
-    vi.advanceTimersByTime(1000);
-    expect(first.classList.contains('block-lift')).toBe(false);
-    expect(document.querySelector('.block-ghost')).toBeNull();
+    vi.advanceTimersByTime(3000);
+    expect(tileState().ghost).toBe(0);
     fireEvent.pointerUp(window, { clientX: 10, clientY: 30 });
     expect(texts(editor)).toEqual(['alpha', 'beta', 'gamma']);
   });
 
-  it('drops the lifted block at the marked gap in exactly one document-changing transaction', async () => {
+  it('drops the lifted tile into the nearest slot in exactly one document-changing transaction', async () => {
     const editor = await renderEditor(textDoc('alpha', 'beta', 'gamma'));
     trim(editor, 3);
     stubLayout(editor);
@@ -166,24 +180,18 @@ describe('long-press block drag (spec 10 §5)', () => {
       clientY: 5,
       button: 0,
     });
-    vi.advanceTimersByTime(1000);
-    // Drag into the lower half of beta (band 20..40): gap after beta, the
-    // insertion line sits on gamma's top edge.
+    vi.advanceTimersByTime(3000);
+    // Drag into the lower half of beta (band 20..40): the nearest slot band
+    // is the gap after beta.
     fireEvent.pointerMove(window, { clientX: 10, clientY: 35 });
-    const line = document.querySelector('.block-drop-line') as HTMLElement;
-    expect(line.style.display).not.toBe('none');
-    expect(line.style.top).toBe('40px');
-    expect(line.style.left).toBe('0px');
-    expect(line.style.width).toBe('300px');
+    expect(document.querySelectorAll('.tile-slot--active')).toHaveLength(1);
 
     fireEvent.pointerUp(window, { clientX: 10, clientY: 35 });
     expect(texts(editor)).toEqual(['beta', 'alpha', 'gamma']);
     // The move is one transaction (collaboration-safe as the grip drag);
-    // the selection/grip-meta transactions leave the doc untouched.
+    // the selection/meta transactions leave the doc untouched.
     expect(docChanges).toBe(1);
-    expect(document.querySelector('.block-ghost')).toBeNull();
-    expect(document.querySelector('.block-drop-line')).toBeNull();
-    expect(editor.view.dom.querySelectorAll('.block-lift')).toHaveLength(0);
+    expect(tileState()).toEqual({ source: 0, grid: 0, slots: 0, ghost: 0 });
   });
 
   it('cancels the lift on Escape without moving anything', async () => {
@@ -192,15 +200,16 @@ describe('long-press block drag (spec 10 §5)', () => {
     stubLayout(editor);
 
     vi.useFakeTimers();
-    const first = blockElements(editor)[0] as HTMLElement;
-    fireEvent.pointerDown(first, { clientX: 10, clientY: 5, button: 0 });
-    vi.advanceTimersByTime(1000);
-    expect(first.classList.contains('block-lift')).toBe(true);
+    fireEvent.pointerDown(blockElements(editor)[0] as HTMLElement, {
+      clientX: 10,
+      clientY: 5,
+      button: 0,
+    });
+    vi.advanceTimersByTime(3000);
+    expect(tileState().ghost).toBe(1);
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(first.classList.contains('block-lift')).toBe(false);
-    expect(document.querySelector('.block-ghost')).toBeNull();
-    expect(document.querySelector('.block-drop-line')).toBeNull();
+    expect(tileState()).toEqual({ source: 0, grid: 0, slots: 0, ghost: 0 });
 
     // The session ended: releasing now drops nothing.
     fireEvent.pointerUp(window, { clientX: 10, clientY: 45 });
@@ -226,9 +235,9 @@ describe('long-press block drag (spec 10 §5)', () => {
       clientY: 5,
       button: 0,
     });
-    vi.advanceTimersByTime(1000);
-    expect(blockElements(editor)[0]?.classList.contains('block-hold')).toBe(false);
-    expect(document.querySelector('.block-ghost')).toBeNull();
+    vi.advanceTimersByTime(3000);
+    expect(fades()).toHaveLength(0);
+    expect(tileState().ghost).toBe(0);
     expect(texts(editor)).toEqual(['const a = 1;', 'after']);
   });
 });

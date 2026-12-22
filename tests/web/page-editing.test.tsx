@@ -210,9 +210,19 @@ beforeEach(() => {
   collabMock.last = null;
 });
 
-/** Opens the page as the editor member and waits for the live editor. */
+/**
+ * Opens the page as the editor member and waits for the live editor. The
+ * view boots the editor only once the Yjs session reports 'connected'
+ * (card B3: rendering an un-synced Y.Doc shows ghost empty blocks), so the
+ * fake provider is synced here the way a real one syncs within a few
+ * hundred milliseconds.
+ */
 async function openEditor(): Promise<void> {
   await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
+  await waitFor(() => {
+    if (collabMock.last === null) throw new Error('collab session was never created');
+  });
+  connectSession();
   await screen.findByTestId('page-editor');
 }
 
@@ -224,12 +234,14 @@ function connectSession(): void {
 }
 
 describe('page always editable (card L6, spec 10 §4)', () => {
-  it('the page opens directly editable: title field, connecting indicator, disabled Publish, no Edit/Done', async () => {
+  it('the page opens directly editable: title field, connected indicator, enabled Publish, no Edit/Done', async () => {
     await openEditor();
     expect(screen.queryByTestId('unpublished-chip')).toBeNull();
     expect(screen.getByDisplayValue('Release Notes')).toBeTruthy();
-    expect(screen.getByTestId('connection-state').textContent).toContain('Connecting');
-    expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(true);
+    // Card B3: the editor boots only after the provider synced, so the
+    // indicator already reads connected on the first editor frame.
+    expect(screen.getByTestId('connection-state').textContent).toContain('Connected');
+    expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false);
     // Spec 10 §7: the mode-switch buttons are gone for good.
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();

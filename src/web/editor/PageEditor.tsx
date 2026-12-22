@@ -224,9 +224,17 @@ export function PageEditor({
       autofocus: false,
       editable: true,
       extensions: fullExtensions,
-      // In Yjs mode omitted: the synced collaboration document fills the
-      // editor instead of a locally loaded snapshot.
-      ...(content === undefined ? {} : { content }),
+      // In Yjs mode the editor boots on a TRULY empty doc (card B3):
+      // tiptap's schema default fills a placeholder paragraph, and that
+      // placeholder gets synced into the shared fragment as a real empty
+      // block on the first local transaction — a ghost block that every
+      // later reload keeps. An explicit empty doc leaves nothing to merge;
+      // the synced collaboration document fills the editor.
+      ...(collab === true
+        ? { content: { type: 'doc', content: [] } }
+        : content === undefined
+          ? {}
+          : { content }),
       onCreate: ({ editor: created }) => {
         if (collab === true) {
           // Dispatching into the empty pre-sync document would inject a
