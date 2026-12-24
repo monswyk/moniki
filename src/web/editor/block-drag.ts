@@ -20,6 +20,10 @@
  * a hover position. On top, the grip only ever knew TOP-LEVEL blocks. The
  * grip is now pointer-driven like the long press, keeps its anchor while
  * the pointer is on it, and resolves nested objects through block-slots.
+ * Card B6 completed the picture: the hover also has to SURVIVE the real
+ * pointer travel from the block text to the grip — the keep band between
+ * grip and element (see THE GRIP HOVER below) — or flush-edge blocks lose
+ * the grip in the corridor in front of them.
  *
  * Why not `@tiptap/extension-drag-handle`: MIT, yes, but its release
  * hard-imports `@tiptap/y-tiptap` plus `@tiptap/pm-node-pos-to-dom`, a
@@ -63,6 +67,9 @@ const GRIP = '⋮⋮';
 
 /** Gap between the object's left edge and the grip. */
 const HANDLE_GAP = 4;
+
+/** Extra hit tolerance around the grip-keep band (card B6). */
+const BAND_PAD = 4;
 
 /**
  * Tile hold (docs/spec/10 §5, card B3): 3 s of stillness turn a press into
@@ -517,28 +524,60 @@ function createDragPlugin(label: string): Plugin {
       };
       grip.addEventListener('pointerdown', onGripPointerDown);
 
-      // THE GRIP BUG FIX (card B3, root cause): the grip lives OUTSIDE
-      // view.dom (its parent container, to the left of the block). Hover
-      // tracking that listens ON view.dom sees a mouseleave the moment the
-      // pointer crosses onto the grip or the gap in front of the block, the
-      // old code nulled the hover there, the grip hid itself and the drag
-      // died at dragstart. Hover tracking therefore lives on the CONTAINER
-      // that spans block and grip: a move that does not resolve inside the
-      // document keeps the last target, and the hover only clears when the
-      // pointer actually leaves the whole editor area.
+      // THE GRIP HOVER (cards B3 + B6): the grip lives OUTSIDE view.dom (in
+      // its parent container, to the left of the block). B3 moved hover
+      // tracking from view.dom onto the CONTAINER that spans block and grip.
+      // B6 found the rest: for a block that sits flush against the
+      // container's left edge, the few pixels between the block and its grip
+      // belong to the surrounding page element (MAIN) — crossing that
+      // corridor fires a mouseleave on the container with a REAL
+      // relatedTarget, the old code nulled the hover there, the grip hid
+      // itself (display:none also stops it receiving events) and never came
+      // back before the pointer arrived: the reported "grip vanishes on the
+      // way to it". List items survived only because the list's padding
+      // indents them, putting the grip over the container's own box.
       const container = (view.dom.parentElement ?? view.dom) as HTMLElement;
+
+      /** True while (x, y) is inside the KEEP BAND of the grip's current
+       * target: the grip itself, the corridor between grip and element and
+       * the editor padding, in the element's vertical extent (docs/spec/10
+       * §5, card B6). Inside the band the grip keeps its target; leaving it
+       * normally re-resolves or clears the hover. */
+      const inGripBand = (x: number, y: number): boolean => {
+        if (anchorRange === null) {
+          return false;
+        }
+        const el = elementForPos(view, anchorRange.from);
+        if (el === null) {
+          return false;
+        }
+        const e = el.getBoundingClientRect();
+        const g = grip.getBoundingClientRect();
+        return (
+          x >= Math.min(g.left, e.left) - BAND_PAD &&
+          x <= Math.max(g.right, e.left) + BAND_PAD &&
+          y >= Math.min(g.top, e.top) - BAND_PAD &&
+          y <= Math.max(g.bottom, e.bottom) + BAND_PAD
+        );
+      };
 
       const onMouseMove = (event: MouseEvent): void => {
         if (session !== null) {
           return; // the grip keeps its target while a tile drag runs
         }
+        if (inGripBand(event.clientX, event.clientY)) {
+          return; // grip or corridor: the hover target stays as it is
+        }
         const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
         if (coords === null) {
-          return; // grip, gap or elsewhere in the container — keep the hover
+          return; // outside the text — keep the hover (the grip may be there)
         }
         const range = objectRangeAtPos(view.state.doc, coords.pos);
-        const next = range?.from ?? null;
+        if (range === null) {
+          return; // a junction between blocks never clears the hover (card B6)
+        }
         anchorRange = range;
+        const next = range.from;
         const state = dragKey.getState(view.state);
         if (next !== (state?.hoverPos ?? null)) {
           view.dispatch(view.state.tr.setMeta(dragKey, { hoverPos: next }));
@@ -547,12 +586,14 @@ function createDragPlugin(label: string): Plugin {
       container.addEventListener('mousemove', onMouseMove);
 
       const onMouseLeave = (event: MouseEvent): void => {
-        const related = event.relatedTarget as Element | null;
-        if (related === null || container.contains(related)) {
-          // A synthetic jump (automation) reports no target — do not clear
-          // the hover; the next move anywhere re-establishes or clears it.
-          return;
+        if (inGripBand(event.clientX, event.clientY)) {
+          return; // crossing into the grip corridor is NOT leaving the target
         }
+        const related = event.relatedTarget as Element | null;
+        if (related !== null && container.contains(related)) {
+          return; // still inside the editor area
+        }
+        anchorRange = null;
         const state = dragKey.getState(view.state);
         if ((state?.hoverPos ?? null) !== null) {
           view.dispatch(view.state.tr.setMeta(dragKey, { hoverPos: null }));
