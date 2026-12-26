@@ -10,5 +10,6 @@
   "tooManyAttempts": "Too many failed attempts. Try again later.",
   "fileTooLarge": "The file exceeds the upload limit.",
   "restoreParentMissing": "The original location of the restored node no longer exists. Restore its parent first.",
-  "restoreBusy": "Another restore is still running. Try again once it has finished."
+  "restoreBusy": "Another restore is still running. Try again once it has finished.",
+  "versionConflict": "The page changed since it was read. Re-read it and retry with the current version."
 }

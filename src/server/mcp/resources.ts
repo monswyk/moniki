@@ -20,7 +20,7 @@ import { errorResponseBody } from '../http/routes.js';
 
 /** Resource type segment -> read service. */
 const RESOURCE_SERVICES = {
-  page: 'pages.get',
+  page: 'pages.getContent',
   chapter: 'chapters.get',
   book: 'books.get',
 } as const;
@@ -37,8 +37,8 @@ const TEMPLATES = [
     name: 'page',
     title: 'Moniki page',
     description:
-      'One page: metadata, breadcrumb and the published content as JSON (card D4 switches the content to Markdown).',
-    mimeType: 'application/json',
+      'One page as GitHub-flavoured Markdown — editors read the live working state, readers the published state (card D4, docs/spec/06).',
+    mimeType: 'text/markdown',
   },
   {
     uriTemplate: 'moniki://chapter/{id}',
@@ -105,6 +105,12 @@ export function registerResourceHandlers(
       // Same pipeline as tool calls: the checker enforces the read grant,
       // drafts and foreign objects answer their service errors unchanged.
       const result = await invoke(RESOURCE_SERVICES[kind], ctx, { id });
+      if (kind === 'page') {
+        // Card D4: page content crosses the wire as GitHub-flavoured
+        // Markdown, not ProseMirror JSON (docs/spec/06 "Content format").
+        const { markdown } = result as { markdown: string };
+        return { contents: [{ uri, mimeType: 'text/markdown', text: markdown }] };
+      }
       return {
         contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(result ?? null) }],
       };

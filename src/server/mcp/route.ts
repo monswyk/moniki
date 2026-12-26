@@ -174,7 +174,11 @@ function createRequestServer(
         const text = err instanceof FileTooLargeError ? err.message : message;
         return err instanceof ValidationError
           ? errorResult({ code, message: text, issues: err.issues })
-          : errorResult({ code, message: text });
+          : err.details === undefined
+            ? errorResult({ code, message: text })
+            : // `version_conflict` carries the current version in `details`
+              // (card D4): any error that set details transports them unchanged.
+              errorResult({ code, message: text, details: err.details });
       }
       // Unexpected failure: details go to the log only (never tool
       // arguments, never the token); the client sees the generic message.
@@ -286,7 +290,12 @@ async function collectCapped(
 
 /** Error payloads ride as text content of an `isError` result (spec 06,
  * card D2 point 6): `{ code, message, issues? }`, same codes as REST. */
-function errorResult(payload: { code: string; message: string; issues?: unknown }): CallToolResult {
+function errorResult(payload: {
+  code: string;
+  message: string;
+  issues?: unknown;
+  details?: unknown;
+}): CallToolResult {
   return {
     content: [{ type: 'text', text: JSON.stringify(payload) }],
     isError: true,

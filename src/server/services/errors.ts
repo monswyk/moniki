@@ -25,7 +25,8 @@ export type ServiceErrorCode =
   | 'file_too_large'
   | 'invalid_invitation'
   | 'restore_parent_missing'
-  | 'restore_busy';
+  | 'restore_busy'
+  | 'version_conflict';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -40,6 +41,7 @@ export class ServiceError extends Error {
     message: string,
     readonly statusCode: number,
     readonly code: ServiceErrorCode,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = new.target.name;
@@ -203,11 +205,23 @@ export class NotFoundError extends ServiceError {
 
 /** The request conflicts with current state, e.g. a duplicate name (HTTP 409). */
 export class ConflictError extends ServiceError {
-  constructor(
-    message: string,
-    readonly details?: unknown,
-  ) {
-    super(message, 409, 'conflict');
+  constructor(message: string, details?: unknown) {
+    super(message, 409, 'conflict', details);
+  }
+}
+
+/** An agent write arrived with a stale view of the page: `base_version` no
+ * longer matches `pages.version` or `base_hash` no longer matches the live
+ * content (card D4, docs/spec/06 "Content format"). HTTP 409; `details`
+ * carries the current version so the caller can re-read and retry. */
+export class VersionConflictError extends ServiceError {
+  constructor(readonly currentVersion: number) {
+    super(
+      `The page changed since it was read (current version ${currentVersion}); re-read it and retry.`,
+      409,
+      'version_conflict',
+      { current_version: currentVersion },
+    );
   }
 }
 

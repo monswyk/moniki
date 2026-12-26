@@ -104,6 +104,8 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('errors:restoreParentMissing');
     case 'restore_busy':
       return t('errors:restoreBusy');
+    case 'version_conflict':
+      return t('errors:versionConflict');
   }
 }
 
@@ -124,9 +126,9 @@ export function errorResponseBody(
       code: err.code,
       message: errorMessage(err.code, t),
       ...(err instanceof ValidationError ? { details: err.issues } : {}),
-      ...(err instanceof ConflictError && err.details !== undefined
-        ? { details: err.details }
-        : {}),
+      ...(err.code === 'validation_error' || err.details === undefined
+        ? {}
+        : { details: err.details }),
     },
   };
   return { status: err.statusCode, body };

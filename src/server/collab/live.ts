@@ -59,6 +59,13 @@ export function unbindLiveHandle(handle: LiveHandle): void {
   }
 }
 
+/** True while this process has a collab server registered (card D4): the
+ * shared live-write helper chooses between the direct-connection path and
+ * storing the document as a `page_collab_state` row itself. */
+export function isLiveBound(): boolean {
+  return bound !== null;
+}
+
 /** Names of the currently loaded documents; empty when no collab server runs.
  * Used by the idle/LRU tests and as a cheap observability surface. */
 export function peekLoadedDocumentNames(): string[] {

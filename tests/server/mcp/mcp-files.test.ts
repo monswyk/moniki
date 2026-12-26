@@ -162,9 +162,10 @@ describe('MCP resources (card D3)', () => {
       ]);
 
       const page = await client.readResource({ uri: `moniki://page/${pageId}` });
-      const parsed = JSON.parse(textContent(page as never)) as Record<string, unknown>;
-      expect(parsed.id).toBe(pageId);
-      expect(JSON.stringify(parsed)).toContain('hello'); // published content JSON (D4 -> Markdown)
+      // Card D4: the page resource crosses as GitHub-flavoured Markdown.
+      expect(page.contents[0]!.mimeType).toBe('text/markdown');
+      const markdown = textContent(page as never);
+      expect(markdown).toContain('hello'); // published content (spec 06: Markdown, not JSON)
 
       const book = await client.readResource({ uri: `moniki://book/${bookId}` });
       expect((JSON.parse(textContent(book as never)) as { id: string }).id).toBe(bookId);

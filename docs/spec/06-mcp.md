@@ -15,11 +15,12 @@
 ## Content format
 - AI exchange format is GitHub-flavored Markdown, converted with the same code as export/import (`src/shared/markdown/`).
 - Internal links in Markdown: `moniki://page/<id>#<anchor>`, `moniki://chapter/<id>` etc.; converted to link marks on write.
-- `get_page` returns markdown, title, version, path. `update_page` requires `base_version`; mismatch → error `version_conflict` with current version.
-- `edit_section`: replace or append under a heading (heading text or blockId) without sending the full page.
-- Writes go to the live Yjs document (04) and are published as a new version with source `mcp` and the token name.
+- `get_page` returns markdown, title, version, status, hasUnpublishedChanges, path (breadcrumb) and `contentHash`: the sha-256 hex digest of the canonical live document JSON. Editors read the live working state, readers the published state; drafts stay invisible to readers exactly like in `get_page_meta`.
+- `update_page` requires `base_version` and `base_hash` (the `contentHash` of the read). Either one differing from the current value → error `version_conflict` (HTTP 409) carrying the current version; nothing is written. A full replacement whose blocks are unchanged keeps their blockIds.
+- `edit_section`: replace or append under a heading (heading text or blockId) without sending the full page. The section reaches to the next heading of the same or a higher level; the heading itself stays. Unknown or ambiguous heading text answers a validation error listing the candidates with their blockIds.
+- Writes go to the live Yjs document (04) in one transaction, so concurrent edits in other blocks survive. They are published as a new version with source `mcp` and the token name only when the page was published and had no pending changes before the write; otherwise the write stays in the draft (12).
 - The two columns block (04) round-trips through MCP unchanged: `get_page_meta` returns it inside `contentJson` with both columns, and `create_page`/`publish_page` accept a document containing it (validated by the same `validateDoc` as the web editor). In Markdown it appears between the `<!-- moniki:columns -->` markers of 08, so an agent can read and fill it with plain text.
-- Resources: `moniki://<type>/<id>`. Readable resource templates `moniki://page/<id>`, `moniki://chapter/<id>` and `moniki://book/<id>` serve the page/chapter/book content JSON through the same read services and permission checks as REST (Markdown comes with the export work).
+- Resources: `moniki://<type>/<id>`. Readable resource templates `moniki://page/<id>`, `moniki://chapter/<id>` and `moniki://book/<id>` serve content through the same read services and permission checks as REST; the page template answers GitHub-flavoured Markdown (`text/markdown`, card D4), chapters and books serve content JSON.
 
 ## Tools (minimum set)
 | Group | Tools |

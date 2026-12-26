@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { Kysely } from 'kysely';
+import type { JSONContent } from '@tiptap/core';
 import { emptyDoc, validateDoc } from '../../../shared/editor/schema.js';
+import { ensureBlockIdsJson } from '../../../shared/editor/blockId.js';
+import { markdownToDoc } from '../../../shared/markdown/index.js';
 import { titleSchema } from '../../../shared/hierarchy/createFields.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import type { Database } from '../../db/schema.js';
@@ -8,6 +11,7 @@ import { newId } from '../../db/util.js';
 import { effectiveRole } from '../../permissions/engine.js';
 import { getLiveJson, replaceContent, stampPageStatus } from '../../collab/live.js';
 import { defineService } from '../define.js';
+import type { ServiceContext } from '../define.js';
 import { NotFoundError, ValidationError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/organizations.js';
 import { nextPosition } from '../hierarchy/position.js';
@@ -103,7 +107,9 @@ const breadcrumbSchema = z.object({
   parents: z.array(crumbSchema),
 });
 
-type PageRow = z.infer<typeof pageSchema>;
+type PageRowBase = z.infer<typeof pageSchema>;
+/** Exported for the shared live-write helper (card D4). */
+export type PageRow = PageRowBase;
 
 function toPage(row: {
   id: string;
@@ -185,12 +191,25 @@ export const pagesCreateService = defineService({
       // schema (`validateDoc`) before it is stored — invalid documents
       // answer 400 and never reach a row.
       contentJson: z.unknown().optional(),
+      // Card D4: Markdown is the alternative content channel — exactly one
+      // of the two at most; it runs through the same converter as
+      // export/import and MCP reads (docs/spec/08).
+      markdown: z.string().optional(),
     })
     .refine(
       (input) =>
         [input.bookId, input.chapterId, input.parentPageId].filter((v) => v !== undefined)
           .length === 1,
       { message: 'Provide exactly one of bookId, chapterId or parentPageId' },
+    )
+    .refine(
+      (input) =>
+        !(
+          input.contentJson !== undefined &&
+          input.contentJson !== null &&
+          input.markdown !== undefined
+        ),
+      { message: 'Provide at most one of contentJson or markdown' },
     ),
   output: pageSchema,
   // The engine resolves chapter/page targets through their book, so this
@@ -214,9 +233,31 @@ export const pagesCreateService = defineService({
     // Card 19: content must parse against the shared editor schema before
     // anything is written (docs/spec/04 "Editor schema"). Checked first so
     // an invalid document cannot hide behind an unrelated placement error.
-    if (input.contentJson !== undefined && input.contentJson !== null) {
+    // Card D4: Markdown content is converted first — a conversion failure is
+    // a validation error too, and never reaches a row.
+    let content: unknown;
+    if (input.markdown !== undefined) {
       try {
-        validateDoc(input.contentJson);
+        // Card D4: Markdown arrives without block ids; the editor would
+        // assign them at first open anyway, and the MCP tools promise
+        // heading candidates with their blockId — so they exist from the
+        // first byte of content on. The contentJson channel stays stored
+        // byte-for-byte (card 19).
+        content = ensureBlockIdsJson(markdownToDoc(input.markdown) as JSONContent);
+      } catch (error) {
+        throw new ValidationError([
+          {
+            path: 'markdown',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        ]);
+      }
+    } else if (input.contentJson !== undefined && input.contentJson !== null) {
+      content = input.contentJson;
+    }
+    if (content !== undefined) {
+      try {
+        validateDoc(content);
       } catch (error) {
         throw new ValidationError([
           {
@@ -296,10 +337,7 @@ export const pagesCreateService = defineService({
     const createdBy = ctx.user!.id;
     // An explicit null counts as "not given" (z.unknown() lets it through),
     // so the stored text is never the literal `null`.
-    const contentJson =
-      input.contentJson === undefined || input.contentJson === null
-        ? EMPTY_CONTENT_DOC
-        : JSON.stringify(input.contentJson);
+    const contentJson = content === undefined ? EMPTY_CONTENT_DOC : JSON.stringify(content);
     await db
       .insertInto('pages', {
         id,
@@ -339,7 +377,7 @@ export const pagesCreateService = defineService({
  * without serialisation or property order deciding. Arrays keep their order
  * — they ARE the document structure.
  */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
   }
@@ -375,6 +413,125 @@ async function liveEqualsPublished(
   } catch {
     return false;
   }
+}
+
+/**
+ * True while the live working state is newer than the last publish (card 24
+ * and U1, docs/spec/04 "Publish and versions"; exported for the MCP write
+ * helper of card D4, whose publish rule reads exactly this state). The last
+ * publish time comes from the newest `page_versions` row — every publish
+ * inserts one, while `pages.updated_at` also moves on renames; a page
+ * without versions (draft) counts any stored collab state as unpublished.
+ * For PUBLISHED pages the timestamp signal only decides after the content
+ * comparison (U1): writes with equal content (debounced store right after a
+ * publish, a status stamp) move timestamps, and undecidable states count as
+ * changed.
+ */
+export async function pageHasUnpublishedChanges(
+  db: Kysely<Database>,
+  tenantId: string,
+  page: PageRow,
+  publishedContentJson: string | null,
+): Promise<boolean> {
+  const scopedDb = scoped(db, tenantId);
+  const collabState = await scopedDb
+    .selectFrom('page_collab_state')
+    .select('updated_at')
+    .where('page_id', '=', page.id)
+    .executeTakeFirst();
+  if (collabState === undefined) {
+    return false;
+  }
+  const lastPublish = await scopedDb
+    .selectFrom('page_versions')
+    .select('created_at')
+    .where('page_id', '=', page.id)
+    .orderBy('version', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  let changed =
+    lastPublish === undefined || Number(collabState.updated_at) > Number(lastPublish.created_at);
+  if (changed && page.status === 'published' && publishedContentJson !== null) {
+    changed = !(await liveEqualsPublished(tenantId, page.id, publishedContentJson, db));
+  }
+  return changed;
+}
+
+/**
+ * The publish step shared by `pages.publish` (card 20) and the MCP live
+ * write helper (card D4) — never a second copy. `content` becomes the
+ * published state; the caller has already ensured the live document holds
+ * it. Moves the row (version bump, `page_versions` entry with the call
+ * channel as source, published flag, optional rename) in one transaction
+ * and stamps the committed status afterwards (card U1). Lookups run in the
+ * caller before this opens the transaction (SQLite single-connection
+ * doctrine).
+ */
+export async function publishPageCore(
+  ctx: ServiceContext,
+  tenantId: string,
+  page: PageRow,
+  content: unknown,
+  title?: string,
+): Promise<{ version: number }> {
+  try {
+    validateDoc(content);
+  } catch (error) {
+    throw new ValidationError([
+      {
+        path: 'contentJson',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    ]);
+  }
+  const newTitle = title ?? page.title;
+  // Slugs are derived from the title and carry no uniqueness constraint
+  // (card 14): a new slug only appears when the title actually changed.
+  const slug = title !== undefined && title !== page.title ? slugify(newTitle) : page.slug;
+  const version = page.version + 1;
+  const contentJson = JSON.stringify(content);
+  const now = ctx.now().getTime();
+  const authorId = ctx.user!.id;
+  const result = await ctx.db.transaction().execute(async (trx) => {
+    const db = scoped(trx, tenantId);
+    await db
+      .updateTable('pages')
+      .set({
+        content_json: contentJson,
+        title: newTitle,
+        slug,
+        version,
+        status: 'published',
+        updated_at: now,
+        updated_by: authorId,
+      })
+      .where('id', '=', page.id)
+      .where('deleted_at', 'is', null)
+      .execute();
+    await db
+      .insertInto('page_versions', {
+        id: newId(),
+        page_id: page.id,
+        version,
+        title: newTitle,
+        content_json: contentJson,
+        author_id: authorId,
+        // Spec 04: the version remembers how it arrived — ui, mcp or import.
+        source: ctx.source,
+        created_at: now,
+        updated_at: now,
+        created_by: authorId,
+        updated_by: authorId,
+      })
+      .execute();
+    return { version };
+  });
+  // Card U1: connected editors only notice the new status through the
+  // document, so the committed status rides along as a live-document stamp.
+  // It runs after the commit — clients refetched by it must see the
+  // published state, never the one before.
+  await stampPageStatus(tenantId, page.id, 'published');
+  return result;
 }
 
 export const pagesGetService = defineService({
@@ -503,37 +660,12 @@ export const pagesGetService = defineService({
     // a status stamp) do move timestamps. The timestamp check stays as the
     // cheap pre-filter; only when it signals a change does the content
     // comparison decide, and undecidable states count as changed.
-    const collabState = await db
-      .selectFrom('page_collab_state')
-      .select('updated_at')
-      .where('page_id', '=', id)
-      .executeTakeFirst();
-    let hasUnpublishedChanges = false;
-    if (collabState !== undefined) {
-      const lastPublish = await db
-        .selectFrom('page_versions')
-        .select('created_at')
-        .where('page_id', '=', id)
-        .orderBy('version', 'desc')
-        .limit(1)
-        .executeTakeFirst();
-      hasUnpublishedChanges =
-        lastPublish === undefined ||
-        Number(collabState.updated_at) > Number(lastPublish.created_at);
-      if (
-        hasUnpublishedChanges &&
-        page.status === 'published' &&
-        contentRow !== undefined &&
-        contentRow.content_json !== null
-      ) {
-        hasUnpublishedChanges = !(await liveEqualsPublished(
-          tenantId,
-          id,
-          contentRow.content_json,
-          ctx.db,
-        ));
-      }
-    }
+    const hasUnpublishedChanges = await pageHasUnpublishedChanges(
+      ctx.db,
+      tenantId,
+      page,
+      contentRow?.content_json ?? null,
+    );
     return {
       ...page,
       contentJson: contentRow?.content_json ?? null,
@@ -617,55 +749,7 @@ export const pagesPublishService = defineService({
       // the instance looking at different content is the worse outcome.
       await replaceContent(tenantId, input.id, input.contentJson);
     }
-    const title = input.title ?? page.title;
-    // Slugs are derived from the title and carry no uniqueness constraint
-    // (card 14): a new slug only appears when the title actually changed.
-    const slug =
-      input.title !== undefined && input.title !== page.title ? slugify(title) : page.slug;
-    const version = page.version + 1;
-    const contentJson = JSON.stringify(content);
-    const now = ctx.now().getTime();
-    const authorId = ctx.user!.id;
-    const result = await ctx.db.transaction().execute(async (trx) => {
-      const db = scoped(trx, tenantId);
-      await db
-        .updateTable('pages')
-        .set({
-          content_json: contentJson,
-          title,
-          slug,
-          version,
-          status: 'published',
-          updated_at: now,
-          updated_by: authorId,
-        })
-        .where('id', '=', input.id)
-        .where('deleted_at', 'is', null)
-        .execute();
-      await db
-        .insertInto('page_versions', {
-          id: newId(),
-          page_id: input.id,
-          version,
-          title,
-          content_json: contentJson,
-          author_id: authorId,
-          // Spec 04: the version remembers how it arrived — ui, mcp or import.
-          source: ctx.source,
-          created_at: now,
-          updated_at: now,
-          created_by: authorId,
-          updated_by: authorId,
-        })
-        .execute();
-      return { version };
-    });
-    // Card U1: connected editors only notice the new status through the
-    // document, so the committed status rides along as a live-document
-    // stamp. It runs after the commit — clients refetched by it must see
-    // the published state, never the one before.
-    await stampPageStatus(tenantId, input.id, 'published');
-    return result;
+    return publishPageCore(ctx, tenantId, page, content, input.title);
   },
 });
 

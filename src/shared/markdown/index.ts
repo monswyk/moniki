@@ -90,15 +90,42 @@ function inlineLeaf(node: TextNode | InlineNode): string {
     return `[STATUS: ${String(node.attrs?.['text'] ?? '')}]`;
   }
   if (type === 'attachment') {
-    // No Markdown equivalent yet (spec 08 table has no attachment row): the
-    // filename as a plain reference keeps the information readable.
+    // Card D4: the old plain reference did not round-trip (the parser could
+    // not restore the node), which would silently drop the attachment on
+    // update. The internal-link form keeps id and filename and is parsed
+    // back into an attachment node; size and mime are documented losses.
     const filename = String(node.attrs?.['filename'] ?? 'attachment');
-    return `[${filename}](attachments/${filename})`;
+    const attachmentId = String(node.attrs?.['attachmentId'] ?? '');
+    if (attachmentId === '') {
+      throw new Error(
+        `Markdown export cannot express attachment "${filename}" without its attachmentId`,
+      );
+    }
+    return `[${filename}](moniki://attachment/${attachmentId})`;
   }
   if (type === 'hardBreak') {
     return '\n';
   }
-  let text = node.type === 'text' ? (node as TextNode).text : '';
+  if (type !== 'text') {
+    // Same doctrine as the block fallback: an inline node that has no
+    // mapping above must never vanish from the Markdown.
+    throw new Error(`Markdown export cannot express node type "${type}"`);
+  }
+  const knownMarks = new Set([
+    'bold',
+    'italic',
+    'code',
+    'strike',
+    'underline',
+    'highlight',
+    'link',
+  ]);
+  for (const mark of markTypes(node as TextNode)) {
+    if (!knownMarks.has(mark)) {
+      throw new Error(`Markdown export cannot express mark "${mark}"`);
+    }
+  }
+  let text = (node as TextNode).text ?? '';
   const marks = markTypes(node);
   if (marks.has('code')) {
     text = '`' + text + '`';
@@ -165,7 +192,7 @@ function blockToLines(block: JSONContent, indent: number): string[] {
       return text === '' ? [''] : [pad(indent) + text];
     }
     case 'heading': {
-      const level = Math.min(4, Math.max(1, Number(attrs['level'] ?? 1)));
+      const level = Math.min(6, Math.max(1, Number(attrs['level'] ?? 1)));
       return [pad(indent) + '#'.repeat(level) + ' ' + inlineToMarkdown(block.content)];
     }
     case 'bulletList':
@@ -190,7 +217,10 @@ function blockToLines(block: JSONContent, indent: number): string[] {
     case 'toc':
       return [pad(indent) + '[[_TOC_]]'];
     case 'image': {
-      const caption = String(attrs['caption'] ?? attrs['src'] ?? '');
+      // The alt slot carries the caption (spec 08 `![caption](...)`); an
+      // explicit alt text is the fallback, never the src — inventing a
+      // caption out of the path would not round-trip.
+      const caption = String(attrs['caption'] ?? attrs['alt'] ?? '');
       return [pad(indent) + `![${caption}](${String(attrs['src'] ?? '')})`];
     }
     case 'panel': {
@@ -224,9 +254,11 @@ function blockToLines(block: JSONContent, indent: number): string[] {
       return lines;
     }
     default: {
-      // spec 08: unknown nodes become paragraphs of their text content.
-      const text = textOf(block);
-      return text === '' ? [] : [pad(indent) + text];
+      // Card D4 supersedes spec 08's "unknown nodes become paragraphs":
+      // content that cannot be expressed must never be dropped silently,
+      // so the export refuses with the node named (the reader of the error
+      // can then add the mapping or handle the page via JSON).
+      throw new Error(`Markdown export cannot express node type "${block.type}"`);
     }
   }
 }
@@ -253,11 +285,14 @@ function listToLines(list: JSONContent, indent: number): string[] {
   const ordered = list.type === 'orderedList';
   const task = list.type === 'taskList';
   const lines: string[] = [];
+  // The first marker number carries the list's `start` attribute, which the
+  // parser reads back — `7. item` round-trips.
+  const first = ordered ? Math.max(1, Math.trunc(Number(list.attrs?.['start'] ?? 1)) || 1) : 1;
   (list.content ?? []).forEach((item, index) => {
     const marker = task
       ? `- [${item.attrs?.['checked'] === true ? 'x' : ' '}] `
       : ordered
-        ? `${index + 1}. `
+        ? `${first + index}. `
         : '- ';
     const inner = blocksToLines(item.content, 0, false);
     inner.forEach((line, lineIndex) => {
@@ -338,11 +373,24 @@ function parseInline(text: string): ParsedInline {
       (m) => [{ type: 'status', attrs: { text: m[1] ?? '', color: 'grey' } }],
     ],
     [
-      /^\[([^\]]*)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/,
-      (m) =>
-        parseInline(m[1] ?? '').map((node) =>
-          addMark(node, { type: 'link', attrs: { href: m[2] } }),
-        ),
+      /^\[([^\]]*)\]\(moniki:\/\/attachment\/([^)\s]+)\)/,
+      (m) => [
+        {
+          type: 'attachment',
+          attrs: { attachmentId: m[2] ?? '', filename: m[1] ?? '', size: null, mime: null },
+        },
+      ],
+    ],
+    [
+      // Internal `moniki://` links carry their own scheme back unchanged
+      // (spec 06: converted to link marks on write).
+      /^\[([^\]]*)\]\((?:https?:|mailto:|moniki:)[^)\s]+\)/,
+      (m) => {
+        const href = m[0]!.slice(m[0]!.lastIndexOf('(') + 1, m[0]!.lastIndexOf(')'));
+        return parseInline(m[1] ?? '').map((node) =>
+          addMark(node, { type: 'link', attrs: { href } }),
+        );
+      },
     ],
   ];
 
@@ -515,7 +563,7 @@ function parseBlocks(lines: string[], insideColumns: boolean): JSONContent[] {
     const heading = line.match(HEADING);
     if (heading !== null) {
       index += 1;
-      const level = Math.min(4, heading[1]!.length);
+      const level = Math.min(6, heading[1]!.length);
       const content = parseInline(heading[2]!);
       blocks.push({
         type: 'heading',
@@ -618,7 +666,13 @@ function parseBlocks(lines: string[], insideColumns: boolean): JSONContent[] {
 
     // Lists (bullet, ordered, task; nesting by two-space indent).
     if (LIST_ITEM.test(line)) {
-      const items: { indent: number; marker: string; checked: string | null; text: string }[] = [];
+      const items: {
+        indent: number;
+        marker: string;
+        checked: string | null;
+        number: number | null;
+        text: string;
+      }[] = [];
       while (index < lines.length && LIST_ITEM.test(lines[index]!)) {
         const task = lines[index]!.match(TASK_ITEM);
         if (task !== null) {
@@ -626,14 +680,17 @@ function parseBlocks(lines: string[], insideColumns: boolean): JSONContent[] {
             indent: task[1]!.length,
             marker: 'task',
             checked: task[2] ?? ' ',
+            number: null,
             text: task[3] ?? '',
           });
         } else {
           const match = lines[index]!.match(LIST_ITEM) as RegExpMatchArray;
+          const bullet = match[2] !== undefined && match[2] !== '';
           items.push({
             indent: match[1]!.length,
-            marker: match[2] !== undefined && match[2] !== '' ? 'bullet' : 'ordered',
+            marker: bullet ? 'bullet' : 'ordered',
             checked: null,
+            number: bullet || match[3] === undefined ? null : Number(match[3]),
             text: match[4] ?? '',
           });
         }
@@ -647,9 +704,10 @@ function parseBlocks(lines: string[], insideColumns: boolean): JSONContent[] {
     const image = line.match(IMAGE_LINE);
     if (image !== null) {
       index += 1;
+      const altText = image[1] ?? '';
       blocks.push({
         type: 'image',
-        attrs: { src: image[2] ?? '', caption: image[1] ?? '' },
+        attrs: { src: image[2] ?? '', caption: altText === '' ? null : altText },
       });
       continue;
     }
@@ -719,6 +777,7 @@ interface ListItem {
   indent: number;
   marker: string;
   checked: string | null;
+  number: number | null;
   text: string;
 }
 
@@ -729,8 +788,16 @@ function buildList(items: ListItem[], insideColumns: boolean): JSONContent {
   interface Pending {
     type: 'bulletList' | 'orderedList' | 'taskList';
     items: JSONContent[];
+    /** The list node built so far; `start` is filled from the first item's
+     * marker number (card D4: `5. item` round-trips to `start: 5`). */
+    node: JSONContent;
   }
-  const root: Pending = { type: listType(items[0]!), items: [] };
+  const makePending = (type: Pending['type']): Pending => {
+    const pending: Pending = { type, items: [], node: { type, content: [] } };
+    pending.node.content = pending.items;
+    return pending;
+  };
+  const root = makePending(listType(items[0]!));
   const stack: { indent: number; pending: Pending }[] = [
     { indent: items[0]!.indent, pending: root },
   ];
@@ -742,18 +809,27 @@ function buildList(items: ListItem[], insideColumns: boolean): JSONContent {
     if (item.indent > level.indent) {
       // New nested list attached to the last item of the current level.
       const type = listType(item);
-      const nested: Pending = { type, items: [] };
+      const nested = makePending(type);
       const lastItem = level.pending.items[level.pending.items.length - 1];
       if (lastItem !== undefined) {
-        lastItem.content = [...(lastItem.content ?? []), { type, content: nested.items }];
+        lastItem.content = [...(lastItem.content ?? []), nested.node];
       } else {
-        level.pending.items.push({ type, content: nested.items });
+        level.pending.items.push(nested.node);
       }
       stack.push({ indent: item.indent, pending: nested });
     }
     // The item belongs to the list at its own nesting level — that is the
     // freshly pushed nested list when one was just opened.
     const owner = stack[stack.length - 1]!.pending;
+    if (
+      owner.type === 'orderedList' &&
+      owner.items.length === 0 &&
+      item.number !== null &&
+      Number.isFinite(item.number) &&
+      item.number !== 1
+    ) {
+      owner.node.attrs = { start: item.number };
+    }
     const itemContent: JSONContent[] = [paragraph(item.text)];
     owner.items.push(
       owner.type === 'taskList'
@@ -766,7 +842,7 @@ function buildList(items: ListItem[], insideColumns: boolean): JSONContent {
     );
   }
   void insideColumns;
-  return { type: root.type, content: root.items };
+  return root.node;
 }
 
 function listType(item: ListItem | undefined): 'bulletList' | 'orderedList' | 'taskList' {

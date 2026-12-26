@@ -7,6 +7,7 @@ import { adminUserServices } from './admin/users.js';
 import { accountServices } from './account/account.js';
 import { bookServices } from './content/books.js';
 import { chapterServices } from './content/chapters.js';
+import { pageContentServices } from './content/page-content.js';
 import { pageServices } from './content/pages.js';
 import { treeServices } from './content/tree.js';
 import { defineService, type AnyServiceDefinition } from './define.js';
@@ -51,6 +52,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...bookServices,
   ...chapterServices,
   ...pageServices,
+  ...pageContentServices,
   ...treeServices,
   ...accountServices,
   ...versionServices,

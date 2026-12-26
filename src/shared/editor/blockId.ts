@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { Transaction } from '@tiptap/pm/state';
 import { v7 as uuidv7 } from 'uuid';
@@ -37,8 +38,37 @@ export const BLOCK_ID_TYPES = [
 
 const UUID_V7_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function isBlockId(value: unknown): value is string {
+export function isBlockId(value: unknown): value is string {
   return typeof value === 'string' && UUID_V7_PATTERN.test(value);
+}
+
+/**
+ * JSON twin of {@link ensureBlockIds} for documents that never pass through
+ * an editor transaction (server-side writes: MCP content tools, import).
+ * Every block-type node without a usable id gets a fresh UUIDv7; a second
+ * node claiming an id already seen in document order is treated as pasted
+ * content and gets a new one.
+ */
+export function ensureBlockIdsJson(node: JSONContent): JSONContent {
+  const seen = new Set<string>();
+  const walk = (current: JSONContent): JSONContent => {
+    const copy: JSONContent = { ...current };
+    if (Array.isArray(current.content)) {
+      copy.content = current.content.map(walk);
+    }
+    if (!(BLOCK_ID_TYPES as readonly string[]).includes(current.type ?? '')) {
+      return copy;
+    }
+    const attrs = copy.attrs ?? {};
+    const id = attrs['blockId'];
+    if (isBlockId(id) && !seen.has(id)) {
+      seen.add(id);
+    } else {
+      copy.attrs = { ...attrs, blockId: uuidv7() };
+    }
+    return copy;
+  };
+  return walk(node);
 }
 
 /**
