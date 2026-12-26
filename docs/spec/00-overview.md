@@ -23,9 +23,11 @@ Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/m
 | R16 | Page comments and inline comments |
 | R17 | Imports: Markdown/Obsidian, Confluence (HTML space export), Wiki.js |
 | R18 | Backup and restore in the app: selectable scope, open ZIP format, REPLACE restore (spec 11) |
+| R19 | Diagrams from text: Mermaid and BPMN 2.0, creatable and editable via MCP (spec 12) |
+| R20 | Voice-to-text in the editor through a self-hosted speech endpoint (spec 12) |
 
 ## Out of scope
-Office document editing, whiteboards, Notion-like databases, AI features inside the UI (AI comes via MCP), native mobile apps, translation of page content.
+Office document editing, free-form drawing and whiteboards (diagrams generated from text are in scope, spec 12), Notion-like databases, AI features inside the UI (AI comes via MCP), native mobile apps, translation of page content.
 
 ## Spec files
 | File | Content |
@@ -41,5 +43,6 @@ Office document editing, whiteboards, Notion-like databases, AI features inside 
 | 09-ui-design.md | layout, typography, design tokens |
 | 10-lightweight-ux.md | lightweight mouse-first UX (binding, overrides design/ where they differ) |
 | 11-backup-restore.md | backup and restore in the app: scopes, ZIP format, REPLACE restore |
+| 12-diagrams-voice.md | diagrams from text (Mermaid, BPMN 2.0) via MCP, MCP write semantics, voice-to-text |
 | backup-schema/ | JSON Schemas for the backup format (spec 11) |
 | design/README.md | binding UI design (approved 14.12.2026): brand, themes, fonts, layout, screens, assets |
