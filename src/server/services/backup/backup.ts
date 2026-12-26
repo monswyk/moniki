@@ -138,19 +138,20 @@ const downloadOutput = z.object({
 });
 
 /**
- * Streams one materialised MCP export. Binary download of a known local
- * file: a dedicated MCP tool would only echo bytes the caller cannot use.
+ * Streams one materialised MCP export. Over MCP the archive bytes arrive
+ * base64-embedded in the tool result (card D3 point 3); above the size cap
+ * the call answers `file_too_large` with the archive size, and the one-shot
+ * URL from `create_backup` remains the way to fetch it.
  */
 export const backupDownloadService = defineService({
   name: 'backup.download',
-  description: 'Download a materialised backup archive by its one-shot token.',
+  description:
+    'Download a materialised backup archive by its one-shot token (consumes the token). Over MCP the archive arrives as a base64 resource; archives above MAX_UPLOAD_MB answer file_too_large with their size — fetch those through the download URL instead.',
   input: downloadInput,
   output: downloadOutput,
   permission: { action: 'authenticated' },
   http: { method: 'GET', path: '/api/backup/download/:token', stream: true },
-  mcp: false,
-  mcpReason:
-    'Binary download of a backup archive; MCP receives the archive through the one-shot URL returned by create_backup instead.',
+  mcp: { tool: 'download_backup' },
   handler: async (ctx, input) => {
     if (ctx.user === null) {
       throw new ValidationError([{ path: 'token', message: 'authentication required' }]);

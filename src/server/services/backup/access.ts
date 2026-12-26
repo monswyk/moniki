@@ -57,9 +57,7 @@ export const backupAccessService = defineService({
   output: accessOutput,
   permission: { action: 'authenticated' },
   http: { method: 'GET', path: '/api/backup/access' },
-  mcp: false,
-  mcpReason:
-    'UI probe for the settings «Backup» menu and scope picker; the MCP surface keeps enforcing the gate per call (spec 11 section 10).',
+  mcp: { tool: 'get_backup_access' },
   handler: async (ctx) => {
     const user = ctx.user;
     if (user === null) {

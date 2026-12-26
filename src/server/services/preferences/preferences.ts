@@ -156,7 +156,7 @@ export const tenantSettingsGetService = defineService({
 export const tenantSettingsUpdateService = defineService({
   name: 'tenantSettings.update',
   description:
-    'Tenant admin: updates the tenant default theme/follow-system/font; given keys are merged over the stored ones.',
+    'Tenant admin: updates the tenant default theme/follow-system/font and the tenant MCP switch (mcpEnabled, default true); given keys are merged over the stored ones.',
   input: tenantSettingsSchema,
   output: z.object({ settings: tenantSettingsSchema }),
   permission: { action: 'tenantAdmin' },

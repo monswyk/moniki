@@ -737,7 +737,7 @@ describe('attachments through the service pipeline (MCP shape)', () => {
     expect(fetched.url).toBeUndefined();
   });
 
-  it('returns the download URL instead of content for MCP files above 5 MB', async () => {
+  it('inlines MCP files up to the runtime cap whatever their size', async () => {
     const ctx = mcpContext();
     const big = Buffer.alloc(6 * 1024 * 1024, 7);
     const uploaded = (await invoke('attachments.upload', ctx, {
@@ -747,14 +747,42 @@ describe('attachments through the service pipeline (MCP shape)', () => {
     })) as AttachmentJson;
     const fetched = (await invoke('attachments.get', ctx, {
       id: uploaded.id,
-    })) as AttachmentJson & {
-      content?: string;
-      url?: string;
+    })) as AttachmentJson & { content?: string; url?: string };
+    // Card D3 point 3 replaced the old 5 MB URL escape: up to
+    // runtime.maxUploadBytes (50 MB here) the bytes ride inline.
+    expect(Buffer.from(fetched.content ?? '', 'base64').equals(big)).toBe(true);
+    expect(fetched.url).toBeUndefined();
+  });
+
+  it('rejects MCP reads above the runtime cap naming the size', async () => {
+    const ctx = mcpContext();
+    const big = Buffer.alloc(3000, 9);
+    const uploaded = (await invoke('attachments.upload', ctx, {
+      pageId: world.pageId,
+      filename: 'large.bin',
+      contentBase64: big.toString('base64'),
+    })) as AttachmentJson;
+    // Same world, tiny cap: the get answers file_too_large stating the size.
+    const tight = makeContext({
+      db: world.db,
+      tenantId: world.tenantId,
+      user: { ...testUser, id: world.editorId },
+      source: 'mcp',
+      runtime: {
+        storage: new FsStorage(world.dataDir),
+        maxUploadBytes: 1024,
+        restoreMaxBytes: 2048 * 1024 * 1024,
+        baseUrl: 'https://wiki.example.com',
+        dataDir: world.dataDir,
+      },
+    });
+    const err = (await invoke('attachments.get', tight, { id: uploaded.id }).catch((e) => e)) as {
+      code?: string;
+      statusCode?: number;
+      message?: string;
     };
-    expect(fetched.content).toBeUndefined();
-    expect(fetched.url).toBe(
-      `https://wiki.example.com/api/attachments/${uploaded.id}/${encodeURIComponent('big.bin')}`,
-    );
+    expect(err).toMatchObject({ code: 'file_too_large', statusCode: 413 });
+    expect(String(err.message)).toContain('3000 bytes');
   });
 
   it('serves the ui channel as metadata plus a readable stream', async () => {

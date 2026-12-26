@@ -106,6 +106,15 @@ const uploadPartSchema = z.union([
 type UploadPart = z.infer<typeof uploadPartSchema>;
 
 function decodePart(part: UploadPart, field: string): { filename: string; bytes: Buffer } {
+  if ('contentBase64' in part) {
+    // Cap before decoding: 3 bytes become 4 base64 characters, so a longer
+    // string cannot hold an acceptable file (card D3 point 4).
+    if (part.contentBase64.length > Math.ceil(FONT_MAX_BYTES / 3) * 4) {
+      throw new FileTooLargeError(
+        `"${part.filename}" decodes to more than ${FONT_MAX_BYTES} bytes (base64 input of ${part.contentBase64.length} characters)`,
+      );
+    }
+  }
   const bytes = 'data' in part ? part.data : Buffer.from(part.contentBase64, 'base64');
   if (bytes.length === 0) {
     throw new ValidationError([{ path: field, message: 'The file is empty' }]);
@@ -681,19 +690,19 @@ export const fontsDeleteService = defineService({
 export const fontsFileService = defineService({
   name: 'fonts.file',
   description:
-    'Serves one stored file of a custom font combination with its font Content-Type and immutable public caching. Only the owner, tenant members for shared combinations and tenant admins reach the bytes; everything else answers 404.',
+    'Serves one stored file of a custom font combination: over HTTP with its font Content-Type and immutable public caching, over MCP as the file bytes in base64. Only the owner, tenant members for shared combinations and tenant admins reach the bytes; everything else answers 404.',
   input: z.object({ id: idSchema, file: z.string().min(1).max(120) }),
   output: z.object({
     file: z.string(),
     mime: z.string(),
     headers: z.record(z.string(), z.string()).optional(),
     stream: z.custom<Readable>().optional(),
+    /** Set for MCP calls: base64 of the file (card D3 point 3). */
+    content: z.string().optional(),
   }),
   permission: { action: 'authenticated' },
   http: { method: 'GET', path: '/api/fonts/:id/:file', stream: true },
-  mcp: false,
-  mcpReason:
-    'Raw face bytes are a browser stream concern; MCP callers use fonts.list, which describes every file and its URL.',
+  mcp: { tool: 'get_font_file' },
   handler: async (ctx, { id, file }) => {
     const { tenantId } = requireTenantContext(ctx, 'Reading custom font files');
     const row = await fontRow(ctx, tenantId, id);
@@ -709,6 +718,22 @@ export const fontsFileService = defineService({
     }
     if (!(await ctx.runtime.storage.exists(fontKey(id, entry.name)))) {
       throw new NotFoundError();
+    }
+    if (ctx.source === 'mcp') {
+      if (entry.size > ctx.runtime.maxUploadBytes) {
+        throw new FileTooLargeError(
+          `"${entry.name}" is ${entry.size} bytes; the limit is ${ctx.runtime.maxUploadBytes} bytes`,
+        );
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of ctx.runtime.storage.get(fontKey(id, entry.name))) {
+        chunks.push(chunk as Buffer);
+      }
+      return {
+        file: entry.name,
+        mime: entry.mime,
+        content: Buffer.concat(chunks).toString('base64'),
+      };
     }
     return {
       file: entry.name,

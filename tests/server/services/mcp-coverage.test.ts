@@ -1,50 +1,121 @@
 import { describe, expect, it } from 'vitest';
+import { appServices } from '../../../src/server/app.js';
+import { mcpEnabledFor, tenantSettingsSchema } from '../../../src/shared/preferences/schema.js';
+import { mcpFileInputAdapters } from '../../../src/server/mcp/file-input.js';
+import { buildToolDefinitions } from '../../../src/server/mcp/tools.js';
 import { createRegistry } from '../../../src/server/services/registry.js';
-import { attachmentServices } from '../../../src/server/services/attachments/attachments.js';
-import { backupServices } from '../../../src/server/services/backup/backup.js';
-import { fontServices } from '../../../src/server/services/fonts/fonts.js';
-import { coreServices, systemInfoService } from '../../../src/server/services/system.js';
+import { systemInfoService } from '../../../src/server/services/system.js';
 
 /**
- * Spec 01: every service reachable over REST must make an explicit MCP
- * decision — expose a tool or justify why not. This test is the enforcement
- * point; it guards the registry the app actually builds (core services plus
- * the modules registered directly in app.ts: attachments, fonts).
+ * The MCP coverage audit (spec 01, card D3 point 1): it runs over
+ * `appServices`, the exact list `buildApp` registers — never a hand-kept
+ * copy — so adding a service without an MCP decision fails this test.
+ * Every service must expose a tool or carry a reasoned opt-out, including
+ * services without an HTTP binding.
  */
 describe('MCP coverage', () => {
   const registry = createRegistry();
-  for (const service of [
-    ...coreServices,
-    ...attachmentServices,
-    ...fontServices,
-    ...backupServices,
-  ]) {
+  for (const service of appServices) {
     registry.register(service);
   }
+  const services = registry.list();
+  const tools = buildToolDefinitions(registry);
 
-  it('every HTTP-exposed service declares an MCP tool or a reasoned opt-out', () => {
-    const offenders = registry
-      .list()
-      .filter((service) => service.http !== undefined)
+  /**
+   * Card D3 point 2: the only allowed opt-out grounds are login, session,
+   * password and token creation (browser-only transport had its services
+   * turned into tools by this card). An exact set, so any new `mcp: false`
+   * trips this assertion until it is reviewed and justified here.
+   */
+  const ALLOWED_OPT_OUTS: Record<string, string> = {
+    'auth.login': 'login',
+    'auth.logout': 'session',
+    'auth.me': 'session',
+    'auth.selectTenant': 'session',
+    'tokens.create': 'token creation',
+    'account.changePassword': 'password',
+  };
+
+  it('registry audit sees every service buildApp registers', () => {
+    // Guards the extraction itself: app.ts must keep using appServices.
+    expect(services.length).toBe(appServices.length);
+    expect(services.map((service) => service.name)).toContain('backup.validate_restore');
+    expect(services.map((service) => service.name)).toContain('backup.access');
+  });
+
+  it('every service declares an MCP tool or a reasoned opt-out', () => {
+    const offenders = services
       .filter((service) =>
         service.mcp === false ? !service.mcpReason?.trim() : !service.mcp.tool.trim(),
       )
       .map((service) => service.name);
-
     expect(offenders).toEqual([]);
   });
 
-  it('has no duplicate MCP tool names', () => {
-    const tools = registry
-      .list()
-      .flatMap((service) => (service.mcp === false ? [] : [service.mcp.tool]));
-    expect(new Set(tools).size).toBe(tools.length);
+  it('the opt-out set stays exactly the reviewed allow-list', () => {
+    const optOuts = Object.fromEntries(
+      services
+        .filter((service) => service.mcp === false)
+        .map((service) => [service.name, ALLOWED_OPT_OUTS[service.name] ?? 'NOT ALLOWED']),
+    );
+    expect(optOuts).toEqual(ALLOWED_OPT_OUTS);
   });
 
-  it('every service description is non-empty (feeds the MCP tool description)', () => {
-    for (const service of registry.list()) {
-      expect(service.description.trim().length, service.name).toBeGreaterThan(0);
+  it('has no duplicate MCP tool names and tool names are wire-safe', () => {
+    const names = tools.map((tool) => tool.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) {
+      expect(name, name).toMatch(/^[a-z][a-z0-9_]*$/);
     }
+  });
+
+  it('every tool description is non-empty and every input schema is an object', () => {
+    for (const tool of tools) {
+      expect(tool.description.trim().length, tool.name).toBeGreaterThan(0);
+      expect(tool.inputSchema.type, tool.name).toBe('object');
+    }
+  });
+
+  it('every stream service is callable over MCP (card D3 point 3)', () => {
+    const streaming = services.filter((service) => service.http?.stream === true);
+    expect(streaming.length).toBeGreaterThan(0);
+    const missing = streaming
+      .filter((service) => service.mcp === false)
+      .map((service) => service.name);
+    expect(missing).toEqual([]);
+  });
+
+  it('every multipart service is callable over MCP via base64 or an adapter (card D3 point 4)', () => {
+    const multipart = services.filter((service) => service.http?.multipart === true);
+    expect(multipart.length).toBe(3); // attachments.upload, fonts.upload, backup.validate_restore
+    for (const service of multipart) {
+      expect(service.mcp !== false, service.name).toBe(true);
+      if (mcpFileInputAdapters[service.name] === undefined) {
+        // Without an adapter the service's own schema must describe a
+        // base64 file property so the client can carry the bytes.
+        const tool = tools.find((candidate) => candidate.service === service.name);
+        expect(tool, service.name).toBeDefined();
+        expect(JSON.stringify(tool!.inputSchema), service.name).toContain('Base64');
+      }
+    }
+  });
+
+  it('every file-input adapter names an existing tool-bearing service', () => {
+    for (const name of Object.keys(mcpFileInputAdapters)) {
+      const service = services.find((candidate) => candidate.name === name);
+      expect(service, name).toBeDefined();
+      expect(service!.mcp !== false, name).toBe(true);
+      expect(mcpFileInputAdapters[name]!.inputSchema.type, name).toBe('object');
+    }
+  });
+
+  it('the tenant MCP switch defaults to enabled (card D3 point 6)', () => {
+    // Settings stored before the key existed must stay valid and enabled.
+    expect(tenantSettingsSchema.parse({ mcpEnabled: false }).mcpEnabled).toBe(false);
+    expect(mcpEnabledFor({})).toBe(true);
+    expect(mcpEnabledFor(tenantSettingsSchema.parse({}))).toBe(true);
+    expect(mcpEnabledFor({ mcpEnabled: true })).toBe(true);
+    expect(mcpEnabledFor({ mcpEnabled: false })).toBe(false);
   });
 
   it('ships the sample service system.info with a public REST route and the system_info tool', () => {

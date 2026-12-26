@@ -26,6 +26,20 @@ import type { PermissionChecker } from './services/invoke.js';
 import { createStorage } from './storage/fs.js';
 import { registerPublicAssets, registerWebStatic, resolveDefaultWebDist } from './web-static.js';
 
+/**
+ * The single source of the service registry: `buildApp` registers exactly
+ * this list (plus `AppDeps.extraServices`), and the MCP coverage audit
+ * (card D3) asserts over this same array — never a hand-kept copy.
+ */
+export const appServices: readonly AnyServiceDefinition[] = [
+  ...coreServices,
+  ...attachmentServices,
+  ...fontServices,
+  ...backupServices,
+  ...backupAccessServices,
+  ...backupRestoreServices,
+];
+
 /** Optional dependencies; tests inject a database they control. */
 export interface AppDeps {
   db?: DatabaseHandle;
@@ -138,15 +152,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   });
 
   const registry = createRegistry();
-  for (const service of [
-    ...coreServices,
-    ...attachmentServices,
-    ...fontServices,
-    ...backupServices,
-    ...backupAccessServices,
-    ...backupRestoreServices,
-    ...(deps.extraServices ?? []),
-  ]) {
+  for (const service of [...appServices, ...(deps.extraServices ?? [])]) {
     registry.register(service);
   }
   // One auth resolution for HTTP and collaboration: the websocket route runs

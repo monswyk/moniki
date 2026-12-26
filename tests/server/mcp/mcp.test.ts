@@ -1,201 +1,34 @@
-import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Kysely } from 'kysely';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { buildApp } from '../../../src/server/app.js';
-import { hashPassword } from '../../../src/server/auth/password.js';
 import { resetLoginRateLimiter } from '../../../src/server/auth/services.js';
-import { createApiToken, deleteApiToken } from '../../../src/server/auth/tokens.js';
-import { loadConfig } from '../../../src/server/config.js';
+import { deleteApiToken } from '../../../src/server/auth/tokens.js';
 import { scoped } from '../../../src/server/db/repositories/scoped.js';
-import type { Database, TenantRole } from '../../../src/server/db/schema.js';
-import { newId, nowMs } from '../../../src/server/db/util.js';
 import { createRegistry } from '../../../src/server/services/registry.js';
-import { attachmentServices } from '../../../src/server/services/attachments/attachments.js';
-import { backupServices } from '../../../src/server/services/backup/backup.js';
-import { backupAccessServices } from '../../../src/server/services/backup/access.js';
-import { backupRestoreServices } from '../../../src/server/services/backup/restore.js';
-import { fontServices } from '../../../src/server/services/fonts/fonts.js';
-import { coreServices } from '../../../src/server/services/system.js';
-import { testDb } from '../../db/helpers.js';
-import { testEnv } from '../services/helpers.js';
+import {
+  DOC,
+  MCP_SERVICES,
+  PASSWORD,
+  callTool,
+  connectClient,
+  mintToken,
+  openAdminTest,
+  openTest,
+  rawPost,
+  seedMembership,
+  seedPlacement,
+  seedTenant,
+  seedUser,
+} from './fixtures.js';
 
-const PASSWORD = 'hunter2-hunter2';
-const DOC = {
-  type: 'doc',
-  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello' }] }],
-};
+/**
+ * End-to-end MCP behaviour over real HTTP with the official SDK client
+ * (card D2). Shared fixtures live in ./fixtures.ts; file, resource and
+ * tenant-switch coverage of card D3 lives in ./mcp-files.test.ts.
+ */
 
 const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
   version: string;
 };
-
-/** Migrated schema + listening app; every test gets its own pair. */
-async function openTest(configOverrides: Record<string, string> = {}) {
-  const handle = await testDb();
-  const app = buildApp(loadConfig({ ...testEnv(), ...configOverrides }), {
-    db: handle,
-    migrate: false,
-  });
-  await app.listen({ port: 0, host: '127.0.0.1' });
-  const port = (app.server.address() as AddressInfo).port;
-  return { db: handle.db, app, port };
-}
-
-async function seedTenant(db: Kysely<Database>, key: string): Promise<string> {
-  const id = newId();
-  await db
-    .insertInto('tenants')
-    .values({
-      id,
-      key,
-      name: `Tenant ${key}`,
-      status: 'active',
-      created_at: nowMs(),
-      updated_at: nowMs(),
-    })
-    .execute();
-  return id;
-}
-
-async function seedUser(db: Kysely<Database>, email: string): Promise<string> {
-  const id = newId();
-  await db
-    .insertInto('users')
-    .values({
-      id,
-      email: email.toLowerCase(),
-      name: 'Test User',
-      password_hash: await hashPassword(PASSWORD),
-      created_at: nowMs(),
-      updated_at: nowMs(),
-    })
-    .execute();
-  return id;
-}
-
-async function seedMembership(
-  db: Kysely<Database>,
-  tenantId: string,
-  userId: string,
-  role: TenantRole,
-): Promise<void> {
-  await scoped(db, tenantId)
-    .insertInto('tenant_members', {
-      id: newId(),
-      user_id: userId,
-      role,
-      created_at: nowMs(),
-      updated_at: nowMs(),
-    })
-    .execute();
-}
-
-async function seedPlacement(db: Kysely<Database>, tenantId: string): Promise<string> {
-  // A fresh book to write into: organization → project → book, seeded
-  // directly so the tool flow below starts at create_page.
-  const organizationId = newId();
-  await scoped(db, tenantId)
-    .insertInto('organizations', {
-      id: organizationId,
-      key: `org-${organizationId.slice(0, 6)}`,
-      name: 'Org',
-      position: 1024,
-      created_at: nowMs(),
-      updated_at: nowMs(),
-    })
-    .execute();
-  const projectId = newId();
-  await scoped(db, tenantId)
-    .insertInto('projects', {
-      id: projectId,
-      organization_id: organizationId,
-      key: `proj-${projectId.slice(0, 6)}`,
-      name: 'Project',
-      position: 1024,
-      created_at: nowMs(),
-      updated_at: nowMs(),
-    })
-    .execute();
-  const bookId = newId();
-  await scoped(db, tenantId)
-    .insertInto('books', {
-      id: bookId,
-      project_id: projectId,
-      name: 'Book',
-      position: 1024,
-      is_public: false,
-      created_at: nowMs(),
-      updated_at: nowMs(),
-    })
-    .execute();
-  return bookId;
-}
-
-async function mintToken(
-  db: Kysely<Database>,
-  tenantId: string,
-  userId: string,
-): Promise<{ id: string; token: string }> {
-  return createApiToken(db, { userId, tenantId, name: 'mcp-test', expiresAt: null });
-}
-
-/** Admin user with membership, token and a fresh book, ready for tool calls. */
-async function openAdminTest(configOverrides: Record<string, string> = {}) {
-  const test = await openTest(configOverrides);
-  const tenantId = await seedTenant(test.db, 'default');
-  const userId = await seedUser(test.db, 'ada@example.com');
-  await seedMembership(test.db, tenantId, userId, 'admin');
-  const { id: tokenId, token } = await mintToken(test.db, tenantId, userId);
-  const bookId = await seedPlacement(test.db, tenantId);
-  return { ...test, tenantId, userId, tokenId, token, bookId };
-}
-
-async function connectClient(port: number, token: string): Promise<Client> {
-  const client = new Client({ name: 'mcp-test-client', version: '0.0.0' }, { capabilities: {} });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
-  });
-  await client.connect(transport);
-  return client;
-}
-
-async function callTool(client: Client, name: string, args: Record<string, unknown>) {
-  const result = (await client.callTool({ name, arguments: args })) as CallToolResult;
-  const text = (result.content as { type: string; text?: string }[]).find(
-    (part) => part.type === 'text',
-  )?.text;
-  return { result, payload: JSON.parse(text ?? 'null') as Record<string, unknown> };
-}
-
-/** Raw POST /mcp bypassing the SDK client (for pre-transport answers). */
-async function rawPost(
-  port: number,
-  headers: Record<string, string> = {},
-  method: 'POST' | 'GET' | 'DELETE' = 'POST',
-): Promise<Response> {
-  return fetch(`http://127.0.0.1:${port}/mcp`, {
-    method,
-    headers: {
-      accept: 'application/json, text/event-stream',
-      ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
-      ...headers,
-    },
-    ...(method === 'POST' ? { body: '{}' } : {}),
-  });
-}
-
-const MCP_SERVICES = [
-  ...coreServices,
-  ...attachmentServices,
-  ...fontServices,
-  ...backupServices,
-  ...backupAccessServices,
-  ...backupRestoreServices,
-];
 
 describe('MCP endpoint over Streamable HTTP', () => {
   beforeEach(() => {
@@ -412,16 +245,16 @@ describe('MCP endpoint over Streamable HTTP', () => {
     await app.close();
   });
 
-  it('answers not_supported for stream services until card D3', async () => {
+  it('routes stream tools through the invoker instead of refusing them (card D3)', async () => {
     const { app, port, token } = await openAdminTest();
     const client = await connectClient(port, token);
+    // The `not_supported` refusal of card D2 is gone: the call now reaches
+    // the service, which reports the unknown attachment as `not_found`.
     const { result, payload } = await callTool(client, 'get_attachment', {
       id: 'does-not-matter',
-      filename: 'x.bin',
     });
     expect(result.isError).toBe(true);
-    expect(payload.code).toBe('not_supported');
-    expect(String(payload.message)).toMatch(/stream/i);
+    expect(payload.code).toBe('not_found');
     await client.close();
     await app.close();
   });

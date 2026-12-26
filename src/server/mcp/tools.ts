@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { AnyServiceDefinition } from '../services/define.js';
 import type { ServiceRegistry } from '../services/registry.js';
+import { mcpFileInputAdapters, type McpFileInputAdapter } from './file-input.js';
 
 /** One MCP tool derived from a service definition (docs/spec/06). */
 export interface McpToolDefinition {
@@ -9,14 +10,21 @@ export interface McpToolDefinition {
   name: string;
   description: string;
   /** JSON Schema of the service's Zod input; the top level is always
-   * `type: "object"` as the MCP Tool schema demands. */
+   * `type: "object"` as the MCP Tool schema demands. Services with a file
+   * input adapter publish the adapter's schema instead — it describes the
+   * base64 form the MCP client sends (card D3 point 4). */
   inputSchema: Tool['inputSchema'];
   annotations: { readOnlyHint: boolean; destructiveHint: boolean };
   /** Dotted service name handed to `invoke` on tools/call. */
   service: string;
   /** True when the service answers with an HTTP stream (`http.stream`);
-   * such calls answer `not_supported` until card D3 adds streaming. */
+   * the call embeds the bytes as an MCP resource up to the size cap
+   * (card D3 point 3). */
   stream: boolean;
+  /** Converts MCP file-input JSON into the service's multipart shape;
+   * null when the service takes its file form natively (attachments and
+   * fonts accept `contentBase64` in their own input schema). */
+  fileInput: McpFileInputAdapter | null;
 }
 
 /**
@@ -58,13 +66,15 @@ export function buildToolDefinitions(registry: ServiceRegistry): McpToolDefiniti
     if (def.mcp === false) {
       continue;
     }
+    const fileInput = mcpFileInputAdapters[def.name] ?? null;
     tools.push({
       name: def.mcp.tool,
       description: def.description,
-      inputSchema: inputJsonSchema(def.input),
+      inputSchema: fileInput !== null ? fileInput.inputSchema : inputJsonSchema(def.input),
       annotations: toolAnnotations(def),
       service: def.name,
       stream: def.http?.stream === true,
+      fileInput,
     });
   }
   return tools;

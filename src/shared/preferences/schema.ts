@@ -70,9 +70,20 @@ export const tenantSettingsSchema = z.object({
   defaultLightTheme: themeIdSchema.optional(),
   defaultDarkTheme: themeIdSchema.optional(),
   defaultFontCombo: fontComboSchema.optional(),
+  /** Spec 06 "can be disabled per tenant" (card D3): false makes `/mcp`
+   * answer 403 for tokens of this tenant. Stored settings written before
+   * this key exist simply miss it, so the reading side treats an absent
+   * key as enabled — `mcpEnabledFor` encodes that default-on rule. */
+  mcpEnabled: z.boolean().optional(),
 });
 
 export type TenantSettings = z.infer<typeof tenantSettingsSchema>;
+
+/** The MCP tenant switch with its default-on rule (card D3, spec 06): only
+ * an explicit `false` disables; absent or corrupt stored settings enable. */
+export function mcpEnabledFor(settings: TenantSettings): boolean {
+  return settings.mcpEnabled !== false;
+}
 
 /** Fully resolved values: no key can be missing downstream. */
 export const effectivePreferencesSchema = z.object({

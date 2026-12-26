@@ -1,10 +1,10 @@
 # MCP server
 
-- Built in, Streamable HTTP at `/mcp` (official TypeScript SDK `@modelcontextprotocol/sdk`). Enabled by `MCP_ENABLED`, can be disabled per tenant.
+- Built in, Streamable HTTP at `/mcp` (official TypeScript SDK `@modelcontextprotocol/sdk`). Enabled by `MCP_ENABLED`, can be disabled per tenant (tenant setting `mcpEnabled`, default true; while off `/mcp` answers 403 for that tenant's tokens).
 - Runs stateless: no session ids, JSON responses instead of SSE streams. POST is served; GET and DELETE answer 405 (with `Allow: POST`); with `MCP_ENABLED=false` every method on `/mcp` answers 404.
 - `serverInfo`: name `moniki`, version + commit (as semver build metadata `<version>+<commit>`).
 - Every service with `mcp` in its definition becomes a tool: input schema = service Zod schema as JSON Schema, description = service description. The input schema's top level is always `type: object` (also for refined or union inputs); annotations mark read-only tools (`readOnlyHint`, HTTP GET) and deleting tools (`destructiveHint`, HTTP DELETE), always explicit because the MCP default for `destructiveHint` is true.
-- Tool calls run with user and tenant of the token; same permission checks as REST. Services whose REST result is a byte stream (`http.stream`) are not exposed over MCP yet and answer `not_supported` until streaming lands.
+- Tool calls run with user and tenant of the token; same permission checks as REST. Services whose REST result is a byte stream (`http.stream`) return the file over MCP as an embedded resource (base64 blob, `mimeType`, filename) up to `runtime.maxUploadBytes`; larger files answer `file_too_large` naming both sizes. Services with multipart input accept `{ filename, mimeType, dataBase64 }` (backup archives may instead name a file under `DATA_DIR/backups`); the cap is enforced on the encoded length before decoding and temporary files are always deleted.
 - Tool errors ride as `isError` results with the JSON `{ code, message, issues? }` — the same machine codes as the REST envelope; unexpected failures answer the generic `internal_error` and log details server-side only (never tokens, never tool arguments).
 
 ## Authentication
@@ -19,7 +19,7 @@
 - `edit_section`: replace or append under a heading (heading text or blockId) without sending the full page.
 - Writes go to the live Yjs document (04) and are published as a new version with source `mcp` and the token name.
 - The two columns block (04) round-trips through MCP unchanged: `get_page_meta` returns it inside `contentJson` with both columns, and `create_page`/`publish_page` accept a document containing it (validated by the same `validateDoc` as the web editor). In Markdown it appears between the `<!-- moniki:columns -->` markers of 08, so an agent can read and fill it with plain text.
-- Resources: `moniki://<type>/<id>`.
+- Resources: `moniki://<type>/<id>`. Readable resource templates `moniki://page/<id>`, `moniki://chapter/<id>` and `moniki://book/<id>` serve the page/chapter/book content JSON through the same read services and permission checks as REST (Markdown comes with the export work).
 
 ## Tools (minimum set)
 | Group | Tools |

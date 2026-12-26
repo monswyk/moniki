@@ -6,6 +6,8 @@ import type {
   RawServerDefault,
 } from 'fastify';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
@@ -15,8 +17,18 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { extractBearerToken } from '../auth/tokens.js';
 import { errorResponseBody, type BuildContext } from '../http/routes.js';
+import {
+  mcpEnabledFor,
+  parseStoredJson,
+  tenantSettingsSchema,
+} from '../../shared/preferences/schema.js';
 import type { ServiceContext, ServiceRuntime } from '../services/define.js';
-import { ServiceError, UnauthorizedError, ValidationError } from '../services/errors.js';
+import {
+  FileTooLargeError,
+  ServiceError,
+  UnauthorizedError,
+  ValidationError,
+} from '../services/errors.js';
 import {
   basicChecker,
   createInvoker,
@@ -25,6 +37,8 @@ import {
 } from '../services/invoke.js';
 import type { ServiceRegistry } from '../services/registry.js';
 import { commit, version } from '../version.js';
+import { removeTempDir } from './file-input.js';
+import { registerResourceHandlers } from './resources.js';
 import { buildToolDefinitions, type McpToolDefinition } from './tools.js';
 
 export interface McpRouteDeps {
@@ -57,10 +71,30 @@ function sendUnauthorized(
 }
 
 /**
+ * The tenant switch (card D3 point 6, spec 06 "can be disabled per tenant"):
+ * `mcpEnabled` in tenant settings, changed through `update_tenant_settings`.
+ * Rows written before this key exist, absent rows and even corrupt JSON
+ * enable — `mcpEnabledFor` encodes the default-on rule, so the switch is a
+ * pure opt-out. Instance-scope callers carry no tenant and are unaffected.
+ */
+async function tenantAllowsMcp(ctx: ServiceContext): Promise<boolean> {
+  if (ctx.tenantId === null) {
+    return true;
+  }
+  const row = await ctx.db
+    .selectFrom('tenant_settings')
+    .select('settings')
+    .where('tenant_id', '=', ctx.tenantId)
+    .executeTakeFirst();
+  return mcpEnabledFor(parseStoredJson(tenantSettingsSchema, row?.settings ?? null));
+}
+
+/**
  * A fresh MCP server for one request (stateless mode: no session ids, JSON
  * responses, card D2 point 2). It shares the app registry, permission checker
  * and invoker; the only MCP-specific context changes are `source: 'mcp'` and
- * the absent cookie sink.
+ * the absent cookie sink. Tools answer through the invoker; resources
+ * (card D3 point 5) read page/chapter/book through the same pipeline.
  */
 function createRequestServer(
   ctx: ServiceContext,
@@ -72,8 +106,10 @@ function createRequestServer(
   // (the `+` is semver build metadata, so the field stays parseable).
   const server = new Server(
     { name: 'moniki', version: `${version}+${commit}` },
-    { capabilities: { tools: {} } },
+    { capabilities: { tools: {}, resources: {} } },
   );
+
+  registerResourceHandlers(server, ctx, invoke);
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: tools.map((tool) => ({
@@ -92,16 +128,29 @@ function createRequestServer(
         message: `Unknown tool "${request.params.name}"`,
       });
     }
-    // Stream services (attachments, font files, backup exports) answer with
-    // headers plus a body stream; MCP streaming arrives with card D3.
-    if (tool.stream) {
-      return errorResult({
-        code: 'not_supported',
-        message: `Tool "${tool.name}" returns a byte stream and is not exposed over MCP until streaming support lands.`,
-      });
-    }
+    let tempDir: string | null = null;
     try {
-      const result = await invoke(tool.service, ctx, request.params.arguments ?? {});
+      // File-input services (card D3 point 4): the adapter turns the
+      // base64/backupFile JSON form into the service's multipart shape and
+      // materialises a temporary file that the `finally` block always removes.
+      let args: unknown = request.params.arguments ?? {};
+      if (tool.fileInput !== null) {
+        const converted = await tool.fileInput.toServiceInput(
+          args as Record<string, unknown>,
+          ctx.runtime,
+        );
+        tempDir = converted.tempDir;
+        args = converted.input;
+      }
+      const result = await invoke(tool.service, ctx, args);
+      if (tool.stream) {
+        const embedded = await embedStreamResult(tool, result, ctx);
+        if (embedded !== null) {
+          return embedded;
+        }
+        // else: the service chose a plain JSON answer for this call (e.g.
+        // create_backup materialising the archive for MCP callers).
+      }
       const text = JSON.stringify(result ?? null);
       // Every service output is a JSON object, so it doubles as
       // structuredContent; anything else is wrapped rather than dropped.
@@ -119,19 +168,120 @@ function createRequestServer(
         // Same machine codes and translated messages as the REST envelope;
         // field issues travel as `issues` (the REST `details` equivalent).
         const { code, message } = errorResponseBody(err, ctx.t).body.error;
+        // `file_too_large` carries the concrete sizes in its message — too
+        // dynamic for the i18n catalogue, so over MCP the thrown text wins
+        // (card D3: "a clear error with the size").
+        const text = err instanceof FileTooLargeError ? err.message : message;
         return err instanceof ValidationError
-          ? errorResult({ code, message, issues: err.issues })
-          : errorResult({ code, message });
+          ? errorResult({ code, message: text, issues: err.issues })
+          : errorResult({ code, message: text });
       }
       // Unexpected failure: details go to the log only (never tool
       // arguments, never the token); the client sees the generic message.
       ctx.logger.error({ tool: tool.name, service: tool.service }, 'MCP tool call failed');
       ctx.logger.debug({ err }, 'MCP tool call failure details');
       return errorResult({ code: 'internal_error', message: ctx.t('errors:internal') });
+    } finally {
+      if (tempDir !== null) {
+        await removeTempDir(tempDir);
+      }
     }
   });
 
   return server;
+}
+
+/**
+ * Turns a stream-service result into an embedded MCP resource (card D3
+ * point 3): the metadata stays as text and structuredContent, the bytes
+ * ride as a base64 blob up to `runtime.maxUploadBytes`. Beyond the cap a
+ * `FileTooLargeError` naming the size leaves through the caller's
+ * ServiceError mapping — the same `file_too_large` code as REST. Results
+ * without a binary (a stream service that answered JSON for this call)
+ * return null and are serialised as plain JSON by the caller.
+ */
+async function embedStreamResult(
+  tool: McpToolDefinition,
+  result: unknown,
+  ctx: ServiceContext,
+): Promise<CallToolResult | null> {
+  const out = (result ?? {}) as Record<string, unknown>;
+  const headers = out.headers as Record<string, string> | undefined;
+  const filename =
+    typeof out.filename === 'string'
+      ? out.filename
+      : typeof out.file === 'string'
+        ? out.file
+        : `${tool.name}-file`;
+  const mimeType =
+    typeof out.mime === 'string'
+      ? out.mime
+      : typeof headers?.['content-type'] === 'string'
+        ? headers['content-type']
+        : 'application/octet-stream';
+  let blob: string;
+  if (typeof out.content === 'string') {
+    // The service already read the bytes for MCP (attachments, font files).
+    blob = out.content;
+  } else if (out.stream instanceof Readable) {
+    const maxBytes = ctx.runtime.maxUploadBytes;
+    // A declared content-length rejects oversized payloads before a single
+    // byte is read; an undeclared stream is capped while collecting.
+    const declared = Number(headers?.['content-length']);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      out.stream.destroy();
+      await finished(out.stream).catch(() => undefined);
+      throw new FileTooLargeError(
+        `"${filename}" is ${declared} bytes; the limit is ${maxBytes} bytes`,
+      );
+    }
+    blob = (await collectCapped(out.stream, maxBytes, filename)).toString('base64');
+  } else {
+    return null;
+  }
+  const { headers: _h, stream: _s, content: _c, ...meta } = out;
+  return {
+    content: [
+      { type: 'text', text: JSON.stringify(meta) },
+      {
+        type: 'resource',
+        resource: {
+          uri: `moniki://file/${encodeURIComponent(filename)}`,
+          mimeType,
+          blob,
+        },
+      },
+    ],
+    structuredContent: meta,
+    isError: false,
+  };
+}
+
+/** Collects a stream into memory enforcing `maxBytes`; on any failure the
+ * stream is destroyed and awaited closed before the error propagates. */
+async function collectCapped(
+  stream: Readable,
+  maxBytes: number,
+  filename: string,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for await (const chunk of stream) {
+      total += (chunk as Buffer).length;
+      if (total > maxBytes) {
+        throw new FileTooLargeError(
+          `"${filename}" exceeds ${maxBytes} bytes (read at least ${total})`,
+        );
+      }
+      chunks.push(chunk as Buffer);
+    }
+  } catch (err) {
+    stream.destroy();
+    await finished(stream).catch(() => undefined);
+    throw err;
+  }
+  return Buffer.concat(chunks);
 }
 
 /** Error payloads ride as text content of an `isError` result (spec 06,
@@ -218,6 +368,19 @@ export function registerMcpRoute<Logger extends FastifyBaseLogger>(
             : reply.code(err.statusCode).send(errorResponseBody(err, request.t).body);
         }
         throw err;
+      }
+
+      // Per-tenant switch: tokens of a tenant with `mcpEnabled: false` are
+      // fully authenticated but the endpoint stays shut for them.
+      if (!(await tenantAllowsMcp(ctx))) {
+        return reply
+          .code(403)
+          .send(
+            envelope(
+              'forbidden',
+              'MCP is disabled for this tenant. A tenant admin can enable it again with update_tenant_settings (mcpEnabled: true).',
+            ),
+          );
       }
 
       // The SDK transport writes the raw response itself.

@@ -253,14 +253,12 @@ function summaryOf(manifest: BackupManifest) {
 export const backupValidateRestoreService = defineService({
   name: 'backup.validate_restore',
   description:
-    'Validate an uploaded backup archive and return its manifest summary and the replacement preview for the chosen target. Changes nothing.',
+    'Validate an uploaded backup archive and return its manifest summary and the replacement preview for the chosen target. Changes nothing. Over MCP the archive arrives either as { file: { filename, mimeType, dataBase64 } } or as { file: { backupFile } } naming a file under DATA_DIR/backups (e.g. the archive of create_backup); the size cap MONIKI_RESTORE_MAX_MB applies before decoding.',
   input: validateInput,
   output: validateOutput,
   permission: { action: 'authenticated' },
   http: { method: 'POST', path: '/api/backup/validate', multipart: true, multipartToTemp: true },
-  mcp: false,
-  mcpReason:
-    'Binary upload: the archive arrives as multipart body content, which MCP cannot carry (spec 11 section 10).',
+  mcp: { tool: 'validate_restore' },
   handler: async (ctx, input) => {
     requireUser(ctx);
     // Opportunistic housekeeping (spec 11 section 7 point 1): uploads that
@@ -468,9 +466,7 @@ export const backupRestoreService = defineService({
   output: restoreOutput,
   permission: { action: 'authenticated' },
   http: { method: 'POST', path: '/api/backup/restore' },
-  mcp: false,
-  mcpReason:
-    'Binary-based job: the archive must first arrive through the multipart upload of backup.validate_restore (spec 11 section 10).',
+  mcp: { tool: 'restore_backup' },
   handler: async (ctx, input) => {
     const actor = requireUser(ctx);
     const upload = await resolveStagedUpload(ctx.runtime.dataDir, input.upload_id);
