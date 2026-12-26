@@ -26,7 +26,8 @@ export type ServiceErrorCode =
   | 'invalid_invitation'
   | 'restore_parent_missing'
   | 'restore_busy'
-  | 'version_conflict';
+  | 'version_conflict'
+  | 'invalid_diagram';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -222,6 +223,34 @@ export class VersionConflictError extends ServiceError {
       'version_conflict',
       { current_version: currentVersion },
     );
+  }
+}
+
+/** A diagram source failed validation or could not be laid out (HTTP 400,
+ * card D5, docs/spec/12 "Validation and layout"). Nothing is stored for it.
+ * `details` carries the optional technical context: parse `line`/`column`
+ * and the `element_ids` the layout could not place. */
+export class InvalidDiagramError extends ServiceError {
+  readonly line?: number;
+  readonly column?: number;
+  readonly elementIds?: string[];
+
+  constructor(
+    message: string,
+    context: { line?: number; column?: number; elementIds?: string[] } = {},
+  ) {
+    super(message, 400, 'invalid_diagram');
+    this.line = context.line;
+    this.column = context.column;
+    this.elementIds = context.elementIds;
+    const details = {
+      ...(context.line !== undefined ? { line: context.line } : {}),
+      ...(context.column !== undefined ? { column: context.column } : {}),
+      ...(context.elementIds !== undefined ? { element_ids: context.elementIds } : {}),
+    };
+    if (Object.keys(details).length > 0) {
+      (this as { details: unknown }).details = details;
+    }
   }
 }
 

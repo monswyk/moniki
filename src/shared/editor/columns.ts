@@ -28,7 +28,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
  * placed and typing plus `/` work even in a "empty" column (which then holds
  * exactly one empty paragraph — see `columnIsEmpty`). */
 export const COLUMN_CONTENT =
-  '(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | table | image | panel | details | toc | mermaid)+';
+  '(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | table | image | panel | details | toc | mermaid | bpmn)+';
 
 /** The freshly inserted block from the slash menu: two columns, each with
  * one empty paragraph (the content expression requires one block minimum). */

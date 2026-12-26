@@ -280,6 +280,50 @@ const samples: [string, JSONContent][] = [
       ],
     },
   ],
+  [
+    'bpmn diagram (card D5)',
+    {
+      type: 'doc',
+      content: [
+        {
+          type: 'bpmn',
+          attrs: {
+            xml: '<?xml version="1.0" encoding="UTF-8"?>\n<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d" targetNamespace="http://bpmn.io/schema/bpmn">\n  <bpmn:process id="P"><bpmn:startEvent id="S" name="Start &quot;heiss&quot;" /></bpmn:process>\n</bpmn:definitions>',
+          },
+        },
+      ],
+    },
+  ],
+  [
+    'bpmn inside columns + sources containing backtick fences (card D5)',
+    {
+      type: 'doc',
+      content: [
+        {
+          type: 'columns',
+          attrs: { blockId: '0194c2c0-0000-7000-8000-0000000000c5' },
+          content: [
+            {
+              type: 'column',
+              content: [
+                {
+                  type: 'bpmn',
+                  attrs: {
+                    xml: '<bpmn:definitions id="d"><bpmn:textAnnotation id="n"><bpmn:text>use ``` fences ```` carefully</bpmn:text></bpmn:textAnnotation></bpmn:definitions>',
+                  },
+                },
+              ],
+            },
+            { type: 'column', content: [para('R')] },
+          ],
+        },
+        {
+          type: 'mermaid',
+          attrs: { code: 'graph TD\n  A["look at ``` inner fences"] --> B;' },
+        },
+      ],
+    },
+  ],
 ];
 
 describe('markdown round trip (spec 08, card D4)', () => {

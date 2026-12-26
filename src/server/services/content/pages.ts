@@ -10,6 +10,7 @@ import type { Database } from '../../db/schema.js';
 import { newId } from '../../db/util.js';
 import { effectiveRole } from '../../permissions/engine.js';
 import { getLiveJson, replaceContent, stampPageStatus } from '../../collab/live.js';
+import { normaliseBpmnDoc } from '../diagrams/bpmn.js';
 import { defineService } from '../define.js';
 import type { ServiceContext } from '../define.js';
 import { NotFoundError, ValidationError } from '../errors.js';
@@ -266,6 +267,10 @@ export const pagesCreateService = defineService({
           },
         ]);
       }
+      // Card D5 (docs/spec/12): validate every BPMN block and add missing
+      // coordinates before the first row is touched — an invalid diagram
+      // answers `invalid_diagram` (400) and nothing is stored.
+      content = await normaliseBpmnDoc(content);
     }
     const db = scoped(ctx.db, tenantId);
     // Resolve the placement. The engine already accepted `edit` on the book
@@ -741,13 +746,21 @@ export const pagesPublishService = defineService({
         },
       ]);
     }
-    if (input.contentJson !== undefined) {
+    // Card D5 (docs/spec/12): BPMN blocks are validated and laid out here
+    // too — the live-document publish path validates exactly like the
+    // contentJson path. If normalisation changed the source, the live
+    // document is reconciled below so live, draft and published state all
+    // carry the storable version.
+    const beforeBpmn = canonicalJson(content);
+    content = await normaliseBpmnDoc(content);
+    const bpmnNormalised = canonicalJson(content) !== beforeBpmn;
+    if (input.contentJson !== undefined || bpmnNormalised) {
       // Server-supplied content (MCP, import, restore) also reaches the live
       // document so connected editors see it (card 23b). It runs before the
       // transaction opens: its store path must never wait on SQLite's only
       // connection. An infrastructure failure here fails the publish — half
       // the instance looking at different content is the worse outcome.
-      await replaceContent(tenantId, input.id, input.contentJson);
+      await replaceContent(tenantId, input.id, content);
     }
     return publishPageCore(ctx, tenantId, page, content, input.title);
   },

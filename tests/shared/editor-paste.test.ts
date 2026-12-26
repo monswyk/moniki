@@ -84,6 +84,19 @@ describe('cleanPasteHtml — block mapping', () => {
     expect(cleanPasteHtml('<h5>a</h5><h6>b</h6>')).toBe('<h4>a</h4><h4>b</h4>');
   });
 
+  it('keeps the bpmn block with its XML source in the data attribute (card D5)', () => {
+    const cleaned = cleanPasteHtml(
+      '<div class="editor-bpmn" data-xml="&lt;bpmn:definitions id=&quot;d&quot;&gt;' +
+        '&lt;/bpmn:definitions&gt;"><pre><code class="language-xml">' +
+        '&lt;bpmn:definitions id="d">&lt;/bpmn:definitions&gt;</code></pre></div>',
+    );
+    expect(cleaned).toContain('class="editor-bpmn"');
+    expect(cleaned).toContain(
+      'data-xml="&lt;bpmn:definitions id=&quot;d&quot;&gt;&lt;/bpmn:definitions&gt;"',
+    );
+    expect(cleaned).toContain('<code class="language-xml">');
+  });
+
   it('turns unknown blocks holding inline content into paragraphs', () => {
     expect(cleanPasteHtml('<section>inline only</section>')).toBe('<p>inline only</p>');
   });

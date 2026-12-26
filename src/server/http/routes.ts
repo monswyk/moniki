@@ -106,6 +106,8 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('errors:restoreBusy');
     case 'version_conflict':
       return t('errors:versionConflict');
+    case 'invalid_diagram':
+      return t('errors:invalidDiagram');
   }
 }
 

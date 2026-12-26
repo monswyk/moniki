@@ -184,6 +184,18 @@ function blocksToLines(content: JSONContent[] | undefined, indent: number, gap =
 
 const pad = (indent: number): string => '  '.repeat(indent);
 
+/** The shortest backtick fence that can hold a diagram source losslessly:
+ * three backticks normally, one longer than the longest backtick run inside
+ * the source when the source itself contains a fence (CommonMark; card D5 —
+ * needed for bpmn XML quotations and mermaid sources with code fences). */
+function diagramFence(source: string): string {
+  let longest = 0;
+  for (const run of source.matchAll(/`+/g)) {
+    longest = Math.max(longest, run[0].length);
+  }
+  return '`'.repeat(Math.max(3, longest + 1));
+}
+
 function blockToLines(block: JSONContent, indent: number): string[] {
   const attrs = block.attrs ?? {};
   switch (block.type) {
@@ -210,7 +222,16 @@ function blockToLines(block: JSONContent, indent: number): string[] {
     }
     case 'mermaid': {
       const code = typeof attrs['code'] === 'string' ? attrs['code'] : '';
-      return [pad(indent) + '```mermaid', ...code.split('\n'), pad(indent) + '```'];
+      const fence = diagramFence(code);
+      return [pad(indent) + fence + 'mermaid', ...code.split('\n'), pad(indent) + fence];
+    }
+    case 'bpmn': {
+      // Card D5 (docs/spec/12): the BPMN source round-trips through a fence
+      // with language `bpmn`; XML needs no escaping, only a fence longer
+      // than any backtick run inside the source.
+      const xml = typeof attrs['xml'] === 'string' ? attrs['xml'] : '';
+      const fence = diagramFence(xml);
+      return [pad(indent) + fence + 'bpmn', ...xml.split('\n'), pad(indent) + fence];
     }
     case 'horizontalRule':
       return [pad(indent) + '---'];
@@ -484,19 +505,26 @@ function parseBlocks(lines: string[], insideColumns: boolean): JSONContent[] {
     }
     const line = lines[index]!;
 
-    // Fence (code block or mermaid diagram).
-    const fence = line.match(/^```\s*([-\w]*)\s*$/);
+    // Fence (code block, mermaid or bpmn diagram). Card D5: fences may be
+    // longer than three backticks — the diagram writers pick the shortest
+    // safe one when the source itself contains a backtick fence — and a
+    // closing fence must be at least as long as the opening one (CommonMark).
+    const fence = line.match(/^(`{3,})\s*([-\w]*)\s*$/);
     if (fence !== null) {
-      const language = fence[1] ?? '';
+      const marker = fence[1]!;
+      const language = fence[2] ?? '';
+      const closing = new RegExp(`^\`{${marker.length},}\\s*$`);
       const body: string[] = [];
       index += 1;
-      while (index < lines.length && !/^```\s*$/.test(lines[index]!)) {
+      while (index < lines.length && !closing.test(lines[index]!)) {
         body.push(lines[index]!);
         index += 1;
       }
       index += 1; // closing fence
       if (language === 'mermaid') {
         blocks.push({ type: 'mermaid', attrs: { code: body.join('\n') } });
+      } else if (language === 'bpmn') {
+        blocks.push({ type: 'bpmn', attrs: { xml: body.join('\n') } });
       } else {
         const text = body.join('\n');
         blocks.push({

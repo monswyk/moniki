@@ -27,6 +27,8 @@ export const MOVABLE_BLOCK_TYPES: ReadonlySet<string> = new Set([
   'details',
   'toc',
   'mermaid',
+  // Card D5: the BPMN block moves like the other atom diagram blocks.
+  'bpmn',
   'bulletList',
   'orderedList',
   'taskList',

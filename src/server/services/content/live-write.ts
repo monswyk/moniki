@@ -4,6 +4,11 @@ import { prosemirrorJSONToYDoc, yXmlFragmentToProsemirrorJSON } from 'y-prosemir
 import * as Y from 'yjs';
 import { emptyDoc, getEditorSchema, validateDoc } from '../../../shared/editor/schema.js';
 import { ensureBlockIdsJson } from '../../../shared/editor/blockId.js';
+import {
+  applyBpmnNormalisations,
+  BpmnChangedConcurrentlyError,
+  collectBpmnNormalisations,
+} from '../diagrams/bpmn.js';
 import { getLiveJson, isLiveBound, withLiveDoc } from '../../collab/live.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import type { ServiceContext } from '../define.js';
@@ -99,13 +104,9 @@ export async function writeLivePage(
     publishedRow?.content_json ?? null,
   );
 
-  const mutate = (current: unknown): unknown => {
-    if (request.baseHash !== null && contentHash(current) !== request.baseHash) {
-      throw new VersionConflictError(page.version);
-    }
-    const result = ensureBlockIdsJson(request.change(current) as JSONContent);
+  const validateAgainstSchema = (doc: unknown): void => {
     try {
-      validateDoc(result);
+      validateDoc(doc);
     } catch (error) {
       throw new ValidationError([
         {
@@ -114,7 +115,36 @@ export async function writeLivePage(
         },
       ]);
     }
-    return result;
+  };
+
+  // Card D5 (docs/spec/12): BPMN validation and layout cannot await inside
+  // the Yjs transaction, so the diagram sources of the prospective document
+  // are normalised up-front into `bpmnCache` — an invalid source fails here,
+  // before anything is written. The transaction applies the cached results
+  // synchronously; a source the preparation did not see means BPMN content
+  // changed concurrently, answered as `version_conflict` with nothing
+  // written (the caller re-reads and retries).
+  const bpmnCache = new Map<string, string>();
+  const prepareBpmn = async (current: unknown): Promise<void> => {
+    const candidate = ensureBlockIdsJson(request.change(current) as JSONContent);
+    validateAgainstSchema(candidate);
+    await collectBpmnNormalisations(candidate, bpmnCache);
+  };
+
+  const mutate = (current: unknown): unknown => {
+    if (request.baseHash !== null && contentHash(current) !== request.baseHash) {
+      throw new VersionConflictError(page.version);
+    }
+    const result = ensureBlockIdsJson(request.change(current) as JSONContent);
+    validateAgainstSchema(result);
+    try {
+      return applyBpmnNormalisations(result, bpmnCache);
+    } catch (error) {
+      if (error instanceof BpmnChangedConcurrentlyError) {
+        throw new VersionConflictError(page.version);
+      }
+      throw error;
+    }
   };
 
   let next: unknown;
@@ -123,6 +153,7 @@ export async function writeLivePage(
     // concurrent edit already in the document is part of `current` and
     // therefore survives; a hash or validation failure throws before the
     // fragment moves, so nothing is written on a rejected write.
+    await prepareBpmn((await getLiveJson(tenantId, request.pageId, ctx.db)) ?? emptyDoc());
     await withLiveDoc(tenantId, request.pageId, (document) => {
       const fragment = document.getXmlFragment('default');
       const result = mutate(yXmlFragmentToProsemirrorJSON(fragment));
@@ -142,6 +173,7 @@ export async function writeLivePage(
     // collab server's storeDocument uses — so every reader cascade sees
     // exactly one new version of the document.
     const current = (await getLiveJson(tenantId, request.pageId, ctx.db)) ?? emptyDoc();
+    await prepareBpmn(current);
     next = mutate(current);
     const seeded = prosemirrorJSONToYDoc(getEditorSchema(), next as JSONContent, 'default');
     try {

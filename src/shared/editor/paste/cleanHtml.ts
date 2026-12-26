@@ -27,6 +27,9 @@ const KEEP_CLASS_TOKENS = new Set([
   'editor-image',
   'editor-status',
   'editor-mermaid',
+  // Card D5: the BPMN block survives the Moniki copy/paste round trip
+  // (its source rides the data-xml attribute, which the data-* rule keeps).
+  'editor-bpmn',
   'editor-toc',
   // Card U3: the two-column layout survives a copy/paste round trip
   // (Moniki export -> Moniki paste) through these schema classes.

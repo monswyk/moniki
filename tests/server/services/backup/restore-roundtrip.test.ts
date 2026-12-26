@@ -284,6 +284,32 @@ describe('restore round trip — book scope (full content)', () => {
       .selectAll()
       .where('id', '=', uRef)
       .executeTakeFirstOrThrow();
+    // Card D5: this page carries a BPMN block — its stored source (the
+    // server-normalised XML) must survive export and restore unchanged.
+    const bpmnContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'bpmn',
+          attrs: {
+            blockId: '01987abc-0000-7000-8000-0000000000d5',
+            xml:
+              '<?xml version="1.0" encoding="UTF-8"?>' +
+              '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" ' +
+              'xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" id="d1" ' +
+              'targetNamespace="http://bpmn.io/schema/bpmn">' +
+              '<bpmn:process id="P"><bpmn:task id="T_1" name="Schritt" /></bpmn:process>' +
+              '</bpmn:definitions>',
+          },
+        },
+      ],
+    };
+    await scoped(handle.db, world.t1)
+      .updateTable('pages')
+      .set({ content_json: JSON.stringify(bpmnContent) })
+      .where('id', '=', world.p1)
+      .execute();
+
     const baseline = await fingerprint({ includeUsers: false });
     const archive = await exportArchive(adminCtx, 'book', world.b1);
     const v1 = await handle.db
@@ -363,6 +389,14 @@ describe('restore round trip — book scope (full content)', () => {
     // Identical to the original (users intentionally excluded here — they
     // follow the match-by-e-mail/name rules asserted next).
     expectIdentical(baseline, await fingerprint({ includeUsers: false }));
+
+    // The BPMN page content survived byte-identically (card D5).
+    const p1Row = await handle.db
+      .selectFrom('pages')
+      .select('content_json')
+      .where('id', '=', world.p1)
+      .executeTakeFirstOrThrow();
+    expect(p1Row.content_json).toBe(JSON.stringify(bpmnContent));
 
     // Existing users below the tenant scope are untouched.
     const u2 = await handle.db

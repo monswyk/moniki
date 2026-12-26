@@ -9,6 +9,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { common, createLowlight } from 'lowlight';
 import { BlockId } from './blockId.js';
 import { Attachment } from './attachment.js';
+import { MonikiBpmn } from './bpmn.js';
 import { MonikiColumn, MonikiColumns } from './columns.js';
 import { DetailsContent, DetailsSummary, MonikiDetails } from './details.js';
 import { MonikiImage } from './image.js';
@@ -177,6 +178,10 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     // mermaid diagram block.
     toc,
     mermaid,
+    // The BPMN diagram block (docs/spec/12, card D5): the web view is still
+    // the fallback render (source as code); the bpmn-js viewer arrives with
+    // card D7.
+    MonikiBpmn,
     // The two columns block (docs/spec/04, card U3): fixed 50/50 layout,
     // nesting of column blocks excluded by COLUMN_CONTENT.
     MonikiColumns,

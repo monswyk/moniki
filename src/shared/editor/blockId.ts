@@ -31,6 +31,8 @@ export const BLOCK_ID_TYPES = [
   'details',
   'toc',
   'mermaid',
+  // Card D5 (docs/spec/12): the BPMN diagram block.
+  'bpmn',
   // Card U3: the two columns block. The inner `column` nodes are structural
   // (like detailsContent) and carry no own id — the block around them is.
   'columns',

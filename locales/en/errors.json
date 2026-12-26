@@ -11,5 +11,6 @@
   "fileTooLarge": "The file exceeds the upload limit.",
   "restoreParentMissing": "The original location of the restored node no longer exists. Restore its parent first.",
   "restoreBusy": "Another restore is still running. Try again once it has finished.",
-  "versionConflict": "The page changed since it was read. Re-read it and retry with the current version."
+  "versionConflict": "The page changed since it was read. Re-read it and retry with the current version.",
+  "invalidDiagram": "The diagram source is invalid. Nothing was stored — see the details for the reason."
 }

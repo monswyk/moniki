@@ -33,12 +33,13 @@ export function readPanelKind(value: unknown): PanelKind {
  * Panel content (card 25): every block type EXCEPT `panel` — a panel never
  * contains another one. ProseMirror content expressions have no negation,
  * so the non-panel block set is spelled out here; a card that adds a new
- * block type must extend this list (card 26 added `toc` and `mermaid`).
+ * block type must extend this list (card 26 added `toc` and `mermaid`,
+ * card D5 added `bpmn`).
  * Containers like `details` stay allowed inside panels, only direct panel
  * nesting fails.
  */
 const PANEL_CONTENT =
-  '(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | table | image | details | toc | mermaid)+';
+  '(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | table | image | details | toc | mermaid | bpmn)+';
 
 /** The panel around the selection (deepest), with its document position. */
 export function panelAround(editor: Editor): { pos: number; depth: number } | null {
