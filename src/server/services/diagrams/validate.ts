@@ -3,17 +3,19 @@ import { defineService } from '../define.js';
 import type { AnyServiceDefinition } from '../define.js';
 import { InvalidDiagramError } from '../errors.js';
 import { normaliseBpmn } from './bpmn.js';
+import { normaliseMermaid } from './mermaid.js';
 
 /**
- * `diagrams.validate` (docs/spec/12 "Validation and layout", card D7): the
- * editor's debounce calls this on every paused keystroke, so an invalid
- * source is a NORMAL result (`valid: false` with the messages) — never an
- * HTTP error. Only the MCP/HTTP binding is here; parsing, layout and the
- * `invalid_diagram` semantics are the shared `normaliseBpmn` function of
- * card D5, so web and agents validate exactly like a page save would.
+ * `diagrams.validate` (docs/spec/12 "Validation and layout", card D7, mermaid
+ * added by card D8): the editor's debounce calls this on every paused
+ * keystroke, so an invalid source is a NORMAL result (`valid: false` with the
+ * messages) — never an HTTP error. Only the MCP/HTTP binding is here;
+ * parsing, layout and the `invalid_diagram` semantics are the shared
+ * functions (card D5 for BPMN, card D8 for Mermaid in a worker thread), so
+ * web and agents validate exactly like a page save would.
  */
 
-/** One validation problem; `line`/`column` when the XML parse knows them. */
+/** One validation problem; `line`/`column` when the parser knows them. */
 export const diagramErrorSchema = z.object({
   message: z.string(),
   line: z.number().int().optional(),
@@ -24,11 +26,10 @@ export const diagramErrorSchema = z.object({
 export const diagramsValidateService = defineService({
   name: 'diagrams.validate',
   description:
-    'Validates a diagram source without storing anything: valid reports the normalised source (complete BPMNDI unchanged, coordinates computed otherwise), invalid reports the errors.',
+    'Validates a diagram source without storing anything. Types: mermaid (flowchart, sequence, class, state, ER, gantt — flows, interactions, structures, schedules) and bpmn (BPMN 2.0 XML — business processes). Send BPMN WITHOUT coordinates (no BPMNDI section): valid reports the normalised source with the computed layout; complete BPMNDI is stored unchanged. Invalid reports the errors with message and line.',
   input: z.object({
-    // Card D8 adds `mermaid`; the enum documents the promise the input
-    // side of the schema makes to MCP clients meanwhile.
-    type: z.enum(['bpmn']),
+    // Card D8 added `mermaid` (docs/spec/12 "MCP tools").
+    type: z.enum(['bpmn', 'mermaid']),
     source: z.string(),
   }),
   output: z.object({
@@ -43,29 +44,26 @@ export const diagramsValidateService = defineService({
   http: { method: 'POST', path: '/api/diagrams/validate' },
   mcp: { tool: 'validate_diagram' },
   handler: async (_ctx, { type, source }) => {
-    if (type === 'bpmn') {
-      try {
-        const normalised = await normaliseBpmn(source);
-        return { valid: true, errors: [], source: normalised };
-      } catch (error) {
-        if (error instanceof InvalidDiagramError) {
-          return {
-            valid: false,
-            errors: [
-              {
-                message: error.message,
-                line: error.line,
-                column: error.column,
-                elementIds: error.elementIds,
-              },
-            ],
-          };
-        }
-        throw error;
+    const normalise = type === 'bpmn' ? normaliseBpmn : normaliseMermaid;
+    try {
+      const normalised = await normalise(source);
+      return { valid: true, errors: [], source: normalised };
+    } catch (error) {
+      if (error instanceof InvalidDiagramError) {
+        return {
+          valid: false,
+          errors: [
+            {
+              message: error.message,
+              line: error.line,
+              column: error.column,
+              elementIds: error.elementIds,
+            },
+          ],
+        };
       }
+      throw error;
     }
-    // Unreachable: the schema rejects other types before the handler runs.
-    throw new InvalidDiagramError('Unsupported diagram type');
   },
 });
 

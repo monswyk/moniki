@@ -63,6 +63,17 @@ backup archives) arrive as embedded base64 resources up to `MAX_UPLOAD_MB`, uplo
 base64 parts in the tool arguments, and backup archives may instead be referenced by file name
 when they already sit under the data directory's `backups` folder.
 
+### Diagram tools
+
+Agents create and change diagrams on a page through five tools (docs/spec/12): `list_diagrams`
+(all diagram blocks in reading order, nested containers included), `get_diagram` (one block's
+type, source, version), `create_diagram` (insert `mermaid` or `bpmn` at `start`, `end` or after
+a block), `update_diagram` (replace one block's source, guarded by `base_version`) and
+`validate_diagram` (check a source without storing it). Mermaid sources are validated by
+mermaid itself inside a dedicated worker thread that starts on first use and stops after about
+a minute idle — an idle server does not hold its ~100 MB. BPMN sources need no coordinates:
+the server computes the layout.
+
 ## Docker Compose variables
 
 `compose.yaml` reads these variables from the same `.env` file (Compose interpolation). They

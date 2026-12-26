@@ -30,6 +30,7 @@
 | Search | search, find_by_title |
 | Write | create_organization, create_project, create_book, create_chapter, create_page, update_page, edit_section, rename, move, copy, reorder |
 | Links | insert_link, list_broken_links |
+| Diagrams | list_diagrams, get_diagram, create_diagram, update_diagram, validate_diagram |
 | Attachments | upload_attachment, list_attachments, get_attachment |
 | Comments | add_comment, add_inline_comment, list_comments, resolve_comment |
 | Versions | restore_version, publish_page, unpublish_page |
