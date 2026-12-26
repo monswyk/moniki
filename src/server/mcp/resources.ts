@@ -74,7 +74,14 @@ function parseMonikiUri(uri: string): { kind: ResourceKind; id: string } {
       `Unknown resource type "${url.hostname}" — expected page, chapter or book`,
     );
   }
-  const id = decodeURIComponent(url.pathname.replace(/^\//, ''));
+  let id: string;
+  try {
+    id = decodeURIComponent(url.pathname.replace(/^\//, ''));
+  } catch {
+    // A malformed percent-escape ("moniki://page/%ZZ") is a protocol error,
+    // not an internal failure — decodeURIComponent throws URIError here.
+    throw new McpError(ErrorCode.InvalidParams, `Not a valid URI: "${uri}"`);
+  }
   if (id === '' || id.includes('/')) {
     throw new McpError(ErrorCode.InvalidParams, `Expected moniki://${kind}/<id>, got "${uri}"`);
   }

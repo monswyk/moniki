@@ -176,6 +176,10 @@ describe('MCP resources (card D3)', () => {
       await expect(client.readResource({ uri: 'https://example.com/x' })).rejects.toThrow(
         /Unsupported URI scheme/,
       );
+      // A malformed percent-escape must not escape as URIError/internal error.
+      await expect(client.readResource({ uri: 'moniki://page/%ZZ' })).rejects.toThrow(
+        /Not a valid URI/,
+      );
     } finally {
       await client.close();
       await app.close();
