@@ -10,6 +10,7 @@ import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
 import { createLogger } from './logger.js';
 import { commit, version } from './version.js';
+import { registerMcpRoute } from './mcp/route.js';
 import { packageRoot, registerI18n } from './i18n.js';
 import { registerServiceRoutes, type BuildContext } from './http/routes.js';
 import { engineChecker } from './permissions/engine.js';
@@ -20,7 +21,7 @@ import { backupRestoreServices } from './services/backup/restore.js';
 import { fontServices } from './services/fonts/fonts.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
-import type { AnyServiceDefinition } from './services/define.js';
+import type { AnyServiceDefinition, ServiceRuntime } from './services/define.js';
 import type { PermissionChecker } from './services/invoke.js';
 import { createStorage } from './storage/fs.js';
 import { registerPublicAssets, registerWebStatic, resolveDefaultWebDist } from './web-static.js';
@@ -151,21 +152,33 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   // One auth resolution for HTTP and collaboration: the websocket route runs
   // the same builder over the upgrade request (card 23).
   const buildContext = deps.buildContext ?? createAuthContextBuilder(database.db);
+  const runtime: ServiceRuntime = {
+    storage,
+    maxUploadBytes,
+    baseUrl: config.baseUrl.replace(/\/+$/, ''),
+    dataDir: config.dataDir,
+    restoreMaxBytes,
+  };
+  const checker = deps.permissionChecker ?? engineChecker;
   registerServiceRoutes(app, {
     registry,
     db: database.db,
-    checker: deps.permissionChecker ?? engineChecker,
+    checker,
     buildContext,
     // Session cookies go Secure only when the instance is served over https
     // (docs/spec/03).
     cookieSecure: new URL(config.baseUrl).protocol === 'https:',
-    runtime: {
-      storage,
-      maxUploadBytes,
-      baseUrl: config.baseUrl.replace(/\/+$/, ''),
-      dataDir: config.dataDir,
-      restoreMaxBytes,
-    },
+    runtime,
+  });
+  // MCP endpoint (card D2, docs/spec/06): same registry, checker, context
+  // builder and runtime as REST; tool calls run with source `mcp`.
+  registerMcpRoute(app, {
+    registry,
+    checker,
+    buildContext,
+    runtime,
+    enabled: config.mcpEnabled,
+    baseUrl: config.baseUrl,
   });
 
   // Collaboration (card 23): registered last so its onClose hook — flush the

@@ -282,7 +282,11 @@ describe('collaboration caret lifecycle (card B4)', () => {
     await twoVisibleEditors(fx, pageId);
 
     await menuClick(fx.pageB, 'Settings');
-    await fx.pageB.waitForURL('**/settings', { timeout: 15_000 });
+    // The /settings index route replaces to /settings/appearance (App.tsx,
+    // card U1-era theme work), so the bare /settings URL exists only for a
+    // render tick. Accept both URLs: the assertion keeps its full meaning
+    // (B left the page for the settings area) without racing the redirect.
+    await fx.pageB.waitForURL(/\/settings(\/|$)/, { timeout: 15_000 });
 
     await fx.pageA.waitForSelector(CARET_LABEL(BEN_NAME), { state: 'hidden', timeout: 2_000 });
     await fx.pageA.waitForSelector(PRESENCE(BEN_NAME), { state: 'hidden', timeout: 2_000 });

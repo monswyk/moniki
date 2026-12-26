@@ -32,6 +32,28 @@ variables that are set while `STORAGE=fs` are ignored.
 Logs are JSON on stdout. The fields `req.headers.authorization`, `req.headers.cookie`,
 `*.password` and `*.token` are redacted (value replaced by `[REDACTED]`).
 
+## Connect an MCP client
+
+Moniki serves the Model Context Protocol at `/mcp` on the instance URL, e.g.
+`https://wiki.example.com/mcp` (Streamable HTTP). A client authenticates with a Moniki API
+token (created in the web UI under Settings → API tokens) as a bearer token; a session cookie
+is not accepted. Generic client configuration (`mcp.json`-style, Claude Desktop and similar):
+
+```json
+{
+  "mcpServers": {
+    "moniki": {
+      "url": "https://wiki.example.com/mcp",
+      "headers": { "Authorization": "Bearer mk_<your-token>" }
+    }
+  }
+}
+```
+
+The endpoint is stateless and answers JSON responses; only POST is served. Tool calls run with
+the permissions of the token's user and tenant — the same checks as the web UI applies.
+`MCP_ENABLED=false` switches the endpoint off entirely (every request answers 404).
+
 ## Docker Compose variables
 
 `compose.yaml` reads these variables from the same `.env` file (Compose interpolation). They

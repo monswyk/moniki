@@ -1,12 +1,15 @@
 # MCP server
 
 - Built in, Streamable HTTP at `/mcp` (official TypeScript SDK `@modelcontextprotocol/sdk`). Enabled by `MCP_ENABLED`, can be disabled per tenant.
-- `serverInfo`: name `moniki`, version + commit.
-- Every service with `mcp` in its definition becomes a tool: input schema = service Zod schema as JSON Schema, description = service description.
-- Tool calls run with user and tenant of the token; same permission checks as REST.
+- Runs stateless: no session ids, JSON responses instead of SSE streams. POST is served; GET and DELETE answer 405 (with `Allow: POST`); with `MCP_ENABLED=false` every method on `/mcp` answers 404.
+- `serverInfo`: name `moniki`, version + commit (as semver build metadata `<version>+<commit>`).
+- Every service with `mcp` in its definition becomes a tool: input schema = service Zod schema as JSON Schema, description = service description. The input schema's top level is always `type: object` (also for refined or union inputs); annotations mark read-only tools (`readOnlyHint`, HTTP GET) and deleting tools (`destructiveHint`, HTTP DELETE), always explicit because the MCP default for `destructiveHint` is true.
+- Tool calls run with user and tenant of the token; same permission checks as REST. Services whose REST result is a byte stream (`http.stream`) are not exposed over MCP yet and answer `not_supported` until streaming lands.
+- Tool errors ride as `isError` results with the JSON `{ code, message, issues? }` — the same machine codes as the REST envelope; unexpected failures answer the generic `internal_error` and log details server-side only (never tokens, never tool arguments).
 
 ## Authentication
 - API token (Bearer) for local agents (Hermes, Claude Code).
+- Only the bearer token authenticates `/mcp`: a session cookie alone is rejected (CSRF), missing or invalid tokens answer 401 with `WWW-Authenticate: Bearer`, and an `Origin` header must match the origin of `BASE_URL` (otherwise 403).
 - OAuth 2.1 (phase 4) for Claude.ai custom connectors: authorization server metadata (RFC 8414), protected resource metadata (RFC 9728), dynamic client registration (RFC 7591), authorization code + PKCE (S256), consent page, access + refresh tokens. Static headers are not compatible with Claude connectors.
 
 ## Content format

@@ -38,12 +38,13 @@ Implemented:
   read-only, page state persisted to the database with debounced writes.
 - i18n core: every user-visible string is a locale key (`locales/en`).
 - Automatic database creation on first start and forward-only migrations.
+- MCP server endpoint for AI agents at `/mcp` (`docs/spec/06-mcp.md`): Streamable HTTP,
+  one tool per registered service (input schema from the service Zod schema), authenticated
+  by API token (`Authorization: Bearer mk_…`); tools run the same permission checks as REST.
 - Delivery: Docker image, [`compose.yaml`](compose.yaml), Unraid template, admin docs.
 
 Planned (specified, not implemented yet):
 
-- MCP server endpoint for AI agents (`docs/spec/06-mcp.md`) — the tool definitions
-  per service already exist; the transport is still missing.
 - Live collaboration in the editor UI (the server side is implemented).
 - Links between all hierarchy levels and to headings, stable through rename/move,
   backlinks; full-text search and quick search (`docs/spec/05-links-search.md`).

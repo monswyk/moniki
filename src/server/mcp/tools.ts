@@ -1,0 +1,71 @@
+import { z } from 'zod';
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import type { AnyServiceDefinition } from '../services/define.js';
+import type { ServiceRegistry } from '../services/registry.js';
+
+/** One MCP tool derived from a service definition (docs/spec/06). */
+export interface McpToolDefinition {
+  /** Tool name — the service's `mcp.tool`. */
+  name: string;
+  description: string;
+  /** JSON Schema of the service's Zod input; the top level is always
+   * `type: "object"` as the MCP Tool schema demands. */
+  inputSchema: Tool['inputSchema'];
+  annotations: { readOnlyHint: boolean; destructiveHint: boolean };
+  /** Dotted service name handed to `invoke` on tools/call. */
+  service: string;
+  /** True when the service answers with an HTTP stream (`http.stream`);
+   * such calls answer `not_supported` until card D3 adds streaming. */
+  stream: boolean;
+}
+
+/**
+ * JSON Schema of a service input, normalised for MCP: the input side of the
+ * schema (defaults apply, output transforms do not), no `$schema` keyword and
+ * a guaranteed top-level `type: "object"` — Zod 4 keeps that type across
+ * `.refine()` and only drops it for unions, where every branch is an object
+ * for all service inputs today, so adding it to the top stays truthful.
+ */
+function inputJsonSchema(input: z.ZodType<unknown>): Tool['inputSchema'] {
+  const { $schema: _dropped, ...schema } = z.toJSONSchema(input, {
+    io: 'input',
+    unrepresentable: 'any',
+  }) as Record<string, unknown>;
+  const normalised = schema.type === 'object' ? schema : { type: 'object', ...schema };
+  return normalised as Tool['inputSchema'];
+}
+
+/**
+ * Tool annotations derived mechanically from the HTTP method (the action is
+ * only a fallback for services without an HTTP binding): GET is read-only,
+ * DELETE is destructive. Both hints are always set explicitly because the
+ * MCP default for `destructiveHint` is `true` — omitting it would brand
+ * every writing tool destructive.
+ */
+function toolAnnotations(def: AnyServiceDefinition): McpToolDefinition['annotations'] {
+  const readOnly = def.http ? def.http.method === 'GET' : def.permission.action === 'read';
+  return { readOnlyHint: readOnly, destructiveHint: def.http?.method === 'DELETE' };
+}
+
+/**
+ * The MCP tool set of a registry: one entry per service that did not opt out
+ * with `mcp: false`, in registration order. Computed once at route
+ * registration; the per-request server instances only reference it.
+ */
+export function buildToolDefinitions(registry: ServiceRegistry): McpToolDefinition[] {
+  const tools: McpToolDefinition[] = [];
+  for (const def of registry.list()) {
+    if (def.mcp === false) {
+      continue;
+    }
+    tools.push({
+      name: def.mcp.tool,
+      description: def.description,
+      inputSchema: inputJsonSchema(def.input),
+      annotations: toolAnnotations(def),
+      service: def.name,
+      stream: def.http?.stream === true,
+    });
+  }
+  return tools;
+}
