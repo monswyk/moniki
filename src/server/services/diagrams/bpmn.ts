@@ -1,6 +1,6 @@
 import { BpmnModdle } from 'bpmn-moddle';
-import { layoutProcess } from 'bpmn-auto-layout';
 import { InvalidDiagramError } from '../errors.js';
+import { layoutBpmn } from './bpmn-layout.js';
 
 /**
  * Server-side BPMN validation and base layout (docs/spec/12, card D5) — the
@@ -9,11 +9,12 @@ import { InvalidDiagramError } from '../errors.js';
  * byte-identically (complete BPMNDI) or with computed coordinates; anything
  * else fails as `invalid_diagram` and nothing is stored.
  *
- * KNOWN LIMIT (measured with bpmn-auto-layout 1.3.0): `runBaseLayout` lays
- * out only the FIRST process and silently omits participants, lanes, further
- * pools, message flows and text annotations. The completeness check after the
- * layout catches exactly that and names the missing element ids. Card D6
- * replaces the layout step behind `runBaseLayout` with a real one.
+ * KNOWN LIMIT lifted by card D6: `runBaseLayout` delegates to
+ * `layoutBpmn` (bpmn-layout.ts), which lays out every process, its lanes,
+ * the pools of the collaboration, message flows, annotations and data
+ * objects. Constructs that still cannot be placed are caught by the
+ * completeness check below and rejected with their element ids — that
+ * check remains the final gate.
  *
  * The whole step is capped by `TIME_LIMIT_MS`; measured worst cases on the
  * development machine: 512 KB with complete DI parses in well under 1 s, a
@@ -146,11 +147,11 @@ function missingDiagramElements(parsed: ParsedSource): string[] {
   return [...new Set(missing)];
 }
 
-/** The single layout seam (card D6 replaces this with a real layout).
- * `bpmn-auto-layout` 1.3.0 returns a complete new XML string; silently
- * unplaced elements are caught by the caller's completeness check. */
+/** The layout seam (card D6): the full pool/lane/message-flow layout of
+ * `bpmn-layout.ts`. Anything it leaves without DI is caught by the
+ * completeness check in the caller. */
 async function runBaseLayout(xml: string): Promise<string> {
-  return layoutProcess(xml);
+  return layoutBpmn(xml);
 }
 
 /**

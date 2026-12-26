@@ -50,18 +50,15 @@ const SIMPLE =
   '<bpmn:sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="End_1"/>' +
   '</bpmn:process></bpmn:definitions>';
 
-const TWO_POOLS =
+// A text annotation without any association cannot receive a placement, so
+// the completeness check names it — the same probe the module tests use.
+// (Card D6 made the former two-pool fixture layoutable.)
+const UNLAYOUTABLE =
   '<?xml version="1.0" encoding="UTF-8"?>' +
   `<bpmn:definitions ${MODELS} id="Definitions_2" targetNamespace="http://bpmn.io/schema/bpmn">` +
-  '<bpmn:collaboration id="Collab_1">' +
-  '<bpmn:participant id="Pool_A" processRef="Process_A"/>' +
-  '<bpmn:participant id="Pool_B" processRef="Process_B"/>' +
-  '</bpmn:collaboration>' +
-  '<bpmn:process id="Process_A">' +
-  '<bpmn:task id="Task_A"/>' +
+  '<bpmn:process id="Process_1" isExecutable="false">' +
   '<bpmn:textAnnotation id="Note_1"><bpmn:text>n</bpmn:text></bpmn:textAnnotation>' +
   '</bpmn:process>' +
-  '<bpmn:process id="Process_B"><bpmn:task id="Task_B"/></bpmn:process>' +
   '</bpmn:definitions>';
 
 const bpmnDoc = (xml: string): JSONContent => ({
@@ -215,7 +212,7 @@ describe('pages.create with BPMN blocks (card D5)', () => {
 
   it('rejects an unpicklable diagram and stores nothing', async () => {
     const before = await scoped(handle.db, TENANT_ID).selectFrom('pages').select('id').execute();
-    const err = await failure(createPage('Too big to lay out', bpmnDoc(TWO_POOLS)));
+    const err = await failure(createPage('Too big to lay out', bpmnDoc(UNLAYOUTABLE)));
     expect(err.code).toBe('invalid_diagram');
     expect(err.statusCode).toBe(400);
     const after = await scoped(handle.db, TENANT_ID).selectFrom('pages').select('id').execute();
@@ -244,7 +241,7 @@ describe('pages.publish with BPMN blocks (card D5)', () => {
     });
     const before = await pageRow(pageId);
     const err = await failure(
-      invoke('pages.publish', adminCtx(), { id: pageId, contentJson: bpmnDoc(TWO_POOLS) }),
+      invoke('pages.publish', adminCtx(), { id: pageId, contentJson: bpmnDoc(UNLAYOUTABLE) }),
     );
     expect(err.code).toBe('invalid_diagram');
     const row = await pageRow(pageId);
@@ -298,7 +295,7 @@ describe('pages.publish with BPMN blocks (card D5)', () => {
         book_id: BOOK_ID,
         title: 'Raw invalid',
         slug: 'raw-invalid',
-        content_json: JSON.stringify(bpmnDoc(TWO_POOLS)),
+        content_json: JSON.stringify(bpmnDoc(UNLAYOUTABLE)),
         version: 4,
         status: 'draft',
         position: 2048,
@@ -354,7 +351,7 @@ describe('pages.updateContent (D4 helper) with BPMN blocks (card D5)', () => {
     const err = await failure(
       invoke('pages.updateContent', adminCtx(), {
         id: pageId,
-        markdown: '```bpmn\n' + TWO_POOLS + '\n```\n',
+        markdown: '```bpmn\n' + UNLAYOUTABLE + '\n```\n',
         base_version: row.version,
         base_hash: contentHash(JSON.parse(row.content_json ?? '{}')),
       }),

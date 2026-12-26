@@ -110,14 +110,28 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     expect(await normaliseBpmn(laid)).toBe(laid);
   });
 
-  it('names every element the base layout could not place (known limit)', async () => {
-    const err = await rejection(TWO_POOLS);
+  it('lays out the two-pool collaboration that D5 had to reject (card D6)', async () => {
+    const out = await normaliseBpmn(TWO_POOLS);
+    const ids = await diagramIds(out);
+    expect(ids.shapes).toEqual(
+      ['End_B', 'Lane_1', 'Note_1', 'Pool_A', 'Pool_B', 'Start_A', 'Start_B', 'Task_A'].sort(),
+    );
+    expect(ids.edges).toEqual(['F_A', 'F_B', 'Msg_1']);
+    const reparsed = await moddle.fromXML(out);
+    expect(reparsed.warnings).toEqual([]);
+  });
+
+  it('names elements the layout cannot place (detached annotation)', async () => {
+    const detached = definitions(
+      '<bpmn:process id="Process_1">' +
+        '<bpmn:textAnnotation id="Note_1"><bpmn:text>note</bpmn:text></bpmn:textAnnotation>' +
+        '</bpmn:process>',
+    );
+    const err = await rejection(detached);
     expect(err.code).toBe('invalid_diagram');
     expect(err.statusCode).toBe(400);
-    expect([...(err.elementIds ?? [])].sort()).toEqual(
-      ['Pool_A', 'Pool_B', 'Lane_1', 'Note_1', 'Start_B', 'End_B', 'F_B', 'Msg_1'].sort(),
-    );
-    expect(err.message).toContain('Pool_A');
+    expect([...(err.elementIds ?? [])].sort()).toEqual(['Note_1']);
+    expect(err.message).toContain('Note_1');
   });
 
   it('reports line and column for broken XML', async () => {
@@ -259,8 +273,12 @@ describe('normaliseBpmnDoc and the synchronous cache pair (card D5)', () => {
     const raced: JSONContent = { type: 'doc', content: [bpmnNode(TWO_POOLS)] };
     expect(() => applyBpmnNormalisations(raced, cache)).toThrow(BpmnChangedConcurrentlyError);
     // Collecting an invalid source fails the preparation, caching nothing.
+    const detachedXml = definitions(
+      '<bpmn:process id="Process_1"><bpmn:textAnnotation id="Note_1"><bpmn:text>n</bpmn:text></bpmn:textAnnotation></bpmn:process>',
+    );
+    const invalidDoc: JSONContent = { type: 'doc', content: [bpmnNode(detachedXml)] };
     const other = new Map<string, string>();
-    await expect(collectBpmnNormalisations(raced, other)).rejects.toBeInstanceOf(
+    await expect(collectBpmnNormalisations(invalidDoc, other)).rejects.toBeInstanceOf(
       InvalidDiagramError,
     );
     expect(other.size).toBe(0);

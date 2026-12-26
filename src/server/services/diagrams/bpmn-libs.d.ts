@@ -15,16 +15,26 @@ declare module 'bpmn-moddle' {
     value?: string;
   }
 
+  /** Loose structural view of any moddle element (created or parsed). */
+  export interface ModdleElementView {
+    $type?: string;
+    id?: string;
+    set(key: string, value: unknown): void;
+    [key: string]: unknown;
+  }
+
   export interface ModdleParseResult {
-    rootElement: Record<string, unknown> & { $type?: string; id?: string };
-    elementsById: Record<string, Record<string, unknown> & { $type?: string; id?: string }>;
+    rootElement: ModdleElementView;
+    elementsById: Record<string, ModdleElementView>;
     references: unknown[];
     warnings: ModdleWarning[];
   }
 
   export class BpmnModdle {
     fromXML(xml: string): Promise<ModdleParseResult>;
-    toXML(element: unknown): Promise<string>;
+    /** Serialises the element; the result object carries `xml` (measured). */
+    toXML(element: unknown, options?: { format?: boolean }): Promise<unknown>;
+    create(type: string, properties?: Record<string, unknown>): ModdleElementView;
   }
 }
 
