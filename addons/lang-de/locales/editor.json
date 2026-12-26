@@ -1,0 +1,7 @@
+{
+  "bpmn": "BPMN-Diagramm",
+  "bpmnError": "Das Diagramm konnte nicht dargestellt werden.",
+  "bpmnErrorLine": "Zeile {{line}}: {{message}}",
+  "bpmnSource": "BPMN-Quelle",
+  "hintBpmn": "Geschäftsprozess-Diagramm (BPMN 2.0)"
+}

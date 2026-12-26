@@ -5,13 +5,18 @@ import { waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PageContent } from '../../src/web/components/PageContent';
 import { PageEditor } from '../../src/web/editor/PageEditor';
-import { renderWithProviders } from './helpers';
+import { installCleanup, renderWithProviders } from './helpers';
+
+// The node view keeps async work (viewer creation, import) alive across
+// ticks; unmounting every tree in afterEach lets them settle before the
+// jsdom environment tears down.
+installCleanup();
 
 /**
- * Card D5 task 1 (web part): a page containing a `bpmn` block renders —
- * until the bpmn-js viewer arrives with card D7 the block shows its source
- * as plain code. Nothing crashes in the read view or the editor, and the
- * block does not drag the mermaid chunk along.
+ * Card D5 task 1 (web part), read view since card D7: a page containing a
+ * `bpmn` block renders the diagram through the lazily loaded bpmn-js
+ * viewer. Nothing crashes in the read view or the editor, and the block
+ * does not drag the mermaid chunk along.
  */
 
 const mm = vi.hoisted(() => ({ loaded: false }));
@@ -23,6 +28,23 @@ vi.mock('mermaid', () => {
       render: async () => ({ svg: '<svg></svg>', diagramType: 'flowchart' }),
     },
   };
+});
+
+// The viewer mock keeps jsdom out of bpmn-js internals: D5's question is
+// WHICH chunk loads (never mermaid), not how bpmn-js renders.
+const bpmn = vi.hoisted(() => ({ imported: [] as string[] }));
+vi.mock('bpmn-js/lib/NavigatedViewer', () => {
+  class FakeViewer {
+    async importXML(xml: string): Promise<{ warnings: unknown[] }> {
+      bpmn.imported.push(xml);
+      return { warnings: [] };
+    }
+    get(): { zoom: () => number } {
+      return { zoom: () => 1 };
+    }
+    destroy(): void {}
+  }
+  return { default: FakeViewer };
 });
 
 const BLOCK_ID = '01987abc-0000-7000-8000-0000000000d5';
@@ -41,12 +63,13 @@ const bpmnDoc = (): JSONContent => ({
 });
 
 describe('bpmn block in the web surfaces (card D5)', () => {
-  it('renders the source as code in the read view without loading mermaid', () => {
+  it('renders the diagram in the read view without loading mermaid', async () => {
     const { container } = renderWithProviders(
       <PageContent contentJson={JSON.stringify(bpmnDoc())} />,
     );
-    const code = container.querySelector('.editor-bpmn code');
-    expect(code?.textContent).toBe(XML);
+    // The NodeView mounts asynchronously — the box appears with the viewer.
+    await waitFor(() => expect(container.querySelector('.editor-bpmn__canvas')).not.toBeNull());
+    await waitFor(() => expect(bpmn.imported).toEqual([XML]));
     expect(mm.loaded).toBe(false);
   });
 

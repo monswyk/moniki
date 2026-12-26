@@ -1,0 +1,7 @@
+{
+  "bpmn": "Diagramme BPMN",
+  "bpmnError": "Le diagramme n'a pas pu ètre affiché.",
+  "bpmnErrorLine": "Ligne {{line}} : {{message}}",
+  "bpmnSource": "Source BPMN",
+  "hintBpmn": "Diagramme de processus métier (BPMN 2.0)"
+}

@@ -387,6 +387,7 @@ describe('image NodeView (card 22b)', () => {
       'panelWarning',
       'panelSuccess',
       'mermaid',
+      'bpmn',
       'details',
       'status',
       'image',

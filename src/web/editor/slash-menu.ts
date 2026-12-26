@@ -180,6 +180,14 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
         editor.chain().focus().deleteRange(range).insertContent({ type: 'mermaid' }).run(),
     },
     {
+      // Card D7: same empty-start doctrine as mermaid; the server validates
+      // the first source the user types before it enters the document.
+      id: 'bpmn',
+      title: t('editor:bpmn'),
+      run: (editor, range) =>
+        editor.chain().focus().deleteRange(range).insertContent({ type: 'bpmn' }).run(),
+    },
+    {
       // Fresh sections start open (card 25); the caret lands in the summary
       // so the first keystrokes name the section.
       id: 'details',
@@ -286,6 +294,9 @@ const SLASH_ICONS: Record<string, string[]> = {
   // rows "Inhaltsverzeichnis" and "Diagramm".
   toc: ['M4 6h16M8 12h12M8 18h12'],
   mermaid: ['M4 4h6v6H4zM14 14h6v6h-6zM10 7h4v10'],
+  // Card D7: the BPMN vocabulary in the same stroke language — a round
+  // event, a task rectangle and the sequence flow between them.
+  bpmn: ['M3 15a3 3 0 1 0 6 0a3 3 0 1 0-6 0M13 5h7v5h-7zM9 13.5 13 9.5'],
   // Card U3: the two equal halves of the layout block, drawn in the same
   // stroke language as the `table` glyph.
   twoColumn: ['M4 5h7v14H4zM13 5h7v14h-7z'],
@@ -293,7 +304,7 @@ const SLASH_ICONS: Record<string, string[]> = {
 
 /** Hint line of each row — the `editor:*` key of the 12 px muted text.
  * The keys reach `t()` through the map lookup, hence the declaration line. */
-// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile editor:hintPanelInfo editor:hintPanelNote editor:hintPanelWarning editor:hintPanelSuccess editor:hintDetails editor:hintStatus editor:hintToc editor:hintMermaid editor:hintTwoColumn
+// i18n-keys: editor:hintHeading1 editor:hintHeading2 editor:hintHeading3 editor:hintHeading4 editor:hintBulletList editor:hintOrderedList editor:hintTaskList editor:hintQuote editor:hintCodeBlock editor:hintDivider editor:hintTable editor:hintImage editor:hintFile editor:hintPanelInfo editor:hintPanelNote editor:hintPanelWarning editor:hintPanelSuccess editor:hintDetails editor:hintStatus editor:hintToc editor:hintMermaid editor:hintBpmn editor:hintTwoColumn
 const SLASH_HINT_KEYS: Record<string, string> = {
   heading1: 'editor:hintHeading1',
   heading2: 'editor:hintHeading2',
@@ -322,6 +333,8 @@ const SLASH_HINT_KEYS: Record<string, string> = {
   // row's hint is the library name itself.
   toc: 'editor:hintToc',
   mermaid: 'editor:hintMermaid',
+  // Card D7.
+  bpmn: 'editor:hintBpmn',
   // Card U3.
   twoColumn: 'editor:hintTwoColumn',
 };
@@ -394,7 +407,7 @@ const SLASH_CATEGORIES: readonly { id: string; labelKey: string; itemIds: string
   {
     id: 'blocks',
     labelKey: 'editor:catBlocks',
-    itemIds: ['table', 'twoColumn', 'toc', 'divider', 'details', 'mermaid', 'status'],
+    itemIds: ['table', 'twoColumn', 'toc', 'divider', 'details', 'mermaid', 'bpmn', 'status'],
   },
   {
     id: 'panels',

@@ -107,7 +107,7 @@ describe('slash grid grouping (card U2)', () => {
     expect(columns.map((column) => ids(column.items))).toEqual([
       ['heading1', 'heading2', 'heading3', 'heading4', 'quote', 'codeBlock'],
       ['bulletList', 'orderedList', 'taskList'],
-      ['table', 'twoColumn', 'toc', 'divider', 'details', 'mermaid', 'status'],
+      ['table', 'twoColumn', 'toc', 'divider', 'details', 'mermaid', 'bpmn', 'status'],
       ['panelInfo', 'panelNote', 'panelWarning', 'panelSuccess'],
       ['image', 'file'],
     ]);
@@ -157,6 +157,7 @@ describe('slash grid grouping (card U2)', () => {
       t('editor:divider'),
       t('editor:details'),
       t('editor:mermaid'),
+      t('editor:bpmn'),
       t('editor:status'),
     ]);
     // The hint moved into the row tooltip (card U2).

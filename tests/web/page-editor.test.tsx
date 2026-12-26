@@ -199,6 +199,7 @@ describe('PageEditor (card 20)', () => {
       'panelWarning',
       'panelSuccess',
       'mermaid',
+      'bpmn',
       'details',
       'status',
     ]);

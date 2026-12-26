@@ -10,16 +10,18 @@ import {
 } from '../../shared/editor/code-languages';
 import { TocNodeView } from '../editor/toc-node-view';
 import { MermaidNodeView } from '../editor/mermaid-node-view';
+import { BpmnNodeView } from '../editor/bpmn-node-view';
 import { CodeBlockNodeView } from '../editor/code-block-node-view';
 
 /** One stable extension list for every read view; headings render their
  * blockId as the anchor id (card 19). Card 26 joins the views that the read
  * side needs too: the toc list, the rendered mermaid diagram and the copy
- * button on code blocks. */
+ * button on code blocks. Card D7 adds the bpmn-js diagram view. */
 const viewExtensions = coreExtensions({
   headingAnchorIds: true,
   tocNodeView: ReactNodeViewRenderer(TocNodeView),
   mermaidNodeView: ReactNodeViewRenderer(MermaidNodeView),
+  bpmnNodeView: ReactNodeViewRenderer(BpmnNodeView),
   codeBlockNodeView: ReactNodeViewRenderer(CodeBlockNodeView),
 });
 

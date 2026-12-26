@@ -64,6 +64,9 @@ export interface CoreExtensionsOptions {
   /** Node view factory for the mermaid block (card 26): split editor
    * (source + debounced preview) and rendered SVG in the read view. */
   mermaidNodeView?: NodeViewRenderer;
+  /** Node view factory for the bpmn block (card D7): split editor with
+   * debounced server validation and the bpmn-js viewer in the read view. */
+  bpmnNodeView?: NodeViewRenderer;
   /** Node view factory for the code block (card 26): adds the language
    * picker (edit) and the copy button (read) around the highlighted code. */
   codeBlockNodeView?: NodeViewRenderer;
@@ -125,6 +128,12 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     options.mermaidNodeView === undefined
       ? MonikiMermaid
       : MonikiMermaid.extend({ addNodeView: () => options.mermaidNodeView ?? null });
+  // Same seam for the BPMN block (card D7): the web surfaces get the
+  // bpmn-js NodeView; every other consumer keeps the fallback render.
+  const bpmn =
+    options.bpmnNodeView === undefined
+      ? MonikiBpmn
+      : MonikiBpmn.extend({ addNodeView: () => options.bpmnNodeView ?? null });
   // Same seam for the two columns (card U3): each column gets the
   // placeholder NodeView in the editing surface; every other consumer
   // renders the plain two-div layout.
@@ -178,10 +187,10 @@ export function coreExtensions(options: CoreExtensionsOptions = {}): Extensions 
     // mermaid diagram block.
     toc,
     mermaid,
-    // The BPMN diagram block (docs/spec/12, card D5): the web view is still
-    // the fallback render (source as code); the bpmn-js viewer arrives with
-    // card D7.
-    MonikiBpmn,
+    // The BPMN diagram block (docs/spec/12, cards D5–D7): the web surfaces
+    // render the bpmn-js viewer through the NodeView; every other consumer
+    // keeps the fallback render (source as code).
+    bpmn,
     // The two columns block (docs/spec/04, card U3): fixed 50/50 layout,
     // nesting of column blocks excluded by COLUMN_CONTENT.
     MonikiColumns,

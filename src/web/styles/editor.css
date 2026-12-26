@@ -963,6 +963,68 @@
   height: auto;
 }
 
+/* Card D7: BPMN block while editing - the mermaid split layout (docs/spec/12):
+   source left, live bpmn-js preview right. The watermark bpmn-js renders in
+   the lower right corner of the preview is part of its license conditions -
+   it stays visible and untouched; the preview box only clips, never paints
+   over it. */
+.editor-bpmn__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.editor-bpmn__source-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.editor-bpmn__source {
+  min-height: 160px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.7;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.editor-bpmn__source:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.editor-bpmn__preview {
+  position: relative;
+  min-height: 160px;
+  height: 400px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.editor-bpmn__preview .editor-bpmn__error {
+  position: absolute;
+  inset: var(--space-3);
+  z-index: 1;
+}
+
+.editor-bpmn__viewer {
+  position: absolute;
+  inset: 0;
+}
+
+.editor-bpmn__viewer svg {
+  display: block;
+}
+
 /* Card 26: the language picker sits on the bar above the code block (the
    bar layout itself is the shared .page-content rule in content.css — the
    editor root carries both classes). */

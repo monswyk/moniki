@@ -19,6 +19,7 @@ import { PanelMenu, shouldShowPanelMenu } from './panel-menu';
 import { StatusNodeView } from './status-node-view';
 import { TocNodeView } from './toc-node-view';
 import { MermaidNodeView } from './mermaid-node-view';
+import { BpmnNodeView } from './bpmn-node-view';
 import { CodeBlockNodeView } from './code-block-node-view';
 import { BlockDragHandle } from './block-drag';
 import { ColumnsMenu, shouldShowColumnsMenu } from './columns-menu';
@@ -133,6 +134,9 @@ export function pageEditorExtensions(
       // the split editor, the code block the language picker.
       tocNodeView: ReactNodeViewRenderer(TocNodeView),
       mermaidNodeView: ReactNodeViewRenderer(MermaidNodeView),
+      // Card D7: the bpmn node renders the bpmn-js viewer plus the split
+      // source editor with debounced server validation.
+      bpmnNodeView: ReactNodeViewRenderer(BpmnNodeView),
       codeBlockNodeView: ReactNodeViewRenderer(CodeBlockNodeView),
       // Card U3: the empty-column placeholder of the two columns block.
       columnsNodeView: ReactNodeViewRenderer(ColumnsNodeView),

@@ -534,6 +534,26 @@
   margin: 0;
 }
 
+/* Card D7: the read-view diagram box - full content width, height clamped so
+   a large pool stays a block instead of taking over the page; the fit is the
+   viewer's own 'fit-viewport' call. */
+.page-content .editor-bpmn__canvas {
+  position: relative;
+  height: clamp(160px, 40vh, 480px);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.editor-bpmn__error {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  margin: 0;
+}
+
 /* Card 26: the read view's code block carries a small copy button on the
    bar above the dark block. */
 .page-content .editor-code__bar {

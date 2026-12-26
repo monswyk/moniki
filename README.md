@@ -153,3 +153,9 @@ created only from release-ready `main`.
 ## License
 
 [MIT](LICENSE)
+
+BPMN rendering uses bpmn-js, provided under the bpmn.io license (MIT text
+plus one condition): the bpmn.io watermark and link shown inside rendered
+diagrams stay unchanged, fully visible and not overlapped — no Moniki style
+may hide or restyle it in any theme or width (see the `LICENSE` file of the
+bpmn-js package).
