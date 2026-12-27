@@ -11,9 +11,11 @@ import type { FontComboId } from '../../shared/preferences/schema';
  * that is actually shown: the app-wide sync (App.tsx `FontSync`) loads just
  * the active one, the settings picker additionally loads all ten for its
  * thumbnails while the page is open. Applying a combination writes the four
- * CSS variables `--font-heading`, `--font-body`, `--heading-weight` and
- * `--heading-transform` on `<html>`; tokens.css carries the defaults of the
- * default combination (`moniki`, Inter).
+ * content-scope CSS variables `--content-font-heading`,
+ * `--content-font-body`, `--content-heading-weight` and
+ * `--content-heading-transform` on `<html>` — card E3: only the page
+ * content scope consumes them, the UI stays fixed Inter; tokens.css carries
+ * the defaults of the default combination (`moniki`, Inter).
  */
 export interface FontCombo {
   id: FontComboId;
@@ -197,20 +199,22 @@ export function loadAllFontCombos(): Promise<void> {
   return Promise.all(FONT_COMBOS.map((combo) => loadFontCombo(combo.id))).then(() => undefined);
 }
 
-/** Paints a combination app-wide: the four CSS variables on `<html>` plus
- * its @font-face CSS. Unknown ids (the stored `fontCombo` is a validated
- * string and may hold a `custom:<id>` whose data is not at hand) leave the
- * current picture untouched. `combos` may extend the registry with custom
- * combinations (card U10) whose entries are built from the API data. */
+/** Paints a combination's picture for the page content scope: the four
+ * `--content-*` variables on `<html>` (consumed only by the content scope,
+ * card E3) plus its @font-face CSS. Unknown ids (the stored `fontCombo` is
+ * a validated string and may hold a `custom:<id>` whose data is not at
+ * hand) leave the current picture untouched. `combos` may extend the
+ * registry with custom combinations (card U10) whose entries are built
+ * from the API data. */
 export function applyFontCombo(id: string, combos: readonly FontCombo[] = FONT_COMBOS): void {
   const combo = combos.find((candidate) => candidate.id === id);
   if (combo === undefined) {
     return;
   }
   const style = document.documentElement.style;
-  style.setProperty('--font-heading', combo.headingFamily);
-  style.setProperty('--font-body', combo.bodyFamily);
-  style.setProperty('--heading-weight', String(combo.headingWeight));
-  style.setProperty('--heading-transform', combo.uppercaseHeadings ? 'uppercase' : 'none');
+  style.setProperty('--content-font-heading', combo.headingFamily);
+  style.setProperty('--content-font-body', combo.bodyFamily);
+  style.setProperty('--content-heading-weight', String(combo.headingWeight));
+  style.setProperty('--content-heading-transform', combo.uppercaseHeadings ? 'uppercase' : 'none');
   void loadFontCombo(id, combos);
 }

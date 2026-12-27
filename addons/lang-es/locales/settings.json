@@ -141,5 +141,19 @@
     "sessionsSignedOutOther": "Se han cerrado {{count}} sesiones más",
     "tokensHint": "El acceso programático se gestiona en «Tokens de API».",
     "tokensLink": "Tokens de API"
-  }
+  },
+  "fontSpecimenHeading": "Primeros pasos",
+  "fontSpecimenSub": "Empezar",
+  "fontSpecimenBody": "Este párrafo muestra cómo se ve el texto corrido al leer un fragmento algo más largo.",
+  "fontSpecimenList1": "Escribir la primera página",
+  "fontSpecimenList2": "Añadir títulos, listas y tablas",
+  "fontSpecimenList3": "Compartir el resultado",
+  "fontSpecimenTableHeadA": "Elemento",
+  "fontSpecimenTableHeadB": "Nota",
+  "fontSpecimenRow1A": "Celda breve",
+  "fontSpecimenRow1B": "Una línea",
+  "fontSpecimenRow2A": "Otra celda",
+  "fontSpecimenRow2B": "Sigue compacta",
+  "fontSpecimenCodeLine": "El [[code]] en línea mantiene la fuente monoespaciada.",
+  "fontSpecimenCode": "note = true"
 }

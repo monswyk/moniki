@@ -49,8 +49,9 @@ function LanguageSync() {
 }
 
 /**
- * Keeps the font combination in sync (cards U9/U10): the effective
- * `fontCombo` gets its four CSS variables on `<html>` and loads exactly its
+ * Keeps the font combination in sync (cards U9/U10/E3): the effective
+ * `fontCombo` gets its four `--content-*` CSS variables on `<html>` (page
+ * content scope only — the UI stays Inter) and loads exactly its
  * own @font-face CSS — never the CSS of the other combinations (only the
  * font picker preloads all ten, and only while it is open). A stored
  * `custom:<id>` resolves through `fonts.list`; if the combination is gone

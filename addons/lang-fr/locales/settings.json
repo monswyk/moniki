@@ -141,5 +141,19 @@
     "sessionsSignedOutOther": "{{count}} autres sessions ont été déconnectées",
     "tokensHint": "L'accès programmatique se gère sous « Tokens d'API ».",
     "tokensLink": "Tokens d'API"
-  }
+  },
+  "fontSpecimenHeading": "Démarrage",
+  "fontSpecimenSub": "Premiers pas",
+  "fontSpecimenBody": "Ce paragraphe montre à quoi ressemble le texte courant à la lecture d'un passage un peu plus long.",
+  "fontSpecimenList1": "Écrire la première page",
+  "fontSpecimenList2": "Ajouter titres, listes et tableaux",
+  "fontSpecimenList3": "Partager le résultat",
+  "fontSpecimenTableHeadA": "Élément",
+  "fontSpecimenTableHeadB": "Note",
+  "fontSpecimenRow1A": "Cellule courte",
+  "fontSpecimenRow1B": "Une ligne",
+  "fontSpecimenRow2A": "Autre cellule",
+  "fontSpecimenRow2B": "Reste compacte",
+  "fontSpecimenCodeLine": "Le [[code]] en ligne garde la police à chasse fixe.",
+  "fontSpecimenCode": "note = true"
 }

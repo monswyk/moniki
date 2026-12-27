@@ -385,6 +385,44 @@
   margin: 0;
 }
 
+/* Neutral specimen extras (card E3): list, small table and inline code in
+   the combination's picture; code always stays on --font-mono. */
+.font-preview__list {
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.65;
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+
+.font-preview__table {
+  border-collapse: collapse;
+  color: var(--text);
+  font-size: 14px;
+  margin: 10px 0 0;
+  align-self: flex-start;
+}
+
+.font-preview__table th,
+.font-preview__table td {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  text-align: left;
+}
+
+.font-preview__table th {
+  font-weight: 600;
+}
+
+.font-preview__code {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 1px 5px;
+}
+
 /* -------------------------------------------------------------------------
    «Eigene Kombination» (Fonts.dc.html lower section, card U10): the section
    is a direct child of the settings main column (gap 28 px), its two cards

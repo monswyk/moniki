@@ -141,5 +141,19 @@
     "sessionsSignedOutOther": "{{count}} andere Sitzungen abgemeldet",
     "tokensHint": "Programmzugriff verwalten Sie unter «API-Tokens».",
     "tokensLink": "API-Tokens"
-  }
+  },
+  "fontSpecimenHeading": "Loslegen",
+  "fontSpecimenSub": "Erste Schritte",
+  "fontSpecimenBody": "Dieser Absatz zeigt, wie Fliesstext beim Lesen eines längeren Abschnitts aussieht.",
+  "fontSpecimenList1": "Die erste Seite schreiben",
+  "fontSpecimenList2": "Überschriften, Listen und Tabellen einfügen",
+  "fontSpecimenList3": "Das Ergebnis teilen",
+  "fontSpecimenTableHeadA": "Element",
+  "fontSpecimenTableHeadB": "Notiz",
+  "fontSpecimenRow1A": "Kurze Zelle",
+  "fontSpecimenRow1B": "Eine Zeile",
+  "fontSpecimenRow2A": "Weitere Zelle",
+  "fontSpecimenRow2B": "Bleibt kompakt",
+  "fontSpecimenCodeLine": "Inline-[[code]] bleibt in der Monospace-Schrift.",
+  "fontSpecimenCode": "note = true"
 }

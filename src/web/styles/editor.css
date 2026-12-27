@@ -19,6 +19,26 @@
 /* Persistent formatting toolbar (U7, Editor.dc.html): 48 px bar on `side`
    above the editing surface — block-type select, hairline separator and
    32 px icon buttons. Stays pinned while the document scrolls. */
+/* Card E3: the editor's UI chrome (top bar, bubble/table/panel menus,
+   image controls, slash menu) lives inside the content container, but it
+   is UI — it always stays Inter, never the selected combination. Only the
+   document itself (headings, paragraphs, lists, tables, quotes, captions)
+   follows the combination. */
+.page-content .editor-topbar,
+.page-content .editor-topbar *,
+.page-content .bubble-toolbar,
+.page-content .bubble-toolbar *,
+.page-content .table-menu,
+.page-content .table-menu *,
+.page-content .panel-menu,
+.page-content .panel-menu *,
+.page-content .editor-image-view__toolbar,
+.page-content .editor-image-view__toolbar *,
+.page-content .slash-menu,
+.page-content .slash-menu * {
+  font-family: var(--font-sans);
+}
+
 .editor-topbar {
   position: sticky;
   top: 0;
@@ -352,9 +372,11 @@
   border-radius: var(--radius-sm);
   background: var(--panel);
   color: var(--text);
+  font-family: var(--content-font-heading);
   font-size: var(--font-size-2xl, 1.5rem);
   font-weight: 600;
   padding: var(--space-1) var(--space-2);
+  text-transform: var(--content-heading-transform);
 }
 
 .page-editor-actions {

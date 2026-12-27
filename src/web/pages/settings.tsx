@@ -575,13 +575,60 @@ export function FontsPage() {
               name: currentCustom?.name ?? t(`settings:fontName.${current.id}`),
             })}
           </p>
-          <h2 style={comboHeadingStyle(current)}>{t('settings:fontSpecimenTitle')}</h2>
+          <h2 style={comboHeadingStyle(current)}>{t('settings:fontSpecimenHeading')}</h2>
+          <h3 style={comboHeadingStyle(current)}>{t('settings:fontSpecimenSub')}</h3>
           <p className="font-preview__text" style={comboBodyStyle(current)}>
             {t('settings:fontSpecimenBody')}
           </p>
-          <h3 style={comboHeadingStyle(current)}>{t('settings:fontSpecimenSub')}</h3>
-          <p className="font-preview__text" style={comboBodyStyle(current)}>
-            {t('settings:fontSpecimenBody2')}
+          {/* Neutral specimen (card E3): heading, subheading, paragraph,
+              list, table and inline code — no product, company or
+              technology names in any language. */}
+          <ul
+            className="font-preview__list"
+            data-testid="font-preview-list"
+            style={comboBodyStyle(current)}
+          >
+            <li>{t('settings:fontSpecimenList1')}</li>
+            <li>{t('settings:fontSpecimenList2')}</li>
+            <li>{t('settings:fontSpecimenList3')}</li>
+          </ul>
+          <table
+            className="font-preview__table"
+            data-testid="font-preview-table"
+            style={comboBodyStyle(current)}
+          >
+            <thead>
+              <tr>
+                <th>{t('settings:fontSpecimenTableHeadA')}</th>
+                <th>{t('settings:fontSpecimenTableHeadB')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{t('settings:fontSpecimenRow1A')}</td>
+                <td>{t('settings:fontSpecimenRow1B')}</td>
+              </tr>
+              <tr>
+                <td>{t('settings:fontSpecimenRow2A')}</td>
+                <td>{t('settings:fontSpecimenRow2B')}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p
+            className="font-preview__text"
+            data-testid="font-preview-code-line"
+            style={comboBodyStyle(current)}
+          >
+            {t('settings:fontSpecimenCodeLine')
+              .split('[[code]]')
+              .map((part, index) => (
+                <span key={index}>
+                  {index > 0 && (
+                    <code className="font-preview__code">{t('settings:fontSpecimenCode')}</code>
+                  )}
+                  {part}
+                </span>
+              ))}
           </p>
         </aside>
       </div>

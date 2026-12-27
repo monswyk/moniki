@@ -3,6 +3,9 @@
    instance in the same wrapper. */
 
 .page-content {
+  /* Content scope (card E3): only here — and on the page title rules —
+     the selected font combination's --content-* variables are consumed. */
+  font-family: var(--content-font-body);
   line-height: var(--line-height-body);
   color: var(--text);
 }
@@ -17,16 +20,29 @@
   margin-top: var(--space-5);
 }
 
-/* Page.dc.html: content headings are 700 with tightened tracking and keep
-   the body line-height (1.65) — the screen declares no separate heading
-   line-height. h2 measures 24 px with 12 px above; the document h1 sits one
-   step above it (README §Type scale is silent about in-document h1). */
+/* Content headings follow the selected combination (card E3): family,
+   weight and case come from the --content-* variables (defaults: Inter,
+   700, none — the `moniki` combination). */
+.page-content h1,
+.page-content h2,
+.page-content h3,
+.page-content h4,
+.page-content h5,
+.page-content h6 {
+  font-family: var(--content-font-heading);
+  font-weight: var(--content-heading-weight);
+  text-transform: var(--content-heading-transform);
+}
+
+/* Page.dc.html: content headings keep the body line-height (1.65) — the
+   screen declares no separate heading line-height. h2 measures 24 px with
+   12 px above; the document h1 sits one step above it (README §Type scale
+   is silent about in-document h1). */
 .page-content h1,
 .page-content h2,
 .page-content h3,
 .page-content h4 {
   line-height: inherit;
-  font-weight: 700;
   scroll-margin-top: var(--font-size-xl);
 }
 

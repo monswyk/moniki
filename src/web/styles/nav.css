@@ -1015,11 +1015,13 @@
 
 .page-read__title {
   color: var(--text);
+  font-family: var(--content-font-heading);
   font-size: var(--font-size-3xl);
-  font-weight: 700;
+  font-weight: var(--content-heading-weight);
   letter-spacing: -0.025em;
   line-height: 1.15;
   margin: 0;
+  text-transform: var(--content-heading-transform);
 }
 
 /* «Version n · zuletzt geändert … von …» — the screen pulls it 8 px toward

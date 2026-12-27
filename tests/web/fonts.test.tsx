@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Mock } from 'vitest';
 import { describe, expect, it, vi } from 'vitest';
@@ -133,13 +135,13 @@ describe('combination registry (README §Font combinations)', () => {
   });
 });
 
-describe('applyFontCombo', () => {
-  it('sets the four CSS variables on <html> and loads only its own faces', async () => {
+describe('applyFontCombo (content scope, card E3)', () => {
+  it('sets the four --content-* variables on <html> and loads only its own faces', async () => {
     for (const name of [
-      '--font-heading',
-      '--font-body',
-      '--heading-weight',
-      '--heading-transform',
+      '--content-font-heading',
+      '--content-font-body',
+      '--content-heading-weight',
+      '--content-heading-transform',
     ]) {
       document.documentElement.style.removeProperty(name);
     }
@@ -147,10 +149,20 @@ describe('applyFontCombo', () => {
 
     applyFontCombo('plakativ');
 
-    expect(htmlVar('--font-heading')).toBe("'Bebas Neue', sans-serif");
-    expect(htmlVar('--font-body')).toBe("'Montserrat', sans-serif");
-    expect(htmlVar('--heading-weight')).toBe('400');
-    expect(htmlVar('--heading-transform')).toBe('uppercase');
+    expect(htmlVar('--content-font-heading')).toBe("'Bebas Neue', sans-serif");
+    expect(htmlVar('--content-font-body')).toBe("'Montserrat', sans-serif");
+    expect(htmlVar('--content-heading-weight')).toBe('400');
+    expect(htmlVar('--content-heading-transform')).toBe('uppercase');
+    // The UI font never follows the combination: no root-level override of
+    // the old app-wide variables (they no longer exist at all).
+    for (const name of [
+      '--font-heading',
+      '--font-body',
+      '--heading-weight',
+      '--heading-transform',
+    ]) {
+      expect(htmlVar(name)).toBe('');
+    }
     await waitFor(() => {
       expect(loadedCss.slice(before)).toEqual(['bebas-neue/400', 'montserrat/400']);
     });
@@ -161,7 +173,7 @@ describe('applyFontCombo', () => {
 
     applyFontCombo('custom:some-family');
 
-    expect(htmlVar('--font-heading')).toBe("'Bebas Neue', sans-serif");
+    expect(htmlVar('--content-font-heading')).toBe("'Bebas Neue', sans-serif");
     await Promise.resolve();
     expect(loadedCss.slice(before)).toEqual([]);
   });
@@ -192,16 +204,34 @@ describe('fonts page (Fonts.dc.html, upper part)', () => {
       'false',
     );
     expect(screen.getByText('Preview · Moniki')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 2, name: 'Deployment on Unraid' })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 3, name: 'First start' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Getting started' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: 'First steps' })).toBeTruthy();
     expect(
       screen.getByText(
-        'Moniki runs as a single container. The database sits on an existing PostgreSQL server; Moniki creates it itself on first start.',
+        'This paragraph shows how body text looks when you read a little longer passage of it.',
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByText('The log shows the migrations and the first admin that was created.'),
-    ).toBeTruthy();
+    // Neutral specimen (card E3): list, table and inline code — and no
+    // product, company or technology name anywhere in the specimen text.
+    const specimen = screen.getByTestId('font-preview-list').textContent ?? '';
+    expect(specimen).toContain('Write the first page');
+    expect(specimen).toContain('Add headings, lists and tables');
+    expect(specimen).toContain('Share the result');
+    const table = screen.getByTestId('font-preview-table').textContent ?? '';
+    expect(table).toContain('Item');
+    expect(table).toContain('Stays compact');
+    const codeLine = screen.getByTestId('font-preview-code-line');
+    expect(codeLine.querySelector('code')?.textContent).toBe('note = true');
+    const previewText = [
+      screen.getByRole('heading', { level: 2, name: 'Getting started' }).textContent,
+      screen.getByRole('heading', { level: 3, name: 'First steps' }).textContent,
+      specimen,
+      table,
+      codeLine.textContent,
+    ].join(' ');
+    for (const banned of ['Moniki', 'Unraid', 'PostgreSQL']) {
+      expect(previewText.includes(banned), `specimen contains ${banned}`).toBe(false);
+    }
 
     // Thumbnails show the real faces, so the open picker loads all ten
     // combinations: the 14 @fontsource sheets plus the Cooper Hewitt sheet
@@ -213,11 +243,12 @@ describe('fonts page (Fonts.dc.html, upper part)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Zeitung/ }));
 
-    // Applied synchronously on <html> and saved through preferences.update.
-    expect(htmlVar('--font-heading')).toBe("'Merriweather', serif");
-    expect(htmlVar('--font-body')).toBe("'Merriweather', serif");
-    expect(htmlVar('--heading-weight')).toBe('700');
-    expect(htmlVar('--heading-transform')).toBe('none');
+    // Applied synchronously on <html> (content variables) and saved through
+    // preferences.update.
+    expect(htmlVar('--content-font-heading')).toBe("'Merriweather', serif");
+    expect(htmlVar('--content-font-body')).toBe("'Merriweather', serif");
+    expect(htmlVar('--content-heading-weight')).toBe('700');
+    expect(htmlVar('--content-heading-transform')).toBe('none');
     await waitFor(() => {
       expect(putBodies(fetchMock, '/api/me/preferences')).toEqual([{ fontCombo: 'zeitung' }]);
     });
@@ -229,7 +260,7 @@ describe('fonts page (Fonts.dc.html, upper part)', () => {
     expect(screen.getByRole('button', { name: /Moniki/ }).getAttribute('aria-pressed')).toBe(
       'false',
     );
-    const h2 = screen.getByRole('heading', { level: 2, name: 'Deployment on Unraid' });
+    const h2 = screen.getByRole('heading', { level: 2, name: 'Getting started' });
     // jsdom normalizes the quotes when it re-parses the inline style.
     expect((h2 as HTMLElement).style.fontFamily).toBe('Merriweather, serif');
   });
@@ -469,15 +500,80 @@ describe('custom combination cards (Fonts.dc.html lower part, card U10)', () => 
     });
     // Faces resolve first, then the variables land on <html>.
     await waitFor(() => {
-      expect(htmlVar('--font-heading')).toBe("'moniki-custom-cf-1-heading'");
+      expect(htmlVar('--content-font-heading')).toBe("'moniki-custom-cf-1-heading'");
     });
-    expect(htmlVar('--font-body')).toBe("'moniki-custom-cf-1-body'");
-    expect(htmlVar('--heading-weight')).toBe('700');
+    expect(htmlVar('--content-font-body')).toBe("'moniki-custom-cf-1-body'");
+    expect(htmlVar('--content-heading-weight')).toBe('700');
     expect(tile.getAttribute('aria-pressed')).toBe('true');
     // The css came from this instance — a <style> element, no Google request.
     expect(document.querySelector('style[data-custom-font="cf-1"]')).not.toBeNull();
     expect(fetchMock.mock.calls.some((entry) => String(entry[0]).includes('googleapis'))).toBe(
       false,
     );
+  });
+});
+
+/**
+ * CSS contract (card E3): the combination picture may only be consumed
+ * inside the page content scope. The test parses the shipped stylesheets
+ * rather than trusting comments — every rule that reads a --content-*
+ * variable must sit in a content-scope selector, and the removed app-wide
+ * font variables must never come back. (The cascade itself is proven by
+ * the Chromium e2e in tests/e2e/fonts-e3.test.ts.)
+ */
+const STYLES_DIR = join(process.cwd(), 'src', 'web', 'styles');
+
+function cssRules(file: string): { selector: string; body: string }[] {
+  const raw = readFileSync(join(STYLES_DIR, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules: { selector: string; body: string }[] = [];
+  for (const match of raw.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    rules.push({
+      selector: (match[1] ?? '').trim().replace(/\s+/g, ' '),
+      body: match[2] ?? '',
+    });
+  }
+  return rules;
+}
+
+describe('content scope contract (card E3)', () => {
+  const CONTENT_SCOPES = ['.page-content', '.page-read__title', '.page-title-input'];
+  const cssFiles = readdirSync(STYLES_DIR).filter((name) => name.endsWith('.css'));
+
+  it('the --content-* variables are consumed only on the page content container', () => {
+    let consumers = 0;
+    for (const file of cssFiles) {
+      for (const rule of cssRules(file)) {
+        if (!rule.body.includes('var(--content-')) {
+          continue;
+        }
+        consumers += 1;
+        const scoped = CONTENT_SCOPES.some((scope) => rule.selector.includes(scope));
+        expect(scoped, `${file}: ${rule.selector} must not consume --content-*`).toBe(true);
+      }
+    }
+    expect(consumers).toBeGreaterThan(0);
+  });
+
+  it('the removed app-wide font variables never appear in any stylesheet', () => {
+    const banned = ['--font-heading', '--font-body', '--heading-weight', '--heading-transform'];
+    for (const file of cssFiles) {
+      const raw = readFileSync(join(STYLES_DIR, file), 'utf8');
+      for (const token of banned) {
+        expect(raw.includes(token), `${file} still mentions ${token}`).toBe(false);
+      }
+    }
+  });
+
+  it('tokens.css keeps the content defaults on Inter and the UI base is fixed', () => {
+    const root = cssRules('tokens.css').find((rule) => rule.selector === ':root');
+    expect(root?.body).toContain('--content-font-heading: var(--font-sans)');
+    expect(root?.body).toContain('--content-font-body: var(--font-sans)');
+    const base = cssRules('base.css');
+    const body = base.find((rule) => rule.selector === 'body');
+    expect(body?.body).toContain('font-family: var(--font-sans)');
+    const headings = base.find((rule) => rule.selector.replace(/,\s*/g, ',').endsWith('h6'));
+    expect(headings?.body).toContain('font-family: var(--font-sans)');
+    expect(headings?.body).toContain('font-weight: 700');
+    expect(headings?.body).not.toContain('text-transform');
   });
 });

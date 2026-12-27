@@ -80,7 +80,7 @@ describe('app-wide font sync', () => {
       expect(loadedCss).toEqual(['lora/700', 'lora/400']);
     });
     await waitFor(() => {
-      expect(document.documentElement.style.getPropertyValue('--font-heading')).toBe(
+      expect(document.documentElement.style.getPropertyValue('--content-font-heading')).toBe(
         "'Lora', serif",
       );
     });
@@ -94,7 +94,7 @@ describe('app-wide font sync', () => {
     await waitFor(() => {
       expect(loadedCss.slice(before)).toEqual(['cooper-hewitt']);
     });
-    expect(document.documentElement.style.getPropertyValue('--font-body')).toBe(
+    expect(document.documentElement.style.getPropertyValue('--content-font-body')).toBe(
       "'Cooper Hewitt', sans-serif",
     );
   });
