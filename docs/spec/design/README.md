@@ -1,4 +1,4 @@
-# Moniki – binding UI design (approved 14.12.2026)
+# Moniki – binding UI design (approved 14.12.2026; Editor, About, MCP and API approved 27.12.2026)
 
 This folder is the **binding visual reference** for every UI card. Build the UI so that it matches these screens 100 % visually (layout, spacing, sizes, colours, typography, states). Where a screen and the text spec disagree, the screen wins. Do not invent extra UI elements.
 
@@ -9,13 +9,17 @@ This folder is the **binding visual reference** for every UI card. Build the UI 
 | `screens/Main.dc.html` | Brand: logo mark, wordmark light/dark, app icon, favicon, fonts |
 | `screens/Login.dc.html` | Login |
 | `screens/Overview.dc.html` | Project overview: books as tiles (tiles/list toggle) |
-| `screens/Page.dc.html` | Read a page: header, navigation tree, content, right sidebar (TOC, backlinks, comments) – theme "Moniki hell" |
-| `screens/Editor.dc.html` | Edit a page: toolbar, bubble menu, slash menu, presence, collaborator caret – theme "Moniki dunkel" |
+| `screens/Page.dc.html` | Superseded for the page layout by `Editor.dc.html`; still valid for content block styles. Read a page: header, navigation tree, content, right sidebar (TOC, backlinks, comments) – theme "Moniki hell" |
+| `screens/Editor.dc.html`, `screens/EditorLight.dc.html` | **Page screen (27.12.2026)**, dark and light; the light one shows the tenant menu open. Replaces the page layout of `Page.dc.html` |
+| `screens/About.dc.html`, `screens/AboutLight.dc.html` | Settings › About: version, running instance, tech stack (27.12.2026) |
+| `screens/Mcp.dc.html`, `screens/McpLight.dc.html` | Settings › MCP and API: tenant switch, tokens, client connection (27.12.2026); replaces "API tokens" |
 | `screens/Versions.dc.html` | Version list and block diff, restore |
 | `screens/Admin.dc.html` | Settings › Benutzer und Gruppen |
 | `screens/Themes.dc.html` | Settings › Darstellung: 8 themes, follow system |
 | `screens/Fonts.dc.html` | Settings › Schriften: 10 font combinations, custom upload, Google Fonts import |
 | `screens/Tenants.dc.html` | Settings › Instanz › Mandanten: tenant list and "Mandant anlegen" dialog (instance admins only) |
+| `screens/VaultDoc.dc.html`, `VaultDrag.dc.html`, `VaultDrop.dc.html`, `VaultSettings.dc.html` | Vaults (approved 27.12.2026): document, dragging across the divider, copy or move, settings. Come into the repo with card V1 |
+| `png/*.png` | Rendered images of the screens of 27.12.2026 at 1440 px width (scale 1), for visual comparison. For exact measures and colours the `.dc.html` source wins |
 | `assets/logo-mark.svg` | Logo mark (app icon source, 512 px) |
 | `assets/favicon-32.svg`, `assets/favicon-16.svg` | Favicons (16 px is simplified on purpose) |
 | `assets/cooper-hewitt-*.woff2` | Cooper Hewitt (OFL-1.1) for the "Technisch" combination |
@@ -67,6 +71,15 @@ Primary buttons are **inverted**: fill = `text`, label = `panel` (light: Ink but
 | `technisch` | Technisch | Cooper Hewitt 700 | Cooper Hewitt 400 | files in `assets/` |
 
 All fonts are self-hosted (OFL or Apache licence; npm `@fontsource/*` packages); the app never requests fonts from external hosts at runtime. Custom combinations: upload `.woff2/.woff/.ttf` for heading, body, optional code (with the embedding-rights checkbox), or enter Google Fonts family names – the server downloads the files once and serves them itself. Admins can make a custom combination available to the whole tenant.
+
+## Page screen (27.12.2026, overrides older page layout rules)
+
+- App header, left to right: navigation toggle, wordmark; right-aligned: search 320 px, tenant selector, theme toggle (moon icon, 36 px, unchanged behaviour), avatar. The tenant selector opens a dropdown menu (248 px, right-aligned to the button) and never navigates to a separate page. The current tenant is marked with a check.
+- Page bar directly below the app header (min 52 px, `panel`, bottom hairline, 24 px side padding): breadcrumb left; right: connection dot with state, "Last changed <when> by <name>", Versions with number, publish switch. When space is short the right group wraps to a second row.
+- Toolbar docked directly below the page bar (`panel`, bottom hairline, 6 px / 24 px padding), left-aligned with the breadcrumb, sticky while scrolling. Hidden for viewers.
+- Document: rounded surface (`panel`, radius 16, 1 px `border`, soft shadow) on `bg`, 24 px distance on all sides, no max width, inner padding 56 px top, 64 px sides, 80 px bottom; fills the height on short pages.
+- Title 36/700 without a frame; no status, version or author line inside the document.
+- Block hover: soft background, "+" and drag grip left of the block, inside the document surface.
 
 ## Layout and sizes
 

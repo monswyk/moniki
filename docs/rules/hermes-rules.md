@@ -34,7 +34,7 @@ q. The Hermes host has an offline backup every Wednesday at 06:00 (short downtim
 ## Finish
 r. Report (German): what was done, changed files, test result (count), commit hash, version, decisions, contradictions, open points. Then `kanban_request_review`. Do not create follow-up cards.
 
-s) UI work: docs/spec/design/ is binding (approved 14.12.2026). Read docs/spec/design/README.md and only the screen file(s) the card names. The result must match the screen 100 % visually. Do not add UI elements that are not in the screens. Julius Sans One only for the wordmark.
+s) UI work: docs/spec/design/ is binding (approved 14.12.2026; page screen, About and MCP and API approved 27.12.2026). Read docs/spec/design/README.md and only the screen file(s) the card names. The result must match the screen 100 % visually. Do not add UI elements that are not in the screens. Julius Sans One only for the wordmark. Comparison rule (27.12.2026): every UI card compares its own screenshots with the rendered image of the screen in docs/spec/design/png/ at the same viewport size (Editor 1440x900, About 1440x1080, Mcp 1440x1180). If the model cannot read images, it compares measures and colours from the `.dc.html` source with getBoundingClientRect/getComputedStyle and says so in the report. Texts and numbers in the images are samples, not a reference.
 
 t) docs/spec/10-lightweight-ux.md (19.12.2026) overrides docs/spec/design/ and all older spec text wherever they differ. For UI cards rule s then applies only to visual style (colours, typography, spacing, radii); elements spec 10 adds or removes are added or removed.
 

@@ -66,6 +66,11 @@ Missing required values: start aborts with a clear English message.
 - `GET /healthz` → `{status, version, commit}`
 - `GET /readyz` → 200 if DB reachable, else 503
 
+## About
+- The settings page "About" (screens `About.dc.html` / `AboutLight.dc.html`, approved 27.12.2026): version and stack are visible to every signed-in user.
+- Instance values — Node.js version, database, memory, uptime — and the MCP state tile are shown to instance admins only.
+- Stack versions are collected at build time (like `src/server/version.ts`), never typed by hand.
+
 ## Delivery
 - Docker image `ghcr.io/monswyk/moniki:<version>` and `latest`, multi-stage, non-root, Node slim, amd64 + arm64, < 250 MB.
 - `compose.yaml`: service `moniki` + `postgres:15`, volume for `/data`, values from `.env`.

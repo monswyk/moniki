@@ -1,4 +1,4 @@
-# 10 Lightweight UX (binding, 19.12.2026; §8 added 21.12.2026, card B2; §5 rewritten 21.12.2026, card B3)
+# 10 Lightweight UX (binding, 19.12.2026; §8 added 21.12.2026, card B2; §5 rewritten 21.12.2026, card B3; §9 and §10 added 27.12.2026, card F1)
 
 Goal: lightweight, mouse-first. Structure is edited ONLY in the left tree. The right side edits ONLY content. No forms for structure.
 
@@ -52,3 +52,17 @@ Create dialogs for all object kinds; create buttons in the content area; Edit/Do
 
 - The logo/wordmark in the header is a link to the home page: the start page of the current tenant, the same target a login lands on (`/t/<tenantKey>`; the tenant picker when the session has no tenant selected). It works on every route, including all settings pages (the settings header wordmark carries it too).
 - The page content — read view and in-place editing (title, blocks, tables, images) and the book/chapter overview content — uses the full width of the content column; there is no fixed reading max-width. The inner padding of the column stays; the left tree and the header keep their measures.
+
+## 9 Page screen and header (27.12.2026, card F1)
+
+The page screen approved on 27.12.2026 (`design/screens/Editor.dc.html` and `EditorLight.dc.html`) is the binding page layout. Its details are defined in `design/README.md`, section "Page screen". Summary: app header with navigation toggle and wordmark on the left, right-aligned search (320 px), tenant selector, theme toggle and avatar; the tenant selector opens a dropdown menu and never navigates to a separate page. Directly below it the page bar with breadcrumb on the left and, on the right, connection dot with state, "Last changed <when> by <name>", Versions with number and the publish switch. The editor toolbar docks below the page bar, sticky while scrolling, hidden for viewers. The document is one rounded panel surface on `bg` at full width; title 36/700 without a frame, no status, version or author line inside the document.
+
+Rule: the screens of 27.12.2026 override older text in `09-ui-design.md`, in this file and in `Page.dc.html` wherever they describe the page layout; `Page.dc.html` stays valid for content block styles. Everything else in this spec stays valid unchanged: structure is edited only in the tree (§1–3), pages are always editable in place (§4), objects move as tiles with a 3 s press (§5), content uses the full width (§8).
+
+## 10 Functions not drawn in the screens (27.12.2026, card F1)
+
+Existing functions stay even where a screen does not show them. Positions agreed on 27.12.2026:
+
+- Theme toggle: stays as today — a moon icon button in the header between the tenant selector and the avatar (it is drawn in the screens of 27.12.2026; behaviour unchanged).
+- Presence: the presence avatars of other editors on the same page stand in the page bar to the left of the connection state.
+- Right panel toggle: stays, shown only when a right panel exists for the current view (TOC, backlinks, comments).

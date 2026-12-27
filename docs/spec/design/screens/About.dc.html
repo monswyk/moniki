@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Settings, About</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&family=Julius+Sans+One&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#13223a}
+a{color:#6aa1ff;text-decoration:none}a:hover{color:#9cc0ff}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0 !important}
+</style>
+</helmet>
+<div style="min-height: 1080px; font-family: Inter, system-ui, sans-serif; color: #f4f6fa; background: #13223a; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid #253a5c; background: #0f1b2d">
+    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="24" fill="#7AC943"></rect>
+        <path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path>
+        <path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path>
+      </svg>
+    <span style="font-family: 'Julius Sans One', sans-serif; font-size: 14px; letter-spacing: 0.12em">MONIKI</span>
+    <span style="color: #9fb0c8; font-size: 14px">/ Settings</span>
+  </header>
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <nav aria-label="Settings" style="flex: 0 1 240px; min-width: 0; padding: 20px 12px; box-sizing: border-box; background: #0f1b2d; border-right: 1px solid #253a5c; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">My account</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Appearance</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Fonts</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Language</a>
+      <a href="Mcp.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">MCP and API</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #9fb0c8">TENANT</p>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Users and groups</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Default theme and font</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Backup</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #9fb0c8">INSTANCE</p>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Tenants</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #9fb0c8">MONIKI</p>
+      <a href="About.dc.html" aria-current="page" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: #1f3352; color: #f4f6fa; font-weight: 600">About</a>
+    </nav>
+    <main style="flex: 999 1 560px; min-width: 0; padding: 36px 48px 56px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px">
+        <svg width="64" height="64" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="24" fill="#7AC943"></rect>
+        <path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path>
+        <path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path>
+      </svg>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">Moniki 0.2.13</h1>
+          <p style="margin: 0; font-size: 15px; color: #9fb0c8">Lightweight Wiki System · AGPL-3.0 License · <a href="https://github.com/monswyk/moniki">Source on GitHub</a></p>
+        </div>
+        <button type="button" style="margin-left: auto; height: 36px; padding: 0 14px; border: 1px solid #253a5c; border-radius: 9px; background: transparent; font: inherit; font-size: 14px; font-weight: 500; color: #f4f6fa; display: flex; align-items: center; gap: 8px">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9fb0c8" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM15 9V4H4v11h5"></path></svg>Copy details</button>
+      </div>
+      <section aria-label="This instance" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+        <div style="padding: 16px 18px; border: 1px solid #253a5c; border-radius: 12px; background: #1a2c48; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 13px; color: #9fb0c8">Node.js</span><span style="font-size: 18px; font-weight: 600">24.x</span><span style="font-size: 13px; color: #9fb0c8">Runtime</span></div>
+        <div style="padding: 16px 18px; border: 1px solid #253a5c; border-radius: 12px; background: #1a2c48; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 13px; color: #9fb0c8">Database</span><span style="font-size: 18px; font-weight: 600">PostgreSQL 17.x</span><span style="font-size: 13px; color: #9fb0c8">Connected</span></div>
+        <div style="padding: 16px 18px; border: 1px solid #253a5c; border-radius: 12px; background: #1a2c48; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 13px; color: #9fb0c8">Memory</span><span style="font-size: 18px; font-weight: 600">142 MB</span><span style="font-size: 13px; color: #9fb0c8">Limit 512 MB</span></div>
+        <div style="padding: 16px 18px; border: 1px solid #253a5c; border-radius: 12px; background: #1a2c48; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 13px; color: #9fb0c8">Uptime</span><span style="font-size: 18px; font-weight: 600">3 d 4 h</span><span style="font-size: 13px; color: #9fb0c8">Since last restart</span></div>
+        <div style="padding: 16px 18px; border: 1px solid #253a5c; border-radius: 12px; background: #1a2c48; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 13px; color: #9fb0c8">MCP access</span><span style="font-size: 18px; font-weight: 600">Enabled</span><span style="font-size: 13px; color: #9fb0c8"><a href="Mcp.dc.html">Manage access</a></span></div>
+      </section>
+      <div style="display: flex; flex-wrap: wrap; gap: 28px 24px">
+        <div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+        <section style="display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Server</h2>
+          <table class="t" style="width: 100%; border-radius: 12px; border: 1px solid #253a5c; font-size: 14px">
+            <thead><tr><th scope="col" style="width: 56%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Component</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Version</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">License</th></tr></thead>
+            <tbody>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">Fastify</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">HTTP server and API</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">5.12.9</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">Kysely</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Database access</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">0.29.9</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">pg</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">PostgreSQL driver</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">8.23.1</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">Hocuspocus</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Live collaboration</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">4.10.0</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">MCP SDK</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Access for AI assistants</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">1.32.3</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Editor and diagrams</h2>
+          <table class="t" style="width: 100%; border-radius: 12px; border: 1px solid #253a5c; font-size: 14px">
+            <thead><tr><th scope="col" style="width: 56%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Component</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Version</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">License</th></tr></thead>
+            <tbody>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">TipTap</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Text editor</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">3.35.2</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">ProseMirror</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Document model</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">1.25.13</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">Yjs</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Simultaneous editing</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">13.6.33</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">Mermaid</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Flowcharts and UML</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">12.4.1</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">bpmn-js</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">BPMN diagrams</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">18.33.1</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">bpmn.io</td></tr>
+            </tbody>
+          </table>
+        </section>
+        </div>
+        <div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+        <section style="display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Web interface</h2>
+          <table class="t" style="width: 100%; border-radius: 12px; border: 1px solid #253a5c; font-size: 14px">
+            <thead><tr><th scope="col" style="width: 56%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Component</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Version</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">License</th></tr></thead>
+            <tbody>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">React</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">User interface</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">19.3.1</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">React Router</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Navigation</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">7.18.7</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">TanStack Query</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Data loading</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">5.108.7</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">dnd kit</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Drag and drop</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">6.3.1</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">i18next</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Translations</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">27.2.12</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Build</h2>
+          <table class="t" style="width: 100%; border-radius: 12px; border: 1px solid #253a5c; font-size: 14px">
+            <thead><tr><th scope="col" style="width: 56%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Component</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Version</th><th scope="col" style="width: 22%; padding: 10px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">License</th></tr></thead>
+            <tbody>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">TypeScript</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Programming language</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">5.9.3</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">Apache-2.0</td></tr>
+            <tr><th scope="row" style="padding: 10px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 400"><div style="font-weight: 500; color: #f4f6fa">Vite</div><div style="margin-top: 2px; font-size: 13px; color: #9fb0c8">Web bundler</div></th><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e3e8f0">7.3.8</td><td style="padding: 10px 16px; border-bottom: 1px solid #253a5c; font-size: 13px; color: #9fb0c8">MIT</td></tr>
+            </tbody>
+          </table>
+        </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

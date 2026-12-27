@@ -12,6 +12,14 @@
 - Only the bearer token authenticates `/mcp`: a session cookie alone is rejected (CSRF), missing or invalid tokens answer 401 with `WWW-Authenticate: Bearer`, and an `Origin` header must match the origin of `BASE_URL` (otherwise 403).
 - OAuth 2.1 (phase 4) for Claude.ai custom connectors: authorization server metadata (RFC 8414), protected resource metadata (RFC 9728), dynamic client registration (RFC 7591), authorization code + PKCE (S256), consent page, access + refresh tokens. Static headers are not compatible with Claude connectors.
 
+## Token access
+- Every API token carries an access level: `read` | `full`. The level is chosen when the token is created; existing tokens are `full`.
+- A `read` token can call only services that do not change data, and this applies the same way on REST, `/mcp` and `/collab`. A write attempt with a `read` token answers the same 403 as a missing permission; nothing is executed.
+
+## Settings page
+- The settings page "MCP and API" (screens `Mcp.dc.html` / `McpLight.dc.html`, approved 27.12.2026) replaces the former "API tokens" page; it shows the tenant switch, the tokens and the client connection.
+- The tenant switch `mcpEnabled` is shown to tenant admins only.
+
 ## Content format
 - AI exchange format is GitHub-flavored Markdown, converted with the same code as export/import (`src/shared/markdown/`).
 - Internal links in Markdown: `moniki://page/<id>#<anchor>`, `moniki://chapter/<id>` etc.; converted to link marks on write.
