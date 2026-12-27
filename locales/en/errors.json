@@ -6,6 +6,7 @@
   "unauthorized": "Authentication required",
   "forbidden": "Not allowed",
   "conflict": "Conflicts with the current state",
+  "emailTaken": "That email address is already in use",
   "invalidMoveTarget": "This node cannot be moved to that target",
   "tooManyAttempts": "Too many failed attempts. Try again later.",
   "fileTooLarge": "The file exceeds the upload limit.",

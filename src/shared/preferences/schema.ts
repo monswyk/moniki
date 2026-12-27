@@ -63,6 +63,20 @@ export const preferencesSchema = z.object({
 
 export type Preferences = z.infer<typeof preferencesSchema>;
 
+/** Input of the update services (card E2): every key may additionally be
+ * sent as `null`, which DELETES the stored key — the value then falls
+ * through to the next layer again (the "use the default" buttons of the
+ * account page need exactly this). Absent keys keep their value as before. */
+export const preferencesPatchSchema = preferencesSchema.extend({
+  theme: themeIdSchema.nullable().optional(),
+  followSystem: z.boolean().nullable().optional(),
+  lightTheme: themeIdSchema.nullable().optional(),
+  darkTheme: themeIdSchema.nullable().optional(),
+  fontCombo: fontComboSchema.nullable().optional(),
+});
+
+export type PreferencesPatch = z.infer<typeof preferencesPatchSchema>;
+
 /** Tenant-level defaults set by tenant admins; same fall-through semantics. */
 export const tenantSettingsSchema = z.object({
   defaultTheme: themeIdSchema.optional(),
@@ -136,16 +150,18 @@ export function parseStoredJson<T extends z.ZodType>(schema: T, stored: string |
   }
 }
 
-/** Merges a validated partial patch over the stored object, dropping keys
- * the client sent as `undefined` (absent means "keep", merge has no delete
- * in U3 — documented open point). */
+/** Merges a validated partial patch over the stored object. `undefined`
+ * means "keep" (absent), `null` deletes the key so the value falls through
+ * to the next layer again (card E2 closes the U3 "no delete" open point). */
 export function mergeDefined<S extends Record<string, unknown>, P extends Record<string, unknown>>(
   stored: S,
   patch: P,
 ): S & P {
   const next: Record<string, unknown> = { ...stored };
   for (const [key, value] of Object.entries(patch)) {
-    if (value !== undefined) {
+    if (value === null) {
+      delete next[key];
+    } else if (value !== undefined) {
       next[key] = value;
     }
   }

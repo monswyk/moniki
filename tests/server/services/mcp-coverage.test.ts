@@ -35,6 +35,11 @@ describe('MCP coverage', () => {
     'auth.selectTenant': 'session',
     'tokens.create': 'token creation',
     'account.changePassword': 'password',
+    // Card E2: the session list and the sign-out button are web-login
+    // security controls; agents authenticate with tokens, not sessions,
+    // and must never be able to log a human out of the browser.
+    'account.sessions': 'session security',
+    'account.signOutOthers': 'session security',
     // Card D9: microphone audio can only ever come from a browser;
     // agents write text directly.
     'speech.status': 'browser microphone input',

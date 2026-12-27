@@ -3,6 +3,7 @@ import {
   effectivePreferencesSchema,
   mergeDefined,
   parseStoredJson,
+  preferencesPatchSchema,
   preferencesSchema,
   resolveEffectivePreferences,
   tenantSettingsSchema,
@@ -103,7 +104,10 @@ export const preferencesUpdateService = defineService({
   name: 'preferences.update',
   description:
     'Updates the caller own theme/follow-system/font choices; given keys are merged over the stored ones. Returns the raw layers and the effective values.',
-  input: preferencesSchema,
+  /** Updates the caller own theme/follow-system/font choices; given keys are
+   * merged over the stored ones, `null` deletes a key again (falls through
+   * to the tenant default). Returns the raw layers and the effective values. */
+  input: preferencesPatchSchema,
   output: preferencesResponse,
   permission: { action: 'authenticated' },
   http: { method: 'PUT', path: '/api/me/preferences' },
@@ -111,7 +115,9 @@ export const preferencesUpdateService = defineService({
   handler: async (ctx, patch) => {
     const { userId } = requireUser(ctx);
     const stored = await readUserPreferences(ctx, userId);
-    const merged = mergeDefined(stored, patch);
+    // `null` values delete the stored key (card E2: "use the default");
+    // the parse keeps `merged` honestly a full `Preferences` again.
+    const merged = preferencesSchema.parse(mergeDefined(stored, patch));
     const prefs = JSON.stringify(merged);
     const updated = await ctx.db
       .updateTable('user_preferences')

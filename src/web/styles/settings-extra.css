@@ -357,3 +357,49 @@
   font-size: 12.5px;
   padding: 6px 10px;
 }
+
+/* Card E2 — «My account». Identity block: round initials avatar on the
+ * accent tint next to the two on-the-fly editable fields; the sections
+ * reuse the language/token widgets already defined above. */
+.account-identity {
+  align-items: center;
+  display: flex;
+  gap: 20px;
+}
+
+.account-avatar {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text);
+  display: inline-flex;
+  flex: none;
+  font-size: 22px;
+  font-weight: 600;
+  height: 64px;
+  justify-content: center;
+  width: 64px;
+}
+
+.account-identity__fields {
+  display: grid;
+  flex: 1;
+  gap: 16px;
+  min-width: 0;
+}
+
+.account-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-section__hint {
+  color: var(--muted);
+  margin: 0;
+}
+
+.account-sessions__table .lang-badge {
+  margin-left: 8px;
+}

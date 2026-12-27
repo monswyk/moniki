@@ -15,8 +15,10 @@ export interface AuthUser {
     email: string;
     name: string;
     isInstanceAdmin: boolean;
-    /** Present on `auth.me`; drives the UI language (docs/spec/07). */
-    locale?: string;
+    /** Present on `auth.me`; drives the UI language (docs/spec/07).
+     * `null` means "no personal choice" (card E2): the instance default,
+     * the browser language or English applies. */
+    locale?: string | null;
   };
   tenant: TenantSummary | null;
   tenants: TenantSummary[];

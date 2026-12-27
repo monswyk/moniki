@@ -25,7 +25,8 @@ interface MemberRow {
   email: string;
   name: string;
   role: 'admin' | 'user';
-  locale: string;
+  /** NULL = no personal language choice (card E2); the cell stays empty. */
+  locale: string | null;
 }
 
 interface InvitationRow {

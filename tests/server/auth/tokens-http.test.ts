@@ -155,7 +155,8 @@ describe('API tokens over HTTP', () => {
       email: 'ada@example.com',
       name: 'Test User',
       isInstanceAdmin: false,
-      locale: 'en',
+      // Card E2: seeded users have no personal locale (NULL).
+      locale: null,
     });
     expect(meBody.tenant.key).toBe('default');
 

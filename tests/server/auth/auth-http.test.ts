@@ -227,7 +227,8 @@ describe('auth HTTP flow', () => {
         email: 'ada@example.com',
         name: 'Test User',
         isInstanceAdmin: false,
-        locale: 'en',
+        // Card E2: no personal choice is NULL, not a stored 'en'.
+        locale: null,
       },
       tenant: { key: 'default', name: 'Default', role: 'admin' },
       tenants: [{ key: 'default', name: 'Default', role: 'admin' }],

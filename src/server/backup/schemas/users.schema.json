@@ -22,7 +22,7 @@
       "type": "string"
     },
     "locale": {
-      "type": "string",
+      "type": ["string", "null"],
       "maxLength": 10
     },
     "is_instance_admin": {

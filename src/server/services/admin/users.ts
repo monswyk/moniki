@@ -34,7 +34,8 @@ const memberSchema = z.object({
   email: z.string(),
   name: z.string(),
   role: z.enum(['admin', 'user']),
-  locale: z.string(),
+  /** NULL = the user has no personal language choice (card E2). */
+  locale: z.string().nullable(),
 });
 
 type MemberRow = z.infer<typeof memberSchema>;
@@ -66,7 +67,7 @@ async function memberRow(
     .executeTakeFirst();
   return row === undefined
     ? undefined
-    : { id: row.id, email: row.email, name: row.name, role: row.role, locale: row.locale };
+    : { id: row.id, email: row.email, name: row.name, role: row.role, locale: row.locale ?? null };
 }
 
 /** How many admins the tenant currently has; drives the last-admin lock. */
@@ -101,7 +102,7 @@ export const usersListService = defineService({
         email: row.email,
         name: row.name,
         role: row.role,
-        locale: row.locale,
+        locale: row.locale ?? null,
       })),
     };
   },
@@ -161,7 +162,7 @@ export const usersInviteService = defineService({
         email: normalizedEmail,
         name: existing.name,
         role,
-        locale: existing.locale,
+        locale: existing.locale ?? null,
       };
     }
 

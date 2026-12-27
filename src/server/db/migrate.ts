@@ -9,6 +9,7 @@ import { migration as customFontsMigration } from './migrations/0005_custom_font
 import { migration as invitationsMigration } from './migrations/0006_invitations.js';
 import { migration as restoreJobsMigration } from './migrations/0007_restore_jobs.js';
 import { migration as instanceSettingsMigration } from './migrations/0008_instance_settings.js';
+import { migration as userLocaleNullableMigration } from './migrations/0009_user_locale_nullable.js';
 import type { Database } from './schema.js';
 
 /** Minimal logger surface used while migrating (pino satisfies it). */
@@ -42,6 +43,7 @@ const MIGRATIONS: ReadonlyArray<{ name: string; migration: Migration }> = [
   { name: '0006_invitations', migration: invitationsMigration },
   { name: '0007_restore_jobs', migration: restoreJobsMigration },
   { name: '0008_instance_settings', migration: instanceSettingsMigration },
+  { name: '0009_user_locale_nullable', migration: userLocaleNullableMigration },
 ];
 
 /** Rethrows failures as `migration "<name>" failed: …`, preserving the cause. */

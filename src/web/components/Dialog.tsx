@@ -209,6 +209,7 @@ export function TextField({
   hint,
   autoComplete = 'off',
   error,
+  type = 'text',
 }: {
   id: string;
   label: string;
@@ -217,6 +218,8 @@ export function TextField({
   hint?: string;
   autoComplete?: string;
   error?: string;
+  /** Card E2: the account page needs password inputs in its dialog. */
+  type?: string;
 }) {
   return (
     <div className="field">
@@ -225,7 +228,7 @@ export function TextField({
       </label>
       <input
         id={id}
-        type="text"
+        type={type}
         value={value}
         autoComplete={autoComplete}
         aria-invalid={error !== undefined}

@@ -72,6 +72,8 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('errors:notFound');
     case 'conflict':
       return t('errors:conflict');
+    case 'email_taken':
+      return t('errors:emailTaken');
     case 'internal_error':
       return t('errors:internal');
     case 'invalid_credentials':

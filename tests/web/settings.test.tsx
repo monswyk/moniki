@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Mock } from 'vitest';
 import { describe, expect, it } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -137,14 +137,18 @@ describe('settings menu (role gating per Themes.dc.html/Tenants.dc.html)', () =>
     expect(document.querySelector('.settings-nav__item.is-active')).toBe(active);
   });
 
-  it('renders nothing for a route whose page is not built yet', async () => {
-    // The fonts page exists since card U9 — an unbuilt menu target now is e.g.
-    // the account page (cards U10-U12).
+  it('renders the account page and nothing for a route that has no page', async () => {
+    // Card E2 built the account page; the wildcard below it still renders
+    // nothing for paths without a page component.
     renderSettings('/settings/account', baseResponses(me('user', false), MANUAL));
 
     await screen.findByRole('link', { name: 'Appearance' });
-    const main = document.querySelector('.settings-main');
-    expect(main?.textContent).toBe('');
+    expect(await screen.findByRole('heading', { level: 1, name: 'My account' })).toBeTruthy();
+
+    cleanup();
+    renderSettings('/settings/voice', baseResponses(me('user', false), MANUAL));
+    await screen.findByRole('link', { name: 'Appearance' });
+    expect(document.querySelector('.settings-main')?.textContent).toBe('');
   });
 });
 

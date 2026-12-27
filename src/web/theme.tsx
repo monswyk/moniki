@@ -169,6 +169,14 @@ export interface ThemeController {
   toggleTheme: () => void;
   setFollowSystem: (follow: boolean) => void;
   /**
+   * Card E2 («use the default» on the account page): deletes the personal
+   * theme keys so the tenant/instance default applies again — the server
+   * answer's effective theme is painted immediately. Rejects when the
+   * server call fails; outside a logged-in provider it only resets the
+   * local preference.
+   */
+  clearThemeChoice: () => Promise<void>;
+  /**
    * Tile selection in the settings picker (card U8). With follow system off
    * this is the same explicit choice `setTheme` records. With follow system
    * on the click only defines the theme of its own polarity for the OS
@@ -239,6 +247,10 @@ function useLocalThemeController(
           ),
         ),
       setFollowSystem: (follow) => change({ ...preference, mode: follow ? 'system' : 'manual' }),
+      clearThemeChoice: () => {
+        change(DEFAULT_THEME_PREFERENCE);
+        return Promise.resolve();
+      },
       selectTheme: (next) =>
         change(
           preference.mode === 'system'
@@ -312,6 +324,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const { controller, applyExternal } = useLocalThemeController(syncToServer);
 
+  // Card E2 "use the default": deletes the personal theme keys with null
+  // values (mergeDefined deletes them, card E2) and paints the answer's
+  // effective theme right away — a reset is as immediate as a tile pick.
+  const clearThemeChoice = (): Promise<void> => {
+    if (!signedIn) {
+      return controller.clearThemeChoice();
+    }
+    dirtyRef.current = true;
+    appliedRef.current = true;
+    return api<PreferencesResponse>('/api/me/preferences', {
+      method: 'PUT',
+      body: { theme: null, followSystem: null, lightTheme: null, darkTheme: null },
+    }).then((response) => {
+      applyExternal(fromEffective(response.effective));
+    });
+  };
+
   const effective = preferences.data?.effective;
   useEffect(() => {
     if (effective === undefined || appliedRef.current) {
@@ -324,7 +353,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [effective, applyExternal]);
 
   return (
-    <ThemeControllerContext.Provider value={controller}>{children}</ThemeControllerContext.Provider>
+    <ThemeControllerContext.Provider value={{ ...controller, clearThemeChoice }}>
+      {children}
+    </ThemeControllerContext.Provider>
   );
 }
 

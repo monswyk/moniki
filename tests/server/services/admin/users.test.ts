@@ -299,7 +299,8 @@ describe('Admin user services over HTTP', () => {
       email: 'bob@example.com',
       name: 'Test User',
       role: 'admin',
-      locale: 'en',
+      // Card E2: bob was seeded without a personal locale — NULL now projects as null.
+      locale: null,
     });
 
     const list = await app.inject({ method: 'GET', url: '/api/admin/users', headers: { cookie } });

@@ -292,4 +292,42 @@ describe('preferences endpoints (HTTP, PostgreSQL)', () => {
     expect(ownResult.effective.lightTheme).toBe('sand');
     expect(ownResult.effective.fontCombo).toBe('buch');
   });
+
+  it('deletes a single stored key with null (card E2 reset)', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'prefs');
+    const userId = await seedUser(db, 'ada@example.com');
+    await seedMembership(db, tenantId, userId, 'user');
+    const cookie = await signIn(app, 'ada@example.com');
+
+    const written = await app.inject({
+      method: 'PUT',
+      url: '/api/me/preferences',
+      payload: { theme: 'fjord', fontCombo: 'buch' },
+      headers: { cookie },
+    });
+    expect(written.statusCode).toBe(200);
+    expect((written.json() as { preferences: Record<string, unknown> }).preferences).toEqual({
+      theme: 'fjord',
+      fontCombo: 'buch',
+    });
+
+    // `null` removes one key while the rest of the personal layer survives.
+    const reset = await app.inject({
+      method: 'PUT',
+      url: '/api/me/preferences',
+      payload: { theme: null },
+      headers: { cookie },
+    });
+    expect(reset.statusCode).toBe(200);
+    const body = reset.json() as {
+      preferences: Record<string, unknown>;
+      effective: { theme: string; fontCombo: string };
+    };
+    expect(body.preferences).toEqual({ fontCombo: 'buch' });
+    expect(body.effective.theme).toBe('monikihell');
+    expect(body.effective.fontCombo).toBe('buch');
+
+    await app.close();
+  }, 30_000);
 });

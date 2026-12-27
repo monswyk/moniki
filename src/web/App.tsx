@@ -14,6 +14,7 @@ import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
 import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
+import { AccountPage } from './pages/settings-account';
 import { LanguagePage } from './pages/settings-language';
 import { TokensPage } from './pages/settings-tokens';
 import { BackupPage } from './pages/backup';
@@ -42,7 +43,7 @@ function LanguageSync() {
     void loadAddonLocaleResources();
   }, []);
   useEffect(() => {
-    void applyLanguage(me.data?.user.locale, me.data?.instanceUiLanguage);
+    void applyLanguage(me.data?.user.locale ?? undefined, me.data?.instanceUiLanguage);
   }, [me.data]);
   return null;
 }
@@ -205,6 +206,7 @@ export function AppRoutes() {
           }
         >
           <Route index element={<Navigate to="/settings/appearance" replace />} />
+          <Route path="account" element={<AccountPage />} />
           <Route path="appearance" element={<AppearancePage />} />
           <Route path="fonts" element={<FontsPage />} />
           <Route path="language" element={<LanguagePage />} />

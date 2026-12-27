@@ -40,7 +40,8 @@ import { ErrorNote } from './shared';
  * for tenant admins, INSTANZ for instance admins. Menu items whose page
  * does not exist yet (account — cards U10-U12) link to routes that render
  * nothing; there are intentionally no placeholder pages. Card E1 filled
- * «Language» (pages/settings-language) and «API tokens» (pages/settings-tokens).
+ * «Language» (pages/settings-language) and «API tokens» (pages/settings-tokens),
+ * card E2 filled «My account» (pages/settings-account).
  */
 
 interface MenuEntry {
@@ -50,7 +51,7 @@ interface MenuEntry {
 }
 
 const PERSONAL_ENTRIES: MenuEntry[] = [
-  { to: '/settings/account', key: 'account' },
+  { to: '/settings/account', key: 'accountNav' },
   { to: '/settings/appearance', key: 'appearance' },
   { to: '/settings/fonts', key: 'fonts' },
   { to: '/settings/language', key: 'languageNav' },
@@ -70,7 +71,7 @@ const INSTANCE_ENTRIES: MenuEntry[] = [{ to: '/settings/tenants', key: 'tenants'
  * counts). */
 const BACKUP_ENTRY: MenuEntry = { to: '/settings/backup', key: 'backup' };
 
-// i18n-keys: settings:account settings:appearance settings:fonts settings:languageNav settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
+// i18n-keys: settings:accountNav settings:appearance settings:fonts settings:languageNav settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
 function MenuLink({ entry }: { entry: MenuEntry }) {
   const { t } = useTranslation();
   return (
@@ -189,8 +190,10 @@ const DARK_ORDER: ThemeId[] = THEME_IDS.filter(isDarkTheme);
 const LIGHT_ORDER: ThemeId[] = THEME_IDS.filter((id) => !isDarkTheme(id));
 
 /** The two theme groups of Themes.dc.html — dark first, then light; four
- * tiles each with the mini preview and a 2 px accent ring when selected. */
-function ThemePicker({
+ * tiles each with the mini preview and a 2 px accent ring when selected.
+ * Card E2 reuses it on the account page; `selected` may be undefined while
+ * the user has no personal choice yet. */
+export function ThemePicker({
   selected,
   onPick,
 }: {

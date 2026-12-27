@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
+import type { FastifyBaseLogger } from 'fastify';
 import { buildApp } from '../../../../src/server/app.js';
 import { hashPassword } from '../../../../src/server/auth/password.js';
 import { resetLoginRateLimiter } from '../../../../src/server/auth/services.js';
@@ -9,8 +10,13 @@ import { scoped } from '../../../../src/server/db/repositories/scoped.js';
 import type { DatabaseHandle } from '../../../../src/server/db/index.js';
 import type { Database, TenantRole } from '../../../../src/server/db/schema.js';
 import { newId, nowMs } from '../../../../src/server/db/util.js';
+import {
+  accountSignOutOthersService,
+  accountUpdateService,
+} from '../../../../src/server/services/account/account.js';
+import type { ServiceContext } from '../../../../src/server/services/define.js';
 import { countRows, testDb } from '../../../db/helpers.js';
-import { testEnv } from '../helpers.js';
+import { makeContext, testEnv } from '../helpers.js';
 
 const PASSWORD = 'correct-' + 'horse-22';
 const NEW_PASSWORD = 'brand-new-' + 'passphrase';
@@ -298,8 +304,293 @@ describe('Own-account services over HTTP', () => {
       .select(['name', 'locale'])
       .where('id', '=', ada)
       .executeTakeFirstOrThrow();
-    expect(row).toEqual({ name: 'Test User', locale: 'en' });
+    expect(row).toEqual({ name: 'Test User', locale: null });
 
     await app.close();
+  }, 30_000);
+
+  it('reads the own profile through account.get', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com');
+    await seedMembership(db, tenantId, ada, 'user');
+    const cookie = await signIn(app, 'ada@example.com');
+
+    const mine = await app.inject({ method: 'GET', url: '/api/account', headers: { cookie } });
+    expect(mine.statusCode).toBe(200);
+    // A fresh account has no personal language (card E2): NULL, not 'en'.
+    expect(mine.json()).toEqual({
+      id: ada,
+      email: 'ada@example.com',
+      name: 'Test User',
+      locale: null,
+      isInstanceAdmin: false,
+    });
+
+    const anonymous = await app.inject({ method: 'GET', url: '/api/account' });
+    expect(anonymous.statusCode).toBe(401);
+
+    await app.close();
+  }, 30_000);
+
+  it('lower-cases the own e-mail and refuses taken addresses', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com');
+    await seedUser(db, 'bob@example.com');
+    await seedMembership(db, tenantId, ada, 'user');
+    const cookie = await signIn(app, 'ada@example.com');
+
+    // Another user's address — taken, instance-wide (docs/spec/03 identity).
+    const taken = await app.inject({
+      method: 'PUT',
+      url: '/api/account',
+      payload: { email: 'BOB@Example.COM' },
+      headers: { cookie },
+    });
+    expect(taken.statusCode).toBe(409);
+    expect(errorCode(taken)).toBe('email_taken');
+
+    // Own address in another case: allowed and stored normalised.
+    const self = await app.inject({
+      method: 'PUT',
+      url: '/api/account',
+      payload: { email: 'ADA@example.com' },
+      headers: { cookie },
+    });
+    expect(self.statusCode).toBe(200);
+    expect(self.json()).toMatchObject({ email: 'ada@example.com' });
+
+    // A fresh address works and signs in under its lower-case form.
+    const moved = await app.inject({
+      method: 'PUT',
+      url: '/api/account',
+      payload: { email: 'Ada.New@Example.com' },
+      headers: { cookie },
+    });
+    expect(moved.statusCode).toBe(200);
+    expect(moved.json()).toMatchObject({ email: 'ada.new@example.com' });
+    const row = await db
+      .selectFrom('users')
+      .select('email')
+      .where('id', '=', ada)
+      .executeTakeFirstOrThrow();
+    expect(row.email).toBe('ada.new@example.com');
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: 'ada.new@example.com', password: PASSWORD },
+    });
+    expect(login.statusCode).toBe(200);
+
+    await app.close();
+  }, 30_000);
+
+  it('clears a personal locale with null (card E2 reset)', async () => {
+    const { app, db } = await openTest();
+    const tenantId = await seedTenant(db, 'default');
+    const ada = await seedUser(db, 'ada@example.com');
+    await seedMembership(db, tenantId, ada, 'user');
+    const cookie = await signIn(app, 'ada@example.com');
+
+    const chosen = await app.inject({
+      method: 'PUT',
+      url: '/api/account',
+      payload: { locale: 'en' },
+      headers: { cookie },
+    });
+    expect(chosen.json()).toMatchObject({ locale: 'en' });
+
+    const cleared = await app.inject({
+      method: 'PUT',
+      url: '/api/account',
+      payload: { locale: null },
+      headers: { cookie },
+    });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json()).toMatchObject({ locale: null });
+    const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
+    expect((me.json() as { user: { locale: string | null } }).user.locale).toBeNull();
+
+    await app.close();
+  }, 30_000);
+
+  it('lists own sessions across tenants and marks only the answering one', async () => {
+    const { app, db } = await openTest();
+    const alpha = await seedTenant(db, 'alpha');
+    const beta = await seedTenant(db, 'beta');
+    const ada = await seedUser(db, 'ada@example.com');
+    const bob = await seedUser(db, 'bob@example.com');
+    await seedMembership(db, alpha, ada, 'user');
+    await seedMembership(db, beta, ada, 'user');
+    await seedMembership(db, alpha, bob, 'user');
+    const cookieA = await signIn(app, 'ada@example.com');
+    await selectTenant(app, cookieA, 'alpha');
+    const cookieB = await signIn(app, 'ada@example.com');
+    await selectTenant(app, cookieB, 'beta');
+    const cookieBob = await signIn(app, 'bob@example.com');
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/account/sessions',
+      headers: { cookie: cookieA },
+    });
+    expect(list.statusCode).toBe(200);
+    const body = list.json() as {
+      sessions: {
+        tenant: string;
+        current: boolean;
+        createdAt: string;
+        lastActivityAt: string;
+        expiresAt: string;
+      }[];
+    };
+    expect(body.sessions).toHaveLength(2);
+    expect(body.sessions.filter((s) => s.current)).toHaveLength(1);
+    expect(body.sessions.map((s) => s.tenant).sort()).toEqual(['Tenant alpha', 'Tenant beta']);
+    // Timestamps are ISO strings on the API (card E1 convention).
+    for (const s of body.sessions) {
+      expect(Number.isNaN(Date.parse(s.createdAt))).toBe(false);
+      expect(Number.isNaN(Date.parse(s.expiresAt))).toBe(false);
+    }
+    // Bob sees only his own — the where clause is the owner check.
+    const own = await app.inject({
+      method: 'GET',
+      url: '/api/account/sessions',
+      headers: { cookie: cookieBob },
+    });
+    expect((own.json() as { sessions: unknown[] }).sessions).toHaveLength(1);
+
+    const anonymous = await app.inject({ method: 'GET', url: '/api/account/sessions' });
+    expect(anonymous.statusCode).toBe(401);
+
+    await app.close();
+  }, 30_000);
+
+  it('signs out other sessions and refuses the call through an API token', async () => {
+    const { app, db } = await openTest();
+    const alpha = await seedTenant(db, 'alpha');
+    const beta = await seedTenant(db, 'beta');
+    const ada = await seedUser(db, 'ada@example.com');
+    await seedMembership(db, alpha, ada, 'user');
+    await seedMembership(db, beta, ada, 'user');
+    const cookieA = await signIn(app, 'ada@example.com');
+    await selectTenant(app, cookieA, 'alpha');
+    const cookieB = await signIn(app, 'ada@example.com');
+    await selectTenant(app, cookieB, 'beta');
+
+    const signedOut = await app.inject({
+      method: 'POST',
+      url: '/api/account/sessions/sign-out-others',
+      payload: {},
+      headers: { cookie: cookieA },
+    });
+    expect(signedOut.statusCode).toBe(200);
+    expect(signedOut.json()).toEqual({ signedOut: 1 });
+    const gone = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { cookie: cookieB },
+    });
+    expect(gone.statusCode).toBe(401);
+    const keeper = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { cookie: cookieA },
+    });
+    expect(keeper.statusCode).toBe(200);
+
+    // A tenant-bound token must not log the whole account out of the web.
+    const token = await createApiToken(db, {
+      userId: ada,
+      tenantId: alpha,
+      name: 'ci',
+      expiresAt: null,
+    });
+    const viaToken = await app.inject({
+      method: 'POST',
+      url: '/api/account/sessions/sign-out-others',
+      payload: {},
+      headers: { authorization: `Bearer ${token.token}` },
+    });
+    expect(viaToken.statusCode).toBe(403);
+    expect(errorCode(viaToken)).toBe('session_required');
+    const still = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { cookie: cookieA },
+    });
+    expect(still.statusCode).toBe(200);
+
+    await app.close();
+  }, 30_000);
+
+  it('audits account changes by field name without leaking values', async () => {
+    const handle: DatabaseHandle = await testDb();
+    const db = handle.db;
+    const alpha = await seedTenant(db, 'alpha');
+    const ada = await seedUser(db, 'ada@example.com');
+    const now = nowMs();
+    for (const [id, tenantId] of [
+      ['session-keep', alpha],
+      ['session-other', alpha],
+    ] as const) {
+      await db
+        .insertInto('sessions')
+        .values({
+          id,
+          tenant_id: tenantId,
+          user_id: ada,
+          expires_at: now + 60_000,
+          data: '{}',
+          created_at: now,
+          updated_at: now,
+        })
+        .execute();
+    }
+
+    const infos: unknown[][] = [];
+    const logger = {
+      level: 'silent',
+      error: () => {},
+      warn: () => {},
+      info: (...args: unknown[]) => infos.push(args),
+      debug: () => {},
+      trace: () => {},
+      fatal: () => {},
+      silent: () => {},
+      child: () => logger,
+    } as unknown as FastifyBaseLogger;
+    const ctx: ServiceContext = makeContext({
+      db,
+      logger,
+      tenantId: null,
+      source: 'ui',
+      sessionId: 'session-keep',
+      user: {
+        id: ada,
+        email: 'ada@example.com',
+        name: 'Test User',
+        isInstanceAdmin: false,
+        tenantRole: 'user',
+      },
+    });
+
+    await accountUpdateService.handler(ctx, { name: 'Ada Lovelace', locale: 'en' });
+    await accountSignOutOthersService.handler(ctx, {});
+
+    const audits = infos.filter((args) => String(args[1]).startsWith('account.audit'));
+    expect(audits).toHaveLength(2);
+    expect(audits[0]?.[0]).toMatchObject({
+      userId: ada,
+      source: 'ui',
+      changed: ['name', 'locale'],
+    });
+    expect(audits[1]?.[0]).toMatchObject({ changed: ['sessions'] });
+    // The line names fields only — never the new name or the locale value.
+    expect(JSON.stringify(audits[0]?.[0] ?? {})).not.toContain('Ada Lovelace');
+    expect(await countRows(db, 'sessions')).toBe(1);
+
+    await handle.db.destroy();
   }, 30_000);
 });

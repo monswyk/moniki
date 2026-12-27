@@ -45,7 +45,9 @@ export interface UsersTable {
   name: string;
   /** Argon2id password hash. */
   password_hash: string;
-  locale: Generated<string>;
+  /** Personal interface language; NULL means "no own choice" (card E2) —
+   * the UI then follows the instance default, the browser or English. */
+  locale: Nullable<string>;
   is_instance_admin: Generated<boolean>;
   created_at: number;
   updated_at: number;

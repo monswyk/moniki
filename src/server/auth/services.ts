@@ -57,7 +57,7 @@ const authUserOutputSchema = z.object({
  * `instanceUiLanguage` (card E1) carries the instance default stored on the
  * settings page; null means no instance default was set. */
 const meOutputSchema = authUserOutputSchema.extend({
-  user: userSummarySchema.extend({ locale: z.string() }),
+  user: userSummarySchema.extend({ locale: z.string().nullable() }),
   instanceUiLanguage: z.string().nullable(),
 });
 
@@ -234,7 +234,7 @@ export const meService = defineService({
         email: user.email,
         name: user.name,
         isInstanceAdmin: user.isInstanceAdmin,
-        locale: profile?.locale ?? 'en',
+        locale: profile?.locale ?? null,
       },
       tenant: current === null ? null : membershipSummary(current),
       tenants: memberships.map(membershipSummary),

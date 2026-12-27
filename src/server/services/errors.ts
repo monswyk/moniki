@@ -19,6 +19,7 @@ export type ServiceErrorCode =
   | 'last_admin'
   | 'already_member'
   | 'group_name_taken'
+  | 'email_taken'
   | 'invalid_principal'
   | 'key_taken'
   | 'invalid_move_target'
@@ -134,6 +135,16 @@ export class AlreadyMemberError extends ServiceError {
 export class GroupNameTakenError extends ServiceError {
   constructor(message = 'A group with this name already exists in the tenant') {
     super(message, 409, 'group_name_taken');
+  }
+}
+
+/** The chosen e-mail address already belongs to another user (HTTP 409,
+ * card E2). `users.email` is instance-wide with a unique index (docs/spec/03
+ * — one identity, possibly many tenants), so instance-wide uniqueness is the
+ * strictest correct form of "unique per tenant". */
+export class EmailTakenError extends ServiceError {
+  constructor(message = 'This email address is already in use') {
+    super(message, 409, 'email_taken');
   }
 }
 
