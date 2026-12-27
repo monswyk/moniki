@@ -143,17 +143,19 @@ export async function touchApiToken(
 
 /** Deletes one token by id. The owner and tenant checks live in the where
  * clause (scoped + user filter); false means wrong owner, wrong tenant or a
- * token that is already gone. */
+ * token that is already gone. `userId: null` skips the owner filter and
+ * deletes within the tenant alone — the tenant-admin revoke path (card E1),
+ * where the caller is validated by the caller, not by this query. */
 export async function deleteApiToken(
   db: Kysely<Database>,
   tenantId: string,
   tokenId: string,
-  userId: string,
+  userId: string | null,
 ): Promise<boolean> {
-  const result = await scoped(db, tenantId)
-    .deleteFrom('api_tokens')
-    .where('id', '=', tokenId)
-    .where('user_id', '=', userId)
-    .executeTakeFirst();
+  let query = scoped(db, tenantId).deleteFrom('api_tokens').where('id', '=', tokenId);
+  if (userId !== null) {
+    query = query.where('user_id', '=', userId);
+  }
+  const result = await query.executeTakeFirst();
   return Number(result.numDeletedRows) > 0;
 }

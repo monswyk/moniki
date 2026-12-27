@@ -709,6 +709,7 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         restoreMaxBytes: 2048 * 1024 * 1024,
         baseUrl: 'https://wiki.example.com',
         dataDir: world.dataDir,
+        enabledLanguages: [],
         speech: {
           enabled: false,
           maxSeconds: 120,
@@ -779,6 +780,7 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         restoreMaxBytes: 2048 * 1024 * 1024,
         baseUrl: 'https://wiki.example.com',
         dataDir: world.dataDir,
+        enabledLanguages: [],
         speech: {
           enabled: false,
           maxSeconds: 120,

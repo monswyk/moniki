@@ -14,6 +14,7 @@ import { defineService, type AnyServiceDefinition } from './define.js';
 import { diagramServices } from './diagrams/validate.js';
 import { pageDiagramServices } from './diagrams/page-diagrams.js';
 import { invitationServices } from './invitations/invitations.js';
+import { languageServices } from './languages/languages.js';
 import { preferencesServices } from './preferences/preferences.js';
 import { organizationServices } from './hierarchy/organizations.js';
 import { nodeServices } from './hierarchy/nodes.js';
@@ -63,4 +64,5 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...preferencesServices,
   ...invitationServices,
   ...tenantServices,
+  ...languageServices,
 ];

@@ -348,6 +348,18 @@ export interface InvitationsTable {
 }
 
 /**
+ * Instance settings (card E1). Instance-wide like `addons`: one key/value
+ * row per setting, no `tenant_id` by design — `key` is the primary key and
+ * the values apply to the whole instance (e.g. `uiLanguage`).
+ */
+export interface InstanceSettingsTable {
+  key: string;
+  value: string;
+  created_at: number;
+  updated_at: number;
+}
+
+/**
  * Kysely table map for the whole application.
  *
  * Identity tables arrive with migration 0001, content tables with migration
@@ -381,4 +393,5 @@ export interface Database {
   tenant_settings: TenantSettingsTable;
   custom_fonts: CustomFontsTable;
   invitations: InvitationsTable;
+  instance_settings: InstanceSettingsTable;
 }

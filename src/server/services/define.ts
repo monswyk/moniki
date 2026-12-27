@@ -76,6 +76,10 @@ export interface ServiceRuntime {
   /** Voice-to-text upstream (card D9); `enabled` is false when STT_URL is
    * empty. Handlers read it through the context, never the config. */
   speech: SpeechRuntimeSettings;
+  /** Activated add-on language codes (MONIKI_LANGUAGES, card E1); the
+   * `languages.*` services treat packs whose code is in this list as
+   * enabled, independent of the `addons` table. */
+  enabledLanguages: readonly string[];
 }
 
 /** The caller identity part of a ServiceContext. */

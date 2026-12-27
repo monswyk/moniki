@@ -43,6 +43,9 @@ function requireTenantUser(ctx: { user: { id: string } | null; tenantId: string 
 const tokenSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** Creator of the token; in the own-token list this is the caller. */
+  ownerId: z.string(),
+  ownerName: z.string(),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime().nullable(),
   expiresAt: z.iso.datetime().nullable(),
@@ -94,7 +97,8 @@ export const tokenCreateService = defineService({
 
 export const tokenListService = defineService({
   name: 'tokens.list',
-  description: 'Lists the caller own API tokens in the current tenant without secrets.',
+  description:
+    'Lists API tokens in the current tenant without secrets; tenant admins see every token of the tenant, everyone else only their own.',
   input: z.object({}),
   output: z.object({ tokens: z.array(tokenSummarySchema) }),
   permission: { action: 'authenticated' },
@@ -102,18 +106,36 @@ export const tokenListService = defineService({
   mcp: { tool: 'list_api_tokens' },
   handler: async (ctx) => {
     const { userId, tenantId } = requireTenantUser(ctx);
-    // Never select token_hash: the safe columns are the whole payload.
-    const rows = await scoped(ctx.db, tenantId)
+    // Card E1: the settings page shows the tenant's token table to tenant
+    // admins, so they list all rows of the tenant; everyone else stays on
+    // their own tokens.
+    const isTenantAdmin = ctx.user !== null && ctx.user.tenantRole === 'admin';
+    // Never select token_hash: the safe columns are the whole payload. The
+    // users join adds the owner identity for the admin view (and simply
+    // names the caller in the own list).
+    const query = scoped(ctx.db, tenantId)
       .selectFrom('api_tokens')
-      .select(['id', 'name', 'created_at', 'last_used_at', 'expires_at'])
-      .where('user_id', '=', userId)
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
-      .execute();
+      .innerJoin('users', 'users.id', 'api_tokens.user_id')
+      .select([
+        'api_tokens.id',
+        'api_tokens.name',
+        'api_tokens.created_at',
+        'api_tokens.last_used_at',
+        'api_tokens.expires_at',
+        'api_tokens.user_id as owner_id',
+        'users.name as owner_name',
+      ])
+      .orderBy('api_tokens.created_at', 'desc')
+      .orderBy('api_tokens.id', 'desc');
+    const rows = await (
+      isTenantAdmin ? query : query.where('api_tokens.user_id', '=', userId)
+    ).execute();
     return {
       tokens: rows.map((row) => ({
         id: row.id,
         name: row.name,
+        ownerId: row.owner_id,
+        ownerName: row.owner_name,
         createdAt: isoOrNull(Number(row.created_at))!,
         lastUsedAt: isoOrNull(row.last_used_at === null ? null : Number(row.last_used_at)),
         expiresAt: isoOrNull(row.expires_at === null ? null : Number(row.expires_at)),
@@ -124,7 +146,8 @@ export const tokenListService = defineService({
 
 export const tokenRevokeService = defineService({
   name: 'tokens.revoke',
-  description: 'Revokes one of the caller own API tokens in the current tenant.',
+  description:
+    'Revokes an API token in the current tenant; tenant admins may also revoke tokens of other users.',
   input: z.object({ id: z.string().min(1).max(64) }),
   output: z.object({}),
   permission: { action: 'authenticated' },
@@ -132,10 +155,15 @@ export const tokenRevokeService = defineService({
   mcp: { tool: 'revoke_api_token' },
   handler: async (ctx, { id }) => {
     const { userId, tenantId } = requireTenantUser(ctx);
-    const deleted = await deleteApiToken(ctx.db, tenantId, id, userId);
+    // Card E1: a tenant admin administers the whole tenant token table.
+    // Instance admins without the tenant role get no extra right here —
+    // tenant admin is what counts, matching the permission engine's model.
+    const isTenantAdmin = ctx.user !== null && ctx.user.tenantRole === 'admin';
+    const deleted = await deleteApiToken(ctx.db, tenantId, id, isTenantAdmin ? null : userId);
     if (!deleted) {
-      // Someone else's token, another tenant's, or already gone — all 404,
-      // so revoking never probes which token ids exist.
+      // Someone else's token in another tenant (or for a plain user also in
+      // this one), or already gone — all 404, so revoking never probes which
+      // token ids exist.
       throw new NotFoundError();
     }
     return {};

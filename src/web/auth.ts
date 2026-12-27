@@ -20,6 +20,8 @@ export interface AuthUser {
   };
   tenant: TenantSummary | null;
   tenants: TenantSummary[];
+  /** Instance default UI language (card E1, `languages.setDefault`). */
+  instanceUiLanguage?: string | null;
 }
 
 export interface SystemInfo {

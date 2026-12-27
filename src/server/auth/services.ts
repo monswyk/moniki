@@ -1,5 +1,9 @@
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
+import {
+  readInstanceSetting,
+  UI_LANGUAGE_SETTING_KEY,
+} from '../db/repositories/instance-settings.js';
 import type { Database } from '../db/schema.js';
 import { defineService } from '../services/define.js';
 import {
@@ -49,9 +53,12 @@ const authUserOutputSchema = z.object({
 });
 
 /** `auth.me` additionally reports the profile language so the web can apply
- * the spec 07 order (user setting, else browser, else English). */
+ * the spec 07 order (user setting, else browser, else English).
+ * `instanceUiLanguage` (card E1) carries the instance default stored on the
+ * settings page; null means no instance default was set. */
 const meOutputSchema = authUserOutputSchema.extend({
   user: userSummarySchema.extend({ locale: z.string() }),
+  instanceUiLanguage: z.string().nullable(),
 });
 
 interface TenantMembership {
@@ -231,6 +238,7 @@ export const meService = defineService({
       },
       tenant: current === null ? null : membershipSummary(current),
       tenants: memberships.map(membershipSummary),
+      instanceUiLanguage: await readInstanceSetting(ctx.db, UI_LANGUAGE_SETTING_KEY),
     };
   },
 });

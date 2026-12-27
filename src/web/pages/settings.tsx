@@ -38,9 +38,9 @@ import { ErrorNote } from './shared';
  * the settings menu of Tenants.dc.html): a 240 px menu on `--side` plus one
  * page per menu item. The personal group is visible to everyone; MANDANT is
  * for tenant admins, INSTANZ for instance admins. Menu items whose page
- * does not exist yet (account, language, tokens, users, tenants — cards
- * U10-U12) link to routes that render nothing; there are intentionally no
- * placeholder pages.
+ * does not exist yet (account — cards U10-U12) link to routes that render
+ * nothing; there are intentionally no placeholder pages. Card E1 filled
+ * «Language» (pages/settings-language) and «API tokens» (pages/settings-tokens).
  */
 
 interface MenuEntry {
@@ -53,7 +53,7 @@ const PERSONAL_ENTRIES: MenuEntry[] = [
   { to: '/settings/account', key: 'account' },
   { to: '/settings/appearance', key: 'appearance' },
   { to: '/settings/fonts', key: 'fonts' },
-  { to: '/settings/language', key: 'language' },
+  { to: '/settings/language', key: 'languageNav' },
   { to: '/settings/tokens', key: 'apiTokens' },
 ];
 
@@ -70,7 +70,7 @@ const INSTANCE_ENTRIES: MenuEntry[] = [{ to: '/settings/tenants', key: 'tenants'
  * counts). */
 const BACKUP_ENTRY: MenuEntry = { to: '/settings/backup', key: 'backup' };
 
-// i18n-keys: settings:account settings:appearance settings:fonts settings:language settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
+// i18n-keys: settings:account settings:appearance settings:fonts settings:languageNav settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
 function MenuLink({ entry }: { entry: MenuEntry }) {
   const { t } = useTranslation();
   return (

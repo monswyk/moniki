@@ -308,6 +308,8 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
     restoreMaxBytes: 0,
     // Route tests without an injected runtime never exercise voice input.
     speech: { enabled: false, maxSeconds: 0, endpoint: null },
+    // ...nor language add-ons (card E1).
+    enabledLanguages: [],
   };
   const registered: string[] = [];
 

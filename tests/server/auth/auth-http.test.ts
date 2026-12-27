@@ -231,6 +231,8 @@ describe('auth HTTP flow', () => {
       },
       tenant: { key: 'default', name: 'Default', role: 'admin' },
       tenants: [{ key: 'default', name: 'Default', role: 'admin' }],
+      // Card E1: admins can store an instance-wide UI language default.
+      instanceUiLanguage: null,
     });
 
     const anonymous = await app.inject({ method: 'GET', url: '/api/auth/me' });

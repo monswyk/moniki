@@ -371,6 +371,8 @@ describe('API tokens over HTTP', () => {
       tokens: {
         id: string;
         name: string;
+        ownerId: string;
+        ownerName: string;
         createdAt: string;
         lastUsedAt: string | null;
         expiresAt: string | null;
@@ -384,7 +386,12 @@ describe('API tokens over HTTP', () => {
         'id',
         'lastUsedAt',
         'name',
+        'ownerId',
+        'ownerName',
       ]);
+      // Card E1: the join names the owner — here always the caller herself.
+      expect(item.ownerId).toBe(userId);
+      expect(item.ownerName).toBe('Test User');
       expect(Date.parse(item.createdAt)).not.toBeNaN();
     }
     const byId = new Map(body.tokens.map((t) => [t.id, t]));

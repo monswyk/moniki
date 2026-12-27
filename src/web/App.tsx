@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { useAuthMe } from './auth';
-import { applyLanguage } from './i18n';
+import { applyLanguage, loadAddonLocaleResources } from './i18n';
 import { ToastProvider } from './components/toast';
 import { landingTarget, LoginPage } from './pages/LoginPage';
 import { InvitePage } from './pages/InvitePage';
@@ -14,6 +14,8 @@ import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
 import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
+import { LanguagePage } from './pages/settings-language';
+import { TokensPage } from './pages/settings-tokens';
 import { BackupPage } from './pages/backup';
 import { TenantsPage } from './pages/tenants';
 import { UsersPage } from './pages/users';
@@ -27,14 +29,20 @@ import {
 import { usePreferences } from './theme';
 
 /**
- * Keeps the UI language in sync with spec 07: the user locale from
- * `auth.me`, else the browser language, else English. Mounted once above all
- * routes, so the login page is already translated for anonymous visitors.
+ * Keeps the UI language in sync with spec 07 (extended by card E1): the user
+ * locale from `auth.me`, else the instance default set by an admin, else the
+ * browser language, else English. Mounted once above all routes, so the login
+ * page is already translated for anonymous visitors. The enabled add-on pack
+ * resources are fetched once (GET /api/locales) before the first language
+ * switch matters; a failure silently keeps English (fallback).
  */
 function LanguageSync() {
   const me = useAuthMe();
   useEffect(() => {
-    void applyLanguage(me.data?.user.locale);
+    void loadAddonLocaleResources();
+  }, []);
+  useEffect(() => {
+    void applyLanguage(me.data?.user.locale, me.data?.instanceUiLanguage);
   }, [me.data]);
   return null;
 }
@@ -199,6 +207,8 @@ export function AppRoutes() {
           <Route index element={<Navigate to="/settings/appearance" replace />} />
           <Route path="appearance" element={<AppearancePage />} />
           <Route path="fonts" element={<FontsPage />} />
+          <Route path="language" element={<LanguagePage />} />
+          <Route path="tokens" element={<TokensPage />} />
           <Route path="defaults" element={<TenantDefaultsPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="tenants" element={<TenantsPage />} />

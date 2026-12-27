@@ -1,0 +1,359 @@
+/**
+ * Card E1 — the «Language» and «API tokens» settings pages. Everything the
+ * pages share with the rest of the settings area keeps the settings.css
+ * classes (settings-page-title, settings-section__label, error-text, the
+ * follow-card proportions); this sheet only adds the two tables, the status
+ * pill, the create form, the once-shown secret card and the MCP hint. Colors
+ * ride exclusively on the theme role tokens, so light and dark themes both
+ * resolve without a data-theme block here.
+ */
+
+/* ---- Language page ------------------------------------------------------ */
+
+.lang-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.lang-table th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  height: 40px;
+  letter-spacing: 0.06em;
+  padding: 0 12px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.lang-table td {
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  height: 48px;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.lang-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lang-table__muted {
+  color: var(--muted);
+}
+
+/* Status pill (Built in / Enabled / Disabled). */
+.lang-badge {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.lang-badge--built-in {
+  background: var(--selection);
+  border-color: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lang-badge--enabled {
+  color: var(--text);
+}
+
+.lang-empty {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Default-language card (instance admins). */
+.lang-default {
+  align-items: flex-start;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 480px;
+  padding: 18px 20px;
+}
+
+.lang-default__select {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  height: 36px;
+  max-width: 320px;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.lang-default__select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lang-default__select:disabled {
+  opacity: 0.55;
+}
+
+/* ---- API tokens page ---------------------------------------------------- */
+
+.token-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.token-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.token-table th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  height: 40px;
+  letter-spacing: 0.06em;
+  padding: 0 12px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.token-table td {
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  height: 48px;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.token-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.token-table__muted {
+  color: var(--muted);
+}
+
+.token-empty {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+}
+
+.token-row__actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.token-row__actions .token-chip,
+.token-row__actions .token-danger {
+  align-self: center;
+}
+
+/* Outlined chip (Cancel, Copy, Revoke) — the house secondary button. */
+.token-chip {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  height: 32px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.token-chip:hover {
+  background: var(--soft);
+}
+
+.token-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.token-chip:focus-visible,
+.token-primary:focus-visible,
+.token-danger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Primary (inverted) chip — the house `.btn--primary` recipe. */
+.token-primary {
+  align-items: center;
+  background: var(--text);
+  border: 0;
+  border-radius: 8px;
+  color: var(--on-primary);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  height: 34px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.token-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Destructive confirm — the warning pair, same recipe as the backup page. */
+.token-danger {
+  align-items: center;
+  background: var(--warning-text);
+  border: 0;
+  border-radius: 8px;
+  color: var(--warning-bg);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  height: 32px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.token-danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Create row (name + optional expiry + submit). */
+.token-create {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.token-create__form {
+  align-items: flex-end;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.token-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 180px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.token-field__label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.token-field input {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  height: 36px;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.token-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The once-shown secret card (inline dialog). */
+.token-secret {
+  background: var(--card);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.token-secret__row {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.token-secret__value {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  flex: 1 1 auto;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  height: 40px;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.token-secret__note {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.token-secret__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* MCP hint (muted card below the lists). */
+.token-hint {
+  background: var(--soft);
+  border-radius: 8px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  gap: 10px;
+  padding: 16px 20px;
+}
+
+.token-hint p {
+  margin: 0;
+}
+
+.token-hint code {
+  align-self: flex-start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  padding: 6px 10px;
+}

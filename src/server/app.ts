@@ -167,6 +167,8 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     baseUrl: config.baseUrl.replace(/\/+$/, ''),
     dataDir: config.dataDir,
     restoreMaxBytes,
+    // Language add-ons (card E1): the codes MONIKI_LANGUAGES activated.
+    enabledLanguages: config.languages,
     speech: {
       enabled: config.speech !== null,
       maxSeconds: config.speechMaxSeconds,
