@@ -25,11 +25,11 @@ stderr (variable name and reason, never the value itself) and the process exits 
 | `MAX_UPLOAD_MB` | no | `50` | Upload size cap per attachment file in megabytes (integer ≥ 1). Oversized uploads answer `413`. |
 | `MONIKI_RESTORE_MAX_MB` | no | `2048` | Upload size cap for restore archives in megabytes (integer ≥ 1), enforced while streaming the upload (docs/spec/11 section 8). Oversized restore uploads answer `413`. |
 | `COLLAB_MAX_DOCS` | no | `200` | Collaboration documents held in memory at once (integer ≥ 1). Above the limit the least recently used document without a connected editor is stored and evicted; unloaded documents are re-read from the database on the next connection (docs/spec/01 "Resource targets"). |
-
 | `STT_URL` | no | (empty) | Voice-to-text: base URL of an OpenAI-compatible speech endpoint (docs/spec/12). Empty keeps the feature off. The request goes to `<STT_URL>/v1/audio/transcriptions`; a trailing slash and an already included `/v1` are accepted — `http://speech.example.com:9000`, `http://speech.example.com:9000/` and `http://speech.example.com:9000/v1` all address `http://speech.example.com:9000/v1/audio/transcriptions`. Requires `STT_MODEL`; setting `STT_URL` alone aborts startup with an error naming `STT_MODEL`. |
 | `STT_MODEL` | only with `STT_URL` | — | Model name forwarded to the speech endpoint. |
 | `STT_API_KEY` | no | (empty) | Optional bearer key sent as `Authorization: Bearer <key>`. Never logged and never part of an API answer. |
 | `STT_MAX_SECONDS` | no | `120` | Maximum recording length in seconds advertised to the browser (integer 5–600). |
+
 `MONIKI_ADMIN_EMAIL` and `MONIKI_ADMIN_PASSWORD` must be set together or not at all. `S3_*`
 variables that are set while `STORAGE=fs` are ignored.
 
