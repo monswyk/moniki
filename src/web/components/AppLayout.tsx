@@ -10,9 +10,11 @@ import {
 } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Footer } from './Footer';
-import { IconChevronDown, IconHelp, IconMoon, IconSearch } from './icons';
+import { IconHelp, IconMoon, IconSearch } from './icons';
+import { TenantMenu } from './TenantMenu';
+import { useMenuNavigation } from './menu-nav';
 import { Wordmark } from './Wordmark';
-import { useLogout } from '../auth';
+import { useLogout, type TenantSummary } from '../auth';
 import { useTheme } from '../theme';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 
@@ -84,6 +86,8 @@ export interface AppLayoutProps {
   sidebar?: ReactNode;
   tenantKey: string;
   tenantName: string;
+  /** Every tenant the user may enter (card F2); drives the dropdown rows. */
+  tenants: TenantSummary[];
   userName: string;
 }
 
@@ -107,6 +111,7 @@ export function AppLayout({
   sidebar,
   tenantKey,
   tenantName,
+  tenants,
   userName,
 }: AppLayoutProps) {
   const { t } = useTranslation();
@@ -119,21 +124,15 @@ export function AppLayout({
   const [rightCollapsed, setRightCollapsed] = useState(() => readFlag(STORAGE_KEYS.rightCollapsed));
   const [sidebarWidth, setSidebarWidth] = useState(readStoredWidth);
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  /** Which header menu is open (card F2): only one of the two at a time. */
+  const [openMenu, setOpenMenu] = useState<'user' | 'tenant' | null>(null);
   const [dragging, setDragging] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const avatarRef = useRef<HTMLButtonElement>(null);
-  /** Set when ArrowUp opened the menu so focus lands on the last item. */
-  const focusLastOnOpen = useRef(false);
-
-  /** The menuitems of the open user menu, in DOM order. */
-  function menuItems(): HTMLButtonElement[] {
-    return Array.from(
-      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
-    );
-  }
+  const userMenu = useMenuNavigation(openMenu === 'user', {
+    open: () => setOpenMenu('user'),
+    close: () => setOpenMenu(null),
+  });
 
   useEffect(() => {
     writeItem(STORAGE_KEYS.leftCollapsed, leftCollapsed ? '1' : '0');
@@ -164,11 +163,11 @@ export function AppLayout({
     };
   }, [dragging]);
 
-  // Escape closes the menu and the drawer.
+  // Escape closes the navigation drawer (the header menus close themselves
+  // through useMenuNavigation, which also returns focus to the trigger).
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setMenuOpen(false);
         setLeftDrawerOpen(false);
       }
     };
@@ -188,83 +187,20 @@ export function AppLayout({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Clicking outside the user menu closes it.
-  useEffect(() => {
-    if (!menuOpen) {
-      return;
-    }
-    const onPointerDown = (event: Event) => {
-      if (menuRef.current !== null && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [menuOpen]);
-
-  // Card U13 (WAI-ARIA menu button): opening moves focus into the menu, so
-  // arrow keys can move between the items right away. ArrowUp opens at the end.
-  useEffect(() => {
-    if (!menuOpen) {
-      return;
-    }
-    const items = menuItems();
-    if (items.length === 0) {
-      return;
-    }
-    const target = focusLastOnOpen.current ? items[items.length - 1] : items[0];
-    focusLastOnOpen.current = false;
-    target?.focus();
-  }, [menuOpen]);
-
-  const onAvatarKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      focusLastOnOpen.current = event.key === 'ArrowUp';
-      setMenuOpen(true);
-    }
-  };
-
-  // Arrow keys (with wrap), Home/End move between menuitems; Escape closes
-  // the menu and returns focus to the avatar button (card U13).
-  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = menuItems();
-    if (items.length === 0) {
-      return;
-    }
-    const active = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const from = active === -1 ? (event.key === 'ArrowDown' ? -1 : items.length) : active;
-      const next =
-        event.key === 'ArrowDown'
-          ? items[(from + 1) % items.length]
-          : items[(from - 1 + items.length) % items.length];
-      next?.focus();
-    } else if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      const target = event.key === 'Home' ? items[0] : items[items.length - 1];
-      target?.focus();
-    } else if (event.key === 'Escape') {
-      setMenuOpen(false);
-      avatarRef.current?.focus();
-    }
-  };
-
   /** Menu action: leave the menu open state behind and navigate. */
   const openSettings = () => {
-    setMenuOpen(false);
+    setOpenMenu(null);
     navigate('/settings');
   };
 
   // Help (card E4): bundled user guide, reachable by every signed-in user.
   const openHelp = () => {
-    setMenuOpen(false);
+    setOpenMenu(null);
     navigate('/help');
   };
 
   const signOut = () => {
-    setMenuOpen(false);
+    setOpenMenu(null);
     logout.mutate();
   };
 
@@ -299,7 +235,6 @@ export function AppLayout({
   const sidebarClass = `app-sidebar${isNarrow ? ' is-drawer' : ''}${leftOpen ? ' is-open' : ''}`;
   const drawerOpen = isNarrow && leftDrawerOpen;
   const avatarInitials = initialsOf(userName);
-  const tenantInitial = tenantName.trim().charAt(0).toUpperCase();
 
   return (
     <div
@@ -319,13 +254,9 @@ export function AppLayout({
         <Link to={`/t/${tenantKey}`} className="app-topbar__home">
           <Wordmark size="header" />
         </Link>
-        <Link to="/select-tenant" className="tenant-switch">
-          <span className="tenant-switch__initials" aria-hidden="true">
-            {tenantInitial}
-          </span>
-          <span className="app-topbar__brand">{tenantName}</span>
-          <IconChevronDown />
-        </Link>
+        {/* Page screen of 27.12.2026 (card F2): left toggle + wordmark, then
+            right-aligned search (320 px), tenant selector, theme toggle,
+            avatar; the right-panel toggle stays where spec 10 §10 keeps it. */}
         <label className="topbar-search">
           <IconSearch />
           <input
@@ -337,6 +268,13 @@ export function AppLayout({
           <kbd>⌘K</kbd>
         </label>
         <div className="app-topbar__group">
+          <TenantMenu
+            tenants={tenants}
+            currentKey={tenantKey}
+            open={openMenu === 'tenant'}
+            onOpen={() => setOpenMenu('tenant')}
+            onClose={() => setOpenMenu(null)}
+          />
           {rightSidebar !== undefined && (
             <button
               type="button"
@@ -356,21 +294,26 @@ export function AppLayout({
           >
             <IconMoon />
           </button>
-          <div className="user-menu" ref={menuRef}>
+          <div className="user-menu">
             <button
-              ref={avatarRef}
+              ref={userMenu.buttonRef}
               type="button"
               className="app-topbar__avatar"
               aria-label={userName}
               aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((open) => !open)}
-              onKeyDown={onAvatarKeyDown}
+              aria-expanded={openMenu === 'user'}
+              onClick={() => setOpenMenu(openMenu === 'user' ? null : 'user')}
+              onKeyDown={userMenu.onButtonKeyDown}
             >
               {avatarInitials}
             </button>
-            {menuOpen && (
-              <div className="user-menu__panel" role="menu" onKeyDown={onMenuKeyDown}>
+            {openMenu === 'user' && (
+              <div
+                ref={userMenu.panelRef}
+                className="user-menu__panel"
+                role="menu"
+                onKeyDown={userMenu.onPanelKeyDown}
+              >
                 <button
                   type="button"
                   role="menuitem"

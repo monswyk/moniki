@@ -20,7 +20,12 @@ function renderLayout() {
   });
   renderWithProviders(
     <MemoryRouter initialEntries={['/t/acme']}>
-      <AppLayout tenantKey="acme" tenantName="Acme" userName="Ada Lovelace">
+      <AppLayout
+        tenantKey="acme"
+        tenantName="Acme"
+        tenants={[{ key: 'acme', name: 'Acme', role: 'admin' }]}
+        userName="Ada Lovelace"
+      >
         <p>Page content</p>
       </AppLayout>
       <LocationDisplay />

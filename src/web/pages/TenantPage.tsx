@@ -45,6 +45,7 @@ export function TenantPage() {
       <AppLayout
         tenantKey={tenantKey ?? ''}
         tenantName={tenantName}
+        tenants={me.data?.tenants ?? []}
         userName={userName}
         sidebar={<NavTree />}
         rightSidebar={rightPanel}

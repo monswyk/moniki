@@ -37,6 +37,7 @@ function renderLayout(): void {
       <AppLayout
         tenantKey="acme"
         tenantName="Acme"
+        tenants={[{ key: 'acme', name: 'Acme', role: 'admin' }]}
         userName="Ada"
         sidebar={<p>Tree slot</p>}
         rightSidebar={<p>Panel slot</p>}
@@ -84,7 +85,7 @@ describe('app layout', () => {
 
     expect(query('.app-topbar .wordmark')).toBeTruthy();
     expect(query('.app-topbar__home')?.getAttribute('href')).toBe('/t/acme');
-    expect(query('.tenant-switch')?.textContent).toContain('Acme');
+    expect(query('.tenant-select__trigger')?.textContent).toContain('Acme');
     expect(screen.getByRole('searchbox', { name: 'Search' })).toBeTruthy();
     expect(query('.topbar-search kbd')?.textContent).toBe('⌘K');
     expect(

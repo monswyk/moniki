@@ -36,5 +36,6 @@
   "viewList": "List",
   "viewTiles": "Tiles",
   "versionLine": "Moniki {{version}}",
-  "welcome": "Welcome"
+  "welcome": "Welcome",
+  "tenantMenuLabel": "Tenant"
 }

@@ -17,12 +17,12 @@
 /* Top bar (Overview.dc.html header: 56 px, hairline bottom border) */
 .app-topbar {
   align-items: center;
-  background: var(--panel);
+  background: var(--side);
   border-bottom: 1px solid var(--border);
   display: flex;
-  gap: 16px;
+  gap: 14px;
   height: 56px;
-  padding: 0 20px;
+  padding: 0 16px;
   position: sticky;
   top: 0;
   z-index: var(--z-topbar);
@@ -32,7 +32,6 @@
   align-items: center;
   display: flex;
   gap: 8px;
-  margin-inline-start: auto;
   min-width: 0;
 }
 
@@ -43,56 +42,154 @@
   min-width: 0;
 }
 
-/* Tenant switcher chip (Overview.dc.html: initials + name + chevron). */
-.tenant-switch {
+/* Tenant selector (card F2, page screen 27.12.2026): initials + name +
+   chevron button that opens a right-aligned 248 px menu below it. */
+.tenant-select {
+  position: relative;
+}
+
+.tenant-select__trigger {
   align-items: center;
-  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text);
   display: inline-flex;
+  flex: none;
   gap: 8px;
   height: 34px;
   max-width: 16rem;
-  padding: 0 10px;
+  padding: 0 10px 0 6px;
 }
 
-.tenant-switch:hover {
+button.tenant-select__trigger {
+  background: var(--panel);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+button.tenant-select__trigger:hover {
   border-color: var(--muted);
 }
 
-.tenant-switch__initials {
+.tenant-select__initials {
   align-items: center;
   background: var(--text);
-  border-radius: 5px;
-  color: var(--panel);
+  border-radius: 6px;
+  color: var(--bg);
   display: inline-flex;
   flex: none;
   font-size: 11px;
   font-weight: 700;
-  height: 18px;
+  height: 22px;
   justify-content: center;
-  width: 18px;
+  width: 22px;
 }
 
-.tenant-switch svg {
+.tenant-select__trigger svg {
   color: var(--muted);
   flex: none;
+  height: 12px;
+  width: 12px;
 }
 
-/* Search field (placeholder for the search card; ⌘K focuses it). */
+/* The open menu (screen: 248 px, 6 px padding, 12 px radius, card surface,
+   the screen's 12/32 shadow via --shadow-lg). Long lists scroll inside
+   (card F2 task 2: max 60 vh). */
+.tenant-select__menu {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 248px;
+  z-index: var(--z-menu);
+}
+
+.tenant-select__item {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  font-family: inherit;
+  font-size: 14px;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px 0 8px;
+  text-align: start;
+}
+
+.tenant-select__item:hover:not(:disabled),
+.tenant-select__item:focus-visible {
+  background: var(--soft);
+}
+
+/* Current tenant: soft row, semibold, trailing check (menuitemradio). */
+.tenant-select__item--current {
+  background: var(--soft);
+  font-weight: 600;
+}
+
+.tenant-select__item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tenant-select__item svg {
+  flex: none;
+  height: 16px;
+  width: 16px;
+}
+
+.tenant-select__item-initials {
+  align-items: center;
+  background: var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.tenant-select__item--current .tenant-select__item-initials {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* Search field (page screen: fixed 320 px, 34 px tall, white panel
+   surface, right-aligned ahead of the selector group; ⌘K focuses it). */
 .topbar-search {
   align-items: center;
-  background: var(--card);
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--muted);
   display: inline-flex;
-  flex: 1;
-  gap: 10px;
-  height: 36px;
+  flex: 0 1 320px;
+  gap: 8px;
+  height: 34px;
   margin-inline-start: auto;
-  max-width: 520px;
+  max-width: 320px;
   min-width: 0;
   padding: 0 12px;
 }
@@ -371,16 +468,21 @@
     gap: 6px;
   }
 
-  .tenant-switch {
+  .topbar-search {
+    flex: 1 1 96px;
+    max-width: 320px;
+  }
+
+  .tenant-select__trigger {
     max-width: none;
-    padding: 0 5px;
+    padding: 0 6px;
   }
 
   .app-topbar .app-topbar__brand {
     display: none;
   }
 
-  .tenant-switch svg {
+  .tenant-select__trigger svg {
     display: none;
   }
 
