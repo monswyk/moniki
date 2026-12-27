@@ -3,5 +3,12 @@
   "bpmnError": "No se pudo mostrar el diagrama.",
   "bpmnErrorLine": "Línea {{line}}: {{message}}",
   "bpmnSource": "Fuente BPMN",
-  "hintBpmn": "Diagrama de procesos de negocio (BPMN 2.0)"
+  "hintBpmn": "Diagrama de procesos de negocio (BPMN 2.0)",
+  "voiceStart": "Dictar",
+  "voiceStop": "Detener la grabación",
+  "voiceTranscribing": "Transcribiendo…",
+  "voiceDenied": "Se ha denegado el acceso al micrófono.",
+  "voiceNoMic": "No se ha encontrado ningún micrófono.",
+  "voiceUnavailable": "El servicio de voz no está disponible.",
+  "voiceEmpty": "No se ha entendido nada."
 }

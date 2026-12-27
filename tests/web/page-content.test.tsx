@@ -137,7 +137,9 @@ describe('PageContent (card 19)', () => {
     const { container } = renderWithProviders(
       <PageContent contentJson='{"type":"doc","content":[1]}' />,
     );
-    expect(container.innerHTML).toBe('');
+    // The shared shell (toast stack) stays; the legacy document renders nothing.
+    expect(container.querySelector('.ProseMirror')).toBeNull();
+    expect(container.textContent).toBe('');
   });
 
   it('renders the Page.dc.html fixture: panel, table, code and heading', async () => {

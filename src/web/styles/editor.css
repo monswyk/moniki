@@ -123,6 +123,68 @@
   color: var(--text);
 }
 
+/* Voice-to-text (card D10): the microphone button reuses the tool-button
+   anatomy; the recording state turns it into the browser-recording echo —
+   red chip plus pulsing dot and elapsed/max counter. The pulse and the
+   spinner rotation are gated on prefers-reduced-motion. */
+.editor-topbar__voice.is-recording {
+  background: var(--removed-bg);
+  color: var(--removed-text);
+}
+
+.editor-topbar__voice[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.editor-topbar__voice-time {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--removed-text);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.editor-topbar__voice-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--removed-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .editor-topbar__voice-dot {
+    animation: moniki-voice-pulse 1.2s ease-in-out infinite;
+  }
+
+  .editor-topbar__voice-spinner {
+    animation: moniki-voice-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes moniki-voice-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes moniki-voice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Slash menu popup (mounted next to the editor), card U2: a multi-column
    grid grouped by category — all entries visible at 1280×720 without
    scrolling; on narrower windows the columns wrap, and only a window too

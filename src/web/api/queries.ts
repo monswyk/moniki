@@ -24,6 +24,7 @@ import type {
   PageWithContent,
   Project,
   ProjectWithRole,
+  SpeechStatus,
   TreeNode,
   TreeResponse,
   VersionDetail,
@@ -625,5 +626,18 @@ export function useBackupAccess(): UseQueryResult<BackupAccessResponse> {
     queryKey: backupAccessQueryKey,
     queryFn: () => api<BackupAccessResponse>('/api/backup/access'),
     staleTime: 30_000,
+  });
+}
+
+export const speechStatusQueryKey = ['speech', 'status'] as const;
+
+/** Voice-to-text availability of this instance (card D10, card D9 backend):
+ * `enabled` follows `STT_URL` on the server, `maxSeconds` is the recording
+ * cap. Instance-wide and stable, so it may stay cached for a long time. */
+export function useSpeechStatus(): UseQueryResult<SpeechStatus> {
+  return useQuery({
+    queryKey: speechStatusQueryKey,
+    queryFn: () => api<SpeechStatus>('/api/speech/status'),
+    staleTime: 5 * 60_000,
   });
 }

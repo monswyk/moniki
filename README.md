@@ -130,6 +130,17 @@ Language packs for German, Spanish and French are specified as installable add-o
 and are activated at start with `MONIKI_LANGUAGES=de,es,fr`; the pack bundles
 themselves are _planned_ (see `docs/spec/07-i18n-addons.md`).
 
+## Voice-to-text
+
+With `STT_URL`/`STT_MODEL` configured (see `docs/admin/configuration.md`), the
+editor toolbar shows a microphone button: click to start, click to stop (or
+wait for the `STT_MAX_SECONDS` cap), press Esc to discard. The recording goes
+to the configured OpenAI-compatible endpoint and the transcript is inserted at
+the cursor as a single undoable plain-text edit. The button only appears on
+pages the user can edit. The browser hands out microphone access only over
+HTTPS or on localhost — a plain-HTTP deployment simply never shows the
+button.
+
 ## Development
 
 Requires Node.js >= 24.

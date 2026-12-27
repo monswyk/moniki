@@ -65,12 +65,14 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
 /** POSTs a multipart FormData body (file uploads, card 22b) and returns the
  * parsed JSON body as `T`. No content-type header here: the browser sets it
- * together with the multipart boundary. */
-export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+ * together with the multipart boundary. `signal` (card D10) lets the caller
+ * abort an in-flight upload, e.g. when the page is left mid-transcription. */
+export async function apiUpload<T>(path: string, form: FormData, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'include',
     body: form,
+    ...(signal === undefined ? {} : { signal }),
   });
   return parseApiResponse<T>(response);
 }

@@ -58,8 +58,10 @@ export interface E2eEnvironment {
   /** Data directory handed to the app (uploads land here). */
   dataDir: string;
   world: SeededWorld;
-  /** Starts the app over this schema, serving `webDist`; returns its origin. */
-  serve(webDist: string): Promise<string>;
+  /** Starts the app over this schema, serving `webDist`; returns its origin.
+   * `env` (card D10) overrides config variables for one serve, e.g.
+   * `STT_URL`/`STT_MODEL` against a mock speech endpoint. */
+  serve(webDist: string, env?: Record<string, string>): Promise<string>;
   /** Stops the app and closes every handle of this environment. */
   shutdown(): Promise<void>;
 }
@@ -312,7 +314,12 @@ async function seedWorld(db: Kysely<Database>): Promise<SeededWorld> {
 
 // --- environment lifecycle -------------------------------------------------
 
-function appConfig(databaseUrl: string, baseUrl: string, dataDir: string) {
+function appConfig(
+  databaseUrl: string,
+  baseUrl: string,
+  dataDir: string,
+  overrides: Record<string, string> = {},
+) {
   return loadConfig({
     DATABASE_URL: databaseUrl,
     BASE_URL: baseUrl,
@@ -320,6 +327,7 @@ function appConfig(databaseUrl: string, baseUrl: string, dataDir: string) {
     LOG_LEVEL: 'fatal',
     STORAGE: 'fs',
     DATA_DIR: dataDir,
+    ...overrides,
   });
 }
 
@@ -336,12 +344,15 @@ export async function openE2eEnvironment(): Promise<E2eEnvironment> {
     db: handle.db,
     dataDir,
     world,
-    async serve(webDist: string): Promise<string> {
-      const instance = buildApp(appConfig(schema.appUrl, 'http://127.0.0.1:0', dataDir), {
-        db: handle,
-        migrate: false,
-        webDist,
-      });
+    async serve(webDist: string, env?: Record<string, string>): Promise<string> {
+      const instance = buildApp(
+        appConfig(schema.appUrl, 'http://127.0.0.1:0', dataDir, env ?? {}),
+        {
+          db: handle,
+          migrate: false,
+          webDist,
+        },
+      );
       await instance.listen({ port: 0, host: '127.0.0.1' });
       app = instance;
       const address = instance.server.address();

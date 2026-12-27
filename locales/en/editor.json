@@ -153,5 +153,12 @@
   "columnsEmptyColumn": "Empty column — type or press /",
   "columnsMenuLabel": "Columns",
   "columnsUnwrap": "Single column",
-  "columnsDelete": "Delete columns"
+  "columnsDelete": "Delete columns",
+  "voiceStart": "Dictate",
+  "voiceStop": "Stop recording",
+  "voiceTranscribing": "Transcribing…",
+  "voiceDenied": "Microphone access was denied.",
+  "voiceNoMic": "No microphone was found.",
+  "voiceUnavailable": "The speech service is unavailable.",
+  "voiceEmpty": "Nothing was understood."
 }

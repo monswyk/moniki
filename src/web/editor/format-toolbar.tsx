@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
@@ -72,9 +72,14 @@ function currentBlock(editor: Editor): BlockOption {
 export function FormatToolbar({
   editor,
   onPickImage,
+  afterTools,
 }: {
   editor: Editor;
   onPickImage?: () => void;
+  /** Card D10: extra controls appended after the tool buttons (voice
+   * button); renders nothing when the feature is off — no placeholder,
+   * no gap. */
+  afterTools?: ReactNode;
 }) {
   const { t } = useTranslation();
   // Active states follow every transaction while the editor is mounted.
@@ -326,6 +331,7 @@ export function FormatToolbar({
             </svg>
           </button>
         ))}
+      {afterTools}
     </div>
   );
 }

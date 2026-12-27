@@ -105,7 +105,7 @@ describe('MCP diagram tools end to end (card D8 final proof)', () => {
         requestInit: { headers: { authorization: `Bearer ${token}` } },
       }),
     );
-  }, 120_000);
+  }, 300_000); // cold start (bundle build + chromium) must survive a loaded gate runner
 
   afterAll(async () => {
     await client?.close().catch(() => undefined);

@@ -12,6 +12,7 @@ import { ImageNodeView } from './image-node-view';
 import { MediaUpload, mediaUploadApi, type MediaUploadOptions } from './media-upload';
 import { PasteCleanup } from './paste-clean';
 import { FormatToolbar } from './format-toolbar';
+import { VoiceInputButton } from './voice-input';
 import { SlashMenu } from './slash-menu';
 import { BubbleToolbar, applyLinkPrompt } from './toolbar';
 import { TableMenu, shouldShowTableMenu } from './table-menu';
@@ -284,6 +285,9 @@ export function PageEditor({
             : () => {
                 mediaUploadApi(editor)?.openPicker('image');
               }
+        }
+        afterTools={
+          pageId === undefined ? undefined : <VoiceInputButton editor={editor} pageId={pageId} />
         }
       />
       <EditorContent editor={editor} />

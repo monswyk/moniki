@@ -4,6 +4,7 @@ import { afterEach, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { AppRoutes } from '../../src/web/App';
+import { ToastProvider } from '../../src/web/components/toast';
 import { initWebI18n } from '../../src/web/i18n';
 
 /** Web tests run per file; the i18next instance must serve the real bundle. */
@@ -105,7 +106,13 @@ export function testQueryClient(): QueryClient {
 
 export function renderWithProviders(ui: ReactElement) {
   installMatchMedia();
-  return render(<QueryClientProvider client={testQueryClient()}>{ui}</QueryClientProvider>);
+  // ToastProvider is part of the app shell; the editor tree (voice button,
+  // image upload) uses useToast, so component tests mount the same shell.
+  return render(
+    <QueryClientProvider client={testQueryClient()}>
+      <ToastProvider>{ui}</ToastProvider>
+    </QueryClientProvider>,
+  );
 }
 
 function LocationDisplay() {

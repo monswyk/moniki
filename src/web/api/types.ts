@@ -239,6 +239,13 @@ export interface BackupValidateResponse {
 
 export type RestoreJobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
+/** Output of `GET /api/speech/status` (card D9/D10): voice-to-text
+ * availability of this instance plus the maximum recording length. */
+export interface SpeechStatus {
+  enabled: boolean;
+  maxSeconds: number;
+}
+
 /** Output of `GET /api/backup/restore/:jobId`. */
 export interface RestoreJobResponse {
   job_id: string;
