@@ -1,7 +1,5 @@
 # Moniki – binding UI design (approved 14.12.2026)
 
-Superseded in behaviour and structure by docs/spec/10-lightweight-ux.md (19.12.2026); visual style still binding.
-
 This folder is the **binding visual reference** for every UI card. Build the UI so that it matches these screens 100 % visually (layout, spacing, sizes, colours, typography, states). Where a screen and the text spec disagree, the screen wins. Do not invent extra UI elements.
 
 ## Files
@@ -77,6 +75,5 @@ All fonts are self-hosted (OFL or Apache licence; npm `@fontsource/*` packages);
 - Type scale (Inter default): page title 36/700 (read), 28/600 (settings), h2 24/700, body 16/1.65, small 13–14, section labels 11/600 uppercase 0.06em.
 - Settings menu groups: personal (Mein Konto, Darstellung, Schriften, Sprache, API-Tokens), MANDANT (Benutzer und Gruppen, Standard-Theme und -Schrift; tenant admins), INSTANZ (Mandanten; instance admins).
 - Dialogs: top-aligned (120 px from top) on scrim `rgba(5,6,8,0.45)`, width 480 px, radius 14.
-- Header avatar menu: the initials chip opens a popover (`--card`, hairline `--border`, radius 10, popover shadow) with the entries «Einstellungen» (routes to `/settings`) and «Abmelden»; keyboard-operable (Enter/Space open, arrows move, Esc closes).
-- Footer: `Moniki <version>` (version only, no commit SHA — the commit lives in `/healthz` and MCP `serverInfo`).
+- Footer: `Moniki <version> · <commit>`.
 - Responsive to 375 px: side areas wrap below the content.
