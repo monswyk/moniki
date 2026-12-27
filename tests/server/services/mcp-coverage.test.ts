@@ -24,7 +24,8 @@ describe('MCP coverage', () => {
   /**
    * Card D3 point 2: the only allowed opt-out grounds are login, session,
    * password and token creation (browser-only transport had its services
-   * turned into tools by this card). An exact set, so any new `mcp: false`
+   * turned into tools by this card); card D9 added the browser microphone
+   * input. An exact set, so any new `mcp: false`
    * trips this assertion until it is reviewed and justified here.
    */
   const ALLOWED_OPT_OUTS: Record<string, string> = {
@@ -34,6 +35,10 @@ describe('MCP coverage', () => {
     'auth.selectTenant': 'session',
     'tokens.create': 'token creation',
     'account.changePassword': 'password',
+    // Card D9: microphone audio can only ever come from a browser;
+    // agents write text directly.
+    'speech.status': 'browser microphone input',
+    'speech.transcribe': 'browser microphone input',
   };
 
   it('registry audit sees every service buildApp registers', () => {
@@ -87,9 +92,13 @@ describe('MCP coverage', () => {
 
   it('every multipart service is callable over MCP via base64 or an adapter (card D3 point 4)', () => {
     const multipart = services.filter((service) => service.http?.multipart === true);
-    expect(multipart.length).toBe(3); // attachments.upload, fonts.upload, backup.validate_restore
+    expect(multipart.length).toBe(4); // attachments.upload, fonts.upload, backup.validate_restore, speech.transcribe
     for (const service of multipart) {
-      expect(service.mcp !== false, service.name).toBe(true);
+      if (service.mcp === false) {
+        // Card D9: speech.transcribe is multipart but deliberately not
+        // exposed over MCP; the exact allow-list above covers the choice.
+        continue;
+      }
       if (mcpFileInputAdapters[service.name] === undefined) {
         // Without an adapter the service's own schema must describe a
         // base64 file property so the client can carry the bytes.

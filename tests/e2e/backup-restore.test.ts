@@ -160,7 +160,7 @@ beforeAll(async () => {
   browser = await chromium.launch();
   env = await openE2eEnvironment();
   origin = await env.serve(webDist);
-}, 180_000);
+}, 300_000); // cold start (bundle build + chromium) must survive a loaded gate runner
 
 afterAll(async () => {
   await browser?.close();

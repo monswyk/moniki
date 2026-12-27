@@ -19,6 +19,7 @@ import { backupServices } from './services/backup/backup.js';
 import { backupAccessServices } from './services/backup/access.js';
 import { backupRestoreServices } from './services/backup/restore.js';
 import { fontServices } from './services/fonts/fonts.js';
+import { SPEECH_MAX_AUDIO_BYTES, speechServices } from './services/speech/speech.js';
 import { coreServices } from './services/system.js';
 import { createRegistry } from './services/registry.js';
 import type { AnyServiceDefinition, ServiceRuntime } from './services/define.js';
@@ -35,6 +36,7 @@ export const appServices: readonly AnyServiceDefinition[] = [
   ...coreServices,
   ...attachmentServices,
   ...fontServices,
+  ...speechServices,
   ...backupServices,
   ...backupAccessServices,
   ...backupRestoreServices,
@@ -78,6 +80,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     bodyLimit: Math.max(
       Math.ceil((maxUploadBytes * 4) / 3) + 1024 * 1024,
       restoreMaxBytes + 4 * 1024 * 1024,
+      SPEECH_MAX_AUDIO_BYTES + 4 * 1024 * 1024,
     ),
   });
   // Multipart uploads (card 21). The route re-checks the cap while reading,
@@ -89,7 +92,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   app.register(multipart, {
     throwFileSizeLimit: false,
     limits: {
-      fileSize: Math.max(maxUploadBytes, restoreMaxBytes),
+      fileSize: Math.max(maxUploadBytes, restoreMaxBytes, SPEECH_MAX_AUDIO_BYTES),
       files: 3,
       fields: 8,
     },
@@ -164,6 +167,18 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     baseUrl: config.baseUrl.replace(/\/+$/, ''),
     dataDir: config.dataDir,
     restoreMaxBytes,
+    speech: {
+      enabled: config.speech !== null,
+      maxSeconds: config.speechMaxSeconds,
+      endpoint:
+        config.speech === null
+          ? null
+          : {
+              url: config.speech.endpointUrl,
+              model: config.speech.model,
+              apiKey: config.speech.apiKey ?? null,
+            },
+    },
   };
   const checker = deps.permissionChecker ?? engineChecker;
   registerServiceRoutes(app, {

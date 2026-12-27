@@ -709,6 +709,11 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         restoreMaxBytes: 2048 * 1024 * 1024,
         baseUrl: 'https://wiki.example.com',
         dataDir: world.dataDir,
+        speech: {
+          enabled: false,
+          maxSeconds: 120,
+          endpoint: null,
+        },
       },
     });
   }
@@ -774,6 +779,11 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         restoreMaxBytes: 2048 * 1024 * 1024,
         baseUrl: 'https://wiki.example.com',
         dataDir: world.dataDir,
+        speech: {
+          enabled: false,
+          maxSeconds: 120,
+          endpoint: null,
+        },
       },
     });
     const err = (await invoke('attachments.get', tight, { id: uploaded.id }).catch((e) => e)) as {

@@ -20,6 +20,15 @@ export interface AdminConfig {
   password: string;
 }
 
+/** Voice-to-text upstream (card D9): the fully resolved transcription
+ * address, the model name and the optional bearer key (never logged). */
+export interface SpeechConfig {
+  /** Full `<base>/v1/audio/transcriptions` address derived from STT_URL. */
+  endpointUrl: string;
+  model: string;
+  apiKey: string | null;
+}
+
 /** Parsed, validated and frozen application configuration. */
 export interface AppConfig {
   databaseUrl: string;
@@ -44,6 +53,11 @@ export interface AppConfig {
   /** Loaded collaboration documents before the LRU memory guard evicts
    * (COLLAB_MAX_DOCS, default 200; docs/spec/01 "Resource targets"). */
   maxCollabDocs: number;
+  /** Voice-to-text upstream (card D9); null when STT_URL is empty = feature off. */
+  speech: SpeechConfig | null;
+  /** Maximum recording length in seconds (STT_MAX_SECONDS, integer 5-600,
+   * default 120; docs/spec/12 "Voice-to-text"). */
+  speechMaxSeconds: number;
 }
 
 /** Raised for invalid configuration; each problem is one English line naming the variable. */
@@ -125,6 +139,22 @@ const envSchema = z
         error: 'must be an integer of at least 1',
       })
       .default('200'),
+    // Voice-to-text (card D9, docs/spec/12): empty STT_URL turns the feature
+    // off; STT_MODEL then becomes required, checked in superRefine.
+    STT_URL: z
+      .string()
+      .refine((value) => /^https?:\/\/[^\s]+$/i.test(value), {
+        error: 'must be an http(s) URL',
+      })
+      .optional(),
+    STT_MODEL: z.string().optional(),
+    STT_API_KEY: z.string().optional(),
+    STT_MAX_SECONDS: z
+      .string()
+      .refine((value) => /^\d+$/.test(value) && Number(value) >= 5 && Number(value) <= 600, {
+        error: 'must be an integer between 5 and 600',
+      })
+      .default('120'),
   })
   .superRefine((value, ctx) => {
     const addProblem = (name: string, message: string) =>
@@ -163,6 +193,10 @@ const envSchema = z
         }
       }
     }
+
+    if (value.STT_URL !== undefined && value.STT_MODEL === undefined) {
+      addProblem('STT_MODEL', 'required when STT_URL is set');
+    }
   });
 
 /** Trims values, treats blank ones as unset and case-folds flag variables. */
@@ -187,6 +221,21 @@ function requireValue(value: string | undefined, name: string): string {
     throw new ConfigError([`${name}: required when STORAGE is s3`]);
   }
   return value;
+}
+
+/**
+ * Derives the full transcription address from the STT_URL base: a trailing
+ * slash and an already-appended `/v1` are both accepted, so
+ * `http://host:9000`, `http://host:9000/`, `http://host:9000/v1` and
+ * `http://host:9000/v1/` all resolve to
+ * `http://host:9000/v1/audio/transcriptions` (card D9).
+ */
+export function speechEndpointUrl(baseUrl: string): string {
+  let base = baseUrl.trim().replace(/\/+$/, '');
+  if (/\/v1$/i.test(base)) {
+    base = base.slice(0, -3);
+  }
+  return `${base}/v1/audio/transcriptions`;
 }
 
 function deepFreeze<T extends object>(value: T): T {
@@ -246,6 +295,15 @@ export function loadConfig(env: Env = process.env): AppConfig {
     maxUploadMb: Number(data.MAX_UPLOAD_MB),
     restoreMaxMb: Number(data.MONIKI_RESTORE_MAX_MB),
     maxCollabDocs: Number(data.COLLAB_MAX_DOCS),
+    speech:
+      data.STT_URL !== undefined && data.STT_MODEL !== undefined
+        ? {
+            endpointUrl: speechEndpointUrl(data.STT_URL),
+            model: data.STT_MODEL,
+            apiKey: data.STT_API_KEY ?? null,
+          }
+        : null,
+    speechMaxSeconds: Number(data.STT_MAX_SECONDS),
   };
 
   return deepFreeze(config);

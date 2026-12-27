@@ -27,7 +27,9 @@ export type ServiceErrorCode =
   | 'restore_parent_missing'
   | 'restore_busy'
   | 'version_conflict'
-  | 'invalid_diagram';
+  | 'invalid_diagram'
+  | 'speech_unavailable'
+  | 'speech_rejected';
 
 /** One field-level problem found while validating input against a Zod schema. */
 export interface FieldIssue {
@@ -262,6 +264,22 @@ export class OutputValidationError extends ServiceError {
     readonly issues: FieldIssue[],
   ) {
     super(`Output validation failed for service "${serviceName}"`, 500, 'internal_error');
+  }
+}
+
+/** The speech endpoint is off, unreachable, timed out or answered 5xx
+ * (card D9, HTTP 503). The endpoint's own body never reaches the client. */
+export class SpeechUnavailableError extends ServiceError {
+  constructor(message = 'Speech transcription is currently unavailable') {
+    super(message, 503, 'speech_unavailable');
+  }
+}
+
+/** The speech endpoint answered 4xx: it rejected the recording or the
+ * request (card D9, HTTP 502). */
+export class SpeechRejectedError extends ServiceError {
+  constructor(message = 'The speech endpoint rejected the recording') {
+    super(message, 502, 'speech_rejected');
   }
 }
 

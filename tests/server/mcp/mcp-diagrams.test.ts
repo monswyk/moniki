@@ -89,6 +89,8 @@ async function openBook(db: Parameters<typeof scoped>[0], tenantId: string): Pro
 }
 
 describe('MCP diagram tools (card D8)', () => {
+  // The first test pays the cold-start cost (schema plus app boot); under a
+  // busy gate runner that exceeds the 5 s default, so it gets an explicit cap.
   it('creates, lists, reads and updates diagrams of both types', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'moniki-d8-mcp-'));
     const { app, port, token, bookId } = await openAdminTest({ DATA_DIR: dataDir });
@@ -202,7 +204,7 @@ describe('MCP diagram tools (card D8)', () => {
       await app.close();
       await rm(dataDir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it('accepts the six mermaid families and changes nothing for broken sources', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'moniki-d8-families-'));

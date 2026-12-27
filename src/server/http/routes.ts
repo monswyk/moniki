@@ -108,6 +108,10 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('errors:versionConflict');
     case 'invalid_diagram':
       return t('errors:invalidDiagram');
+    case 'speech_unavailable':
+      return t('errors:speechUnavailable');
+    case 'speech_rejected':
+      return t('errors:speechRejected');
   }
 }
 
@@ -302,6 +306,8 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
     baseUrl: '',
     dataDir: '',
     restoreMaxBytes: 0,
+    // Route tests without an injected runtime never exercise voice input.
+    speech: { enabled: false, maxSeconds: 0, endpoint: null },
   };
   const registered: string[] = [];
 
@@ -324,7 +330,10 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
           const body =
             def.http!.multipart === true
               ? def.http!.multipartNamed === true
-                ? await readMultipartNamedParts(request, runtime.maxUploadBytes)
+                ? await readMultipartNamedParts(
+                    request,
+                    def.http!.multipartMaxBytes ?? runtime.maxUploadBytes,
+                  )
                 : def.http!.multipartToTemp === true
                   ? // Staging lives next to the restore upload directory so
                     // the service can rename without a cross-device copy and
@@ -347,9 +356,19 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
           // Building the context can itself reject — an invalid bearer token
           // is a 401 — so it runs inside the mapped error path.
           const base = await buildContext(request);
+          // A disconnecting client aborts in-flight upstream work (card D9):
+          // the raw response closing before it was fully written means the
+          // reader is gone. Services honour the signal; nothing else does.
+          const disconnect = new AbortController();
+          reply.raw.once('close', () => {
+            if (!reply.raw.writableEnded) {
+              disconnect.abort(new Error('client disconnected'));
+            }
+          });
           const ctx: ServiceContext = {
             ...base,
             runtime,
+            signal: disconnect.signal,
             setCookie: (name, value, attributes) => {
               setCookies.push(
                 serializeSetCookie(name, value, {

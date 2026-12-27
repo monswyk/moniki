@@ -112,6 +112,11 @@ beforeAll(async () => {
       restoreMaxBytes: 2048 * 1024 * 1024,
       baseUrl: 'https://wiki.example.com',
       dataDir: world.dataDir,
+      speech: {
+        enabled: false,
+        maxSeconds: 120,
+        endpoint: null,
+      },
     },
   });
 });

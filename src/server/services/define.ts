@@ -45,6 +45,17 @@ export interface CookieAttributes {
 /** Cookie sink injected by the REST layer; handlers never touch the reply object. */
 export type CookieSetter = (name: string, value: string, attributes: CookieAttributes) => void;
 
+/** Voice-to-text settings injected by the transport layer (card D9). The
+ * endpoint block is null while STT_URL is empty; `maxSeconds`
+ * (STT_MAX_SECONDS) is reported to the UI even then. */
+export interface SpeechRuntimeSettings {
+  enabled: boolean;
+  maxSeconds: number;
+  /** Fully resolved transcription address plus model and optional bearer
+   * key; null when the feature is off. The key is never logged. */
+  endpoint: { url: string; model: string; apiKey: string | null } | null;
+}
+
 /** Instance-wide runtime dependencies a handler may use besides the database
  * (card 21). The HTTP layer injects them into every context; handlers never
  * import configuration or storage themselves. */
@@ -62,6 +73,9 @@ export interface ServiceRuntime {
    * the request body and the total uncompressed bytes of one archive
    * (docs/spec/11 section 8, card BR2). */
   restoreMaxBytes: number;
+  /** Voice-to-text upstream (card D9); `enabled` is false when STT_URL is
+   * empty. Handlers read it through the context, never the config. */
+  speech: SpeechRuntimeSettings;
 }
 
 /** The caller identity part of a ServiceContext. */
@@ -104,6 +118,10 @@ export interface ServiceContext {
    * `${type}:${id}`. Lives on the context object, so nothing survives the
    * request; the permission engine creates it lazily. */
   roleCache?: Map<string, ObjectRole>;
+  /** Aborted when the calling client disconnects (card D9: an in-flight
+   * upstream transcription is cancelled with it). Injected by the HTTP
+   * layer only; null/undefined for other sources. */
+  signal?: AbortSignal;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -126,6 +144,10 @@ export interface HttpBinding {
    * `runtime.restoreMaxBytes` — used by `backup.validate_restore`, whose
    * limit is `MONIKI_RESTORE_MAX_MB` (docs/spec/11 sections 7 and 8). */
   multipartToTemp?: boolean;
+  /** Together with `multipart`: overrides the size cap enforced while
+   * reading, in bytes, independent of `runtime.maxUploadBytes` (card D9:
+   * `speech.transcribe` caps a recording at 25 MB of its own). */
+  multipartMaxBytes?: number;
   /** The service returns `{ headers, stream }` and the route answers with
    * those headers and that stream instead of a JSON body (card 21). */
   stream?: boolean;

@@ -90,6 +90,11 @@ function ctxFor(user: Partial<ServiceContext['user']>, tenantId?: string): Servi
       restoreMaxBytes: 2048 * 1024 * 1024,
       baseUrl: 'https://test.invalid',
       dataDir: world.dataDir,
+      speech: {
+        enabled: false,
+        maxSeconds: 120,
+        endpoint: null,
+      },
     },
   });
 }
