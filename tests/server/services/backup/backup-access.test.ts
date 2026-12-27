@@ -113,6 +113,8 @@ beforeAll(async () => {
       baseUrl: 'https://wiki.example.com',
       dataDir: world.dataDir,
       enabledLanguages: [],
+      // Footer source link default (card L1); tests do not assert it.
+      sourceUrl: 'https://github.com/monswyk/moniki',
       speech: {
         enabled: false,
         maxSeconds: 120,

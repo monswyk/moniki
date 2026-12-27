@@ -91,6 +91,8 @@ function ctxFor(user: Partial<ServiceContext['user']>, tenantId?: string): Servi
       baseUrl: 'https://test.invalid',
       dataDir: world.dataDir,
       enabledLanguages: [],
+      // Footer source link default (card L1); tests do not assert it.
+      sourceUrl: 'https://github.com/monswyk/moniki',
       speech: {
         enabled: false,
         maxSeconds: 120,

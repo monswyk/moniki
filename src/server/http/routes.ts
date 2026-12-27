@@ -18,6 +18,7 @@ import type { Readable } from 'node:stream';
 import type { MultipartFile } from '@fastify/multipart';
 import { createAuthContextBuilder } from '../auth/context.js';
 import { serializeSetCookie } from '../auth/sessions.js';
+import { DEFAULT_SOURCE_URL } from '../config.js';
 import type { Database } from '../db/schema.js';
 import type { ServiceContext, ServiceRuntime } from '../services/define.js';
 import {
@@ -312,6 +313,8 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
     speech: { enabled: false, maxSeconds: 0, endpoint: null },
     // ...nor language add-ons (card E1).
     enabledLanguages: [],
+    // The footer link always shows a source (card L1, AGPL-3.0 section 13).
+    sourceUrl: DEFAULT_SOURCE_URL,
   };
   const registered: string[] = [];
 

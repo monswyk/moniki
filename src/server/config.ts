@@ -58,7 +58,13 @@ export interface AppConfig {
   /** Maximum recording length in seconds (STT_MAX_SECONDS, integer 5-600,
    * default 120; docs/spec/12 "Voice-to-text"). */
   speechMaxSeconds: number;
+  /** Source address behind the footer link of every page (SOURCE_URL,
+   * DEFAULT_SOURCE_URL otherwise); AGPL-3.0 section 13, card L1. */
+  sourceUrl: string;
 }
+
+/** Footer source link when SOURCE_URL is unset (card L1 default). */
+export const DEFAULT_SOURCE_URL = 'https://github.com/monswyk/moniki';
 
 /** Raised for invalid configuration; each problem is one English line naming the variable. */
 export class ConfigError extends Error {
@@ -155,6 +161,15 @@ const envSchema = z
         error: 'must be an integer between 5 and 600',
       })
       .default('120'),
+    // Footer source link (card L1, AGPL-3.0 section 13): operators of modified
+    // versions point it at the source of their version; unset keeps the
+    // upstream repository.
+    SOURCE_URL: z
+      .string()
+      .refine((value) => /^https?:\/\/[^\s]+$/i.test(value), {
+        error: 'must be an http(s) URL',
+      })
+      .optional(),
   })
   .superRefine((value, ctx) => {
     const addProblem = (name: string, message: string) =>
@@ -304,6 +319,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
           }
         : null,
     speechMaxSeconds: Number(data.STT_MAX_SECONDS),
+    sourceUrl: data.SOURCE_URL ?? DEFAULT_SOURCE_URL,
   };
 
   return deepFreeze(config);

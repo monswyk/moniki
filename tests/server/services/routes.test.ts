@@ -99,7 +99,11 @@ describe('generated REST routes', () => {
     const response = await app.inject({ method: 'GET', url: '/api/system/info' });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ version: pkg.version, commit: expect.any(String) });
+    expect(response.json()).toEqual({
+      version: pkg.version,
+      commit: expect.any(String),
+      sourceUrl: 'https://github.com/monswyk/moniki',
+    });
     await app.close();
   });
 

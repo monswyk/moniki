@@ -149,7 +149,7 @@ Requires Node.js >= 24.
 npm ci
 npm run dev       # server on PORT (default 3000), reload on change
 npm run dev:web   # Vite dev server for the React SPA
-npm run gate      # format check, lint, i18n check, typecheck, tests
+npm run gate      # format check, lint, i18n check, license check, typecheck, tests
 ```
 
 `npm run gate` loads no environment itself, and the database tests need a real
@@ -163,10 +163,18 @@ created only from release-ready `main`.
 
 ## License
 
-[MIT](LICENSE)
+Moniki is licensed under the [AGPL-3.0-only](LICENSE) (GNU Affero General
+Public License, version 3 only). You may use, study, share and change it —
+and you must offer the source of a modified version to the users who interact
+with it over a network (section 13). The footer link of every instance points
+at its source; operators of modified versions set it with `SOURCE_URL`.
+Versions up to and including 0.2.14 were published under MIT; see
+[NOTICE.md](NOTICE.md).
 
 BPMN rendering uses bpmn-js, provided under the bpmn.io license (MIT text
 plus one condition): the bpmn.io watermark and link shown inside rendered
 diagrams stay unchanged, fully visible and not overlapped — no Moniki style
 may hide or restyle it in any theme or width (see the `LICENSE` file of the
-bpmn-js package).
+bpmn-js package). NOTICE.md grants the matching additional permission under
+section 7 of the AGPL. The license texts of all production dependencies are
+generated into `dist/web/licenses.txt` and served at `/licenses.txt`.

@@ -80,6 +80,9 @@ export interface ServiceRuntime {
    * `languages.*` services treat packs whose code is in this list as
    * enabled, independent of the `addons` table. */
   enabledLanguages: readonly string[];
+  /** Source address behind the footer link of every page (SOURCE_URL,
+   * card L1, AGPL-3.0 section 13). */
+  sourceUrl: string;
 }
 
 /** The caller identity part of a ServiceContext. */

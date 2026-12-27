@@ -1,6 +1,6 @@
 # Moniki – Overview
 
-Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/moniki` (public, MIT license).
+Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/moniki` (public, AGPL-3.0-only license; versions up to 0.2.14 were MIT).
 
 ## Requirements
 | # | Requirement |

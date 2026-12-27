@@ -14,7 +14,7 @@ e. No hard-coded UI text. Every user-visible string is an i18n key in `locales/e
 ## Code
 f. TypeScript strict. No `any` without a comment explaining why. No TODO/FIXME or placeholder code in delivered code.
 g. Database access only through Kysely in `src/server/db/`. Only portable SQL (see `docs/spec/02-data-model.md`). Every query on tenant data filters by `tenant_id` through the repository helpers.
-h. New dependencies only with an OSI license (MIT, Apache-2.0, BSD, ISC, MPL-2.0) or, for fonts, SIL OFL 1.1. Name each new dependency and its license in the report. No TipTap Pro extensions. Single approved exception: bpmn-js (bpmn.io license: MIT text plus the condition that the bpmn.io watermark stays unchanged, fully visible and not overlapped).
+h. Moniki is AGPL-3.0-only (card L1, since 27.12.2026; versions up to 0.2.14 remain MIT). New dependencies only with a license that may be combined with AGPL-3.0: MIT, ISC, BSD-2/3-Clause, Apache-2.0, MPL-2.0, 0BSD or another LGPL/GPL-3.0-compatible license (dual licenses are used under their GPL branch, e.g. elkjs under GPL-3.0-or-later); for fonts, SIL OFL 1.1. Judgement follows the FSF license list (gnu.org/licenses/license-list.en.html); `npm run check-licenses` enforces the list in the gate. Name each new dependency and its license in the report. No TipTap Pro extensions. Single approved exception: bpmn-js (bpmn.io license: MIT text plus the condition that the bpmn.io watermark stays unchanged, fully visible and not overlapped).
 i. No secrets, internal host names, IP addresses or personal data in the repository (public repo). Configuration only via environment variables; document new ones in `.env.example` and `docs/admin/configuration.md`.
 
 ## Tests and gate

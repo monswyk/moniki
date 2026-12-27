@@ -1,9 +1,9 @@
 {
   "name": "moniki",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -14,15 +14,17 @@
     "build:server": "tsc -p tsconfig.server.json",
     "build:web": "vite build",
     "build:icons": "node scripts/build-icons.mjs",
-    "build": "npm run build:server && npm run build:web",
+    "build": "npm run build:server && npm run build:web && npm run build:licenses",
     "test": "vitest run",
     "test:db": "vitest run tests/db",
     "lint": "oxlint",
     "check-i18n": "tsx scripts/check-i18n.ts",
+    "check-licenses": "tsx scripts/check-licenses.ts",
+    "build:licenses": "node scripts/build-licenses.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json",
-    "gate": "npm run format:check && npm run lint && npm run check-i18n && npm run typecheck && npm run test"
+    "gate": "npm run format:check && npm run lint && npm run check-i18n && npm run check-licenses && npm run typecheck && npm run test"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { tokenServices } from '../auth/token-services.js';
 import { authServices } from '../auth/services.js';
 import { commit, version } from '../version.js';
+import { DEFAULT_SOURCE_URL } from '../config.js';
 import { adminGroupServices } from './admin/groups.js';
 import { adminUserServices } from './admin/users.js';
 import { accountServices } from './account/account.js';
@@ -34,11 +35,17 @@ export const systemInfoService = defineService({
   output: z.object({
     version: z.string(),
     commit: z.string(),
+    /** Source address behind the footer link (SOURCE_URL, card L1). */
+    sourceUrl: z.string(),
   }),
   permission: { action: 'public' },
   http: { method: 'GET', path: '/api/system/info' },
   mcp: { tool: 'system_info' },
-  handler: async () => ({ version, commit }),
+  handler: async (ctx) => ({
+    version,
+    commit,
+    sourceUrl: ctx.runtime?.sourceUrl ?? DEFAULT_SOURCE_URL,
+  }),
 });
 
 /** Services every Moniki instance registers; domain services join as cards land. */

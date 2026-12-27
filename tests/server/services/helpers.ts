@@ -60,6 +60,8 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
       // Language add-ons (card E1): no MONIKI_LANGUAGES codes by default;
       // the language tests override.
       enabledLanguages: [],
+      // Footer source link default (card L1); tests do not assert it.
+      sourceUrl: 'https://github.com/monswyk/moniki',
       // Voice-to-text (card D9): off by default; speech tests override.
       speech: {
         enabled: false,

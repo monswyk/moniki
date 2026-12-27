@@ -27,6 +27,7 @@
   "search": "Search",
   "searchPlaceholder": "Search {{tenant}}",
   "sidePanelLabel": "Page info",
+  "sourceLinkTitle": "View source code of this Moniki version",
   "themeToggle": "Switch between light and dark theme",
   "undo": "Undo",
   "updatedToday": "today",

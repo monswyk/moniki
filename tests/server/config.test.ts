@@ -259,4 +259,20 @@ describe('loadConfig', () => {
       'LOG_LEVEL',
     ]);
   });
+
+  // Card L1 (AGPL-3.0 section 13): the footer link address.
+  it('defaults sourceUrl to the upstream repository', () => {
+    expect(loadConfig(validEnv()).sourceUrl).toBe('https://github.com/monswyk/moniki');
+  });
+
+  it('honours SOURCE_URL so modified versions can name their own source', () => {
+    const config = loadConfig({ ...validEnv(), SOURCE_URL: 'https://code.example.org/moniki' });
+    expect(config.sourceUrl).toBe('https://code.example.org/moniki');
+  });
+
+  it('rejects a SOURCE_URL that is not an http(s) URL', () => {
+    expect(problemsFor({ SOURCE_URL: 'not a url' })).toEqual([
+      'SOURCE_URL: must be an http(s) URL',
+    ]);
+  });
 });

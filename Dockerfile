@@ -57,7 +57,7 @@ ENV NODE_ENV=production \
 LABEL org.opencontainers.image.title="Moniki" \
       org.opencontainers.image.description="Self-hosted wiki that behaves like Confluence" \
       org.opencontainers.image.source="https://github.com/monswyk/moniki" \
-      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.version="${MONIKI_VERSION}" \
       org.opencontainers.image.revision="${MONIKI_COMMIT}"
 
@@ -75,6 +75,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY locales ./locales
 COPY package.json ./package.json
+# License texts shipped inside the image (card L1): AGPL text, NOTICE.md and
+# the generated dependency list (dist/web/licenses.txt, served at /licenses.txt).
+COPY LICENSE NOTICE.md ./
 # Brand files under /public/ (src/server/web-static.ts) come straight from
 # the repo; they are committed build artifacts of `npm run build:icons`.
 COPY public ./public

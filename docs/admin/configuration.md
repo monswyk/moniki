@@ -29,6 +29,7 @@ stderr (variable name and reason, never the value itself) and the process exits 
 | `STT_MODEL` | only with `STT_URL` | — | Model name forwarded to the speech endpoint. |
 | `STT_API_KEY` | no | (empty) | Optional bearer key sent as `Authorization: Bearer <key>`. Never logged and never part of an API answer. |
 | `STT_MAX_SECONDS` | no | `120` | Maximum recording length in seconds advertised to the browser (integer 5–600). |
+| `SOURCE_URL` | no | `https://github.com/monswyk/moniki` | Source address behind the footer version link on every page including the login (card L1, AGPL-3.0 section 13). Operators running a modified version point it at the source of their version; users of a network offering must be able to reach the source there. Must be an http(s) URL. |
 
 `MONIKI_ADMIN_EMAIL` and `MONIKI_ADMIN_PASSWORD` must be set together or not at all. `S3_*`
 variables that are set while `STORAGE=fs` are ignored.

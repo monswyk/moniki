@@ -44,6 +44,21 @@ describe('login page', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
   });
 
+  it('shows the footer source link on the logged-out login page (card L1)', async () => {
+    mockFetch({
+      'GET /api/auth/me': anonymous,
+      'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
+    });
+
+    renderApp('/login');
+
+    await waitFor(() => {
+      const link = document.querySelector('footer a.app-footer__source');
+      expect(link).toBeTruthy();
+      expect(link?.getAttribute('href')).toBe('https://github.com/monswyk/moniki');
+    });
+  });
+
   it('redirects to the tenant home after a successful sign-in', async () => {
     mockFetch({
       'GET /api/auth/me': anonymous,

@@ -72,8 +72,24 @@ describe('web static serving with SPA fallback', () => {
     const health = await app.inject({ method: 'GET', url: '/healthz' });
 
     expect(info.statusCode).toBe(200);
-    expect(info.json()).toEqual({ version: pkg.version, commit: expect.any(String) });
+    expect(info.json()).toEqual({
+      version: pkg.version,
+      commit: expect.any(String),
+      // Card L1: the footer link needs the source address even without SOURCE_URL.
+      sourceUrl: 'https://github.com/monswyk/moniki',
+    });
     expect(health.statusCode).toBe(200);
+
+    await app.close();
+  });
+
+  it('serves the generated license list at /licenses.txt without login (card L1)', async () => {
+    const app = makeWebApp();
+    const response = await app.inject({ method: 'GET', url: '/licenses.txt' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/plain');
+    expect(response.body).toContain('Moniki third-party license list');
 
     await app.close();
   });

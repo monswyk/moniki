@@ -1,0 +1,4 @@
+Moniki third-party license list
+===============================
+Fixture for tests/server/web-static.test.ts (card L1): stands in for the
+generated dist/web/licenses.txt.

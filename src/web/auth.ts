@@ -29,6 +29,9 @@ export interface AuthUser {
 export interface SystemInfo {
   version: string;
   commit: string;
+  /** Source address of this version (SOURCE_URL, card L1); shown as the href
+   * of the footer link. */
+  sourceUrl?: string;
 }
 
 export const meQueryKey = ['auth', 'me'] as const;

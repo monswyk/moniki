@@ -710,6 +710,8 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         baseUrl: 'https://wiki.example.com',
         dataDir: world.dataDir,
         enabledLanguages: [],
+        // Footer source link default (card L1); tests do not assert it.
+        sourceUrl: 'https://github.com/monswyk/moniki',
         speech: {
           enabled: false,
           maxSeconds: 120,
@@ -781,6 +783,8 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         baseUrl: 'https://wiki.example.com',
         dataDir: world.dataDir,
         enabledLanguages: [],
+        // Footer source link default (card L1); tests do not assert it.
+        sourceUrl: 'https://github.com/monswyk/moniki',
         speech: {
           enabled: false,
           maxSeconds: 120,

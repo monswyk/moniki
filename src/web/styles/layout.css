@@ -293,6 +293,17 @@
   text-align: center;
 }
 
+/* The footer version line is a link (card L1): it keeps the plain footer look,
+   only the hover reveals it. */
+.app-footer__source {
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-footer__source:hover {
+  text-decoration: underline;
+}
+
 /* Narrow (below 768 px, mirrored by the JS matchMedia state): the sidebar
    becomes a drawer; the right column stays in flow (it wrapped below
    already at 1024 px). */

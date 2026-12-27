@@ -169,6 +169,8 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     restoreMaxBytes,
     // Language add-ons (card E1): the codes MONIKI_LANGUAGES activated.
     enabledLanguages: config.languages,
+    // Footer source link (card L1): SOURCE_URL or the upstream default.
+    sourceUrl: config.sourceUrl,
     speech: {
       enabled: config.speech !== null,
       maxSeconds: config.speechMaxSeconds,
