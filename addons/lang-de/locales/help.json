@@ -1,0 +1,11 @@
+{
+  "nav": "Hilfe",
+  "title": "Hilfe",
+  "tocLabel": "Hilfethemen",
+  "resultsLabel": "Suchresultate",
+  "searchLabel": "Hilfe durchsuchen",
+  "searchPlaceholder": "In der Hilfe suchen",
+  "noResults": "Nichts in der Hilfe gefunden.",
+  "languageLabel": "Sprache der Hilfe",
+  "languageAuto": "Sprache der Oberfläche"
+}

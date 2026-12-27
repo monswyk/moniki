@@ -1,0 +1,34 @@
+# Estructura y árbol
+
+## Los niveles
+
+Moniki organiza el contenido en niveles fijos: tenant, organización, proyecto, libro, capítulo, página y subpágina. Los libros también pueden estar directamente bajo un tenant. Cada nivel aparece en el árbol de navegación, así siempre ves toda la estructura de tu tenant.
+
+## El árbol de navegación
+
+El árbol está visible en cada página de tu tenant. Las filas se despliegan y recogen, y el árbol recuerda qué tenías abierto. La fila actual está resaltada y se desplaza a la vista.
+
+## Crear algo
+
+Pasa el ratón por una fila y haz clic en el `+` que aparece. Si se permiten varios tipos, un pequeño emergente los ofrece como iconos. La fila nueva aparece en el sitio con el nombre listo para editar: Enter (o hacer clic fuera) guarda, Esc descarta. La cabecera del árbol tiene un `+` para una nueva organización. El nombre es lo único que escribes; las direcciones se generan a partir de él.
+
+## Renombrar
+
+Haz doble clic en una etiqueta del árbol, o selecciona la fila y pulsa F2. Enter guarda, Esc cancela.
+
+## Mover arrastrando y soltando
+
+Arrastra una fila y suéltala donde quieras:
+
+- Un contorno discontinuo marca cada fila de destino válida.
+- Un contorno sólido con fondo de color significa: soltar dentro de esa fila.
+- Una línea corta entre dos filas significa: soltar antes o después.
+- Las filas no permitidas se atenúan. Un nodo cerrado se abre solo si te quedas un momento encima, y el árbol se desplaza cerca de sus bordes.
+
+## Eliminar
+
+Abre el menú de la fila (clic derecho o los `...` de la fila), elige Eliminar y confirma. Eliminar una fila elimina todo lo que hay debajo.
+
+## Páginas de resumen
+
+Al abrir una organización, proyecto, libro o capítulo ves su contenido como lista o mosaicos. Estos resúmenes solo sirven para navegar: crear y mover se hace en el árbol, no en el resumen.

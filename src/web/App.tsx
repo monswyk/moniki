@@ -1,10 +1,19 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router';
 import { useAuthMe } from './auth';
 import { applyLanguage, loadAddonLocaleResources } from './i18n';
 import { ToastProvider } from './components/toast';
 import { landingTarget, LoginPage } from './pages/LoginPage';
+import { HelpPage } from './pages/help';
 import { InvitePage } from './pages/InvitePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SelectTenantPage } from './pages/SelectTenantPage';
@@ -164,12 +173,50 @@ function NotFoundOrLogin() {
   return <NotFoundPage />;
 }
 
+/**
+ * Card E4: the `?` shortcut opens the help. Active on every signed-in
+ * route (the settings and help shells have no top bar of their own);
+ * typing `?` inside inputs, textareas and editor content stays untouched.
+ */
+function HelpShortcut() {
+  const navigate = useNavigate();
+  const me = useAuthMe();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== '?' || event.metaKey || event.ctrlKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target !== null &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (me.data === undefined) {
+        return;
+      }
+      event.preventDefault();
+      navigate('/help');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navigate, me.data]);
+
+  return null;
+}
+
 /** Route table without a router — tests drive it through MemoryRouter. */
 export function AppRoutes() {
   return (
     <ToastProvider>
       <LanguageSync />
       <FontSync />
+      <HelpShortcut />
       <Routes>
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />
@@ -220,6 +267,14 @@ export function AppRoutes() {
               page that is not routed here. */}
           <Route path="*" element={<></>} />
         </Route>
+        <Route
+          path="/help"
+          element={
+            <RequireAuth>
+              <HelpPage />
+            </RequireAuth>
+          }
+        />
         <Route path="*" element={<NotFoundOrLogin />} />
       </Routes>
     </ToastProvider>

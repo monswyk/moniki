@@ -1,0 +1,11 @@
+{
+  "nav": "Ayuda",
+  "title": "Ayuda",
+  "tocLabel": "Temas de ayuda",
+  "resultsLabel": "Resultados de la búsqueda",
+  "searchLabel": "Buscar en la ayuda",
+  "searchPlaceholder": "Buscar en la ayuda",
+  "noResults": "No se ha encontrado nada en la ayuda.",
+  "languageLabel": "Idioma de la ayuda",
+  "languageAuto": "Idioma de la interfaz"
+}

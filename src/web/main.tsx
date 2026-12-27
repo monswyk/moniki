@@ -12,6 +12,7 @@ import './styles/nav.css';
 import './styles/content.css';
 import './styles/editor.css';
 import './styles/settings.css';
+import './styles/help.css';
 import './styles/users.css';
 import './styles/tenants.css';
 import './styles/versions.css';

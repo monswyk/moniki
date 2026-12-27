@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Footer } from './Footer';
-import { IconChevronDown, IconMoon, IconSearch } from './icons';
+import { IconChevronDown, IconHelp, IconMoon, IconSearch } from './icons';
 import { Wordmark } from './Wordmark';
 import { useLogout } from '../auth';
 import { useTheme } from '../theme';
@@ -257,6 +257,12 @@ export function AppLayout({
     navigate('/settings');
   };
 
+  // Help (card E4): bundled user guide, reachable by every signed-in user.
+  const openHelp = () => {
+    setMenuOpen(false);
+    navigate('/help');
+  };
+
   const signOut = () => {
     setMenuOpen(false);
     logout.mutate();
@@ -372,6 +378,17 @@ export function AppLayout({
                   onClick={openSettings}
                 >
                   {t('settings:title')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="user-menu__item"
+                  onClick={openHelp}
+                >
+                  <span className="user-menu__icon" aria-hidden="true">
+                    <IconHelp />
+                  </span>
+                  {t('help:nav')}
                 </button>
                 <button
                   type="button"

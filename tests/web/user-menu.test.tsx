@@ -42,7 +42,7 @@ function locationText(): string {
 }
 
 describe('avatar menu (card U13)', () => {
-  it('opens on click with the two menu entries and menu semantics', () => {
+  it('opens on click with the three menu entries and menu semantics', () => {
     renderLayout();
     const button = avatar();
     expect(button.getAttribute('aria-haspopup')).toBe('menu');
@@ -57,7 +57,7 @@ describe('avatar menu (card U13)', () => {
       within(list)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Settings', 'Sign out']);
+    ).toEqual(['Settings', 'Help', 'Sign out']);
   });
 
   it('closes on Escape and returns focus to the avatar button', () => {
@@ -87,9 +87,11 @@ describe('avatar menu (card U13)', () => {
 
     // ArrowDown opens with focus on the first item (WAI-ARIA menu button).
     fireEvent.keyDown(button, { key: 'ArrowDown' });
-    const [settings, signOut] = items();
+    const [settings, help, signOut] = items();
     expect(document.activeElement).toBe(settings);
 
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(help);
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
     expect(document.activeElement).toBe(signOut);
 
@@ -103,7 +105,7 @@ describe('avatar menu (card U13)', () => {
   it('ArrowUp opens the menu on the last item', () => {
     renderLayout();
     fireEvent.keyDown(avatar(), { key: 'ArrowUp' });
-    const [, signOut] = items();
+    const [, , signOut] = items();
     expect(document.activeElement).toBe(signOut);
   });
 

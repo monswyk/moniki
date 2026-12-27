@@ -1,0 +1,188 @@
+/**
+ * Help page (card E4) — same shell measures as the settings area
+ * (settings.css, Themes.dc.html header recipe): 56 px header, 240 px
+ * --side navigation column, --panel content. Colors only through the
+ * theme role variables.
+ */
+
+.help-shell {
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.help-header {
+  align-items: center;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex: none;
+  gap: 12px;
+  height: 56px;
+  padding: 0 20px;
+}
+
+.help-header__home {
+  color: inherit;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.help-header__context {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.help-header__icon {
+  align-items: center;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 36px;
+  justify-content: center;
+  margin-left: auto;
+  width: 36px;
+}
+
+.help-header__icon:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
+.help-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+/* Left column: search, language, table of contents. */
+.help-nav {
+  background: var(--side);
+  border-right: 1px solid var(--border);
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 1 272px;
+  flex-direction: column;
+  font-size: 14px;
+  gap: 8px;
+  min-width: 0;
+  padding: 20px 12px;
+}
+
+.help-search {
+  align-items: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+.help-search input {
+  background: none;
+  border: none;
+  color: var(--text);
+  flex: 1;
+  font: inherit;
+  height: 32px;
+  min-width: 0;
+  outline: none;
+}
+
+.help-lang {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.help-lang__label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.help-lang__select {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  height: 32px;
+  padding: 0 8px;
+}
+
+.help-toc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.help-toc__item {
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  padding: 5px 12px;
+  text-decoration: none;
+}
+
+.help-toc__item--doc {
+  color: var(--text);
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.help-toc__item--section {
+  padding-left: 20px;
+}
+
+.help-toc__item--sub {
+  font-size: 13px;
+  padding-left: 32px;
+}
+
+.help-toc__item:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
+.help-toc__item.is-active {
+  background: var(--soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.help-toc__empty {
+  color: var(--muted);
+  padding: 5px 12px;
+}
+
+/* Wide column: every help file as one page section. */
+.help-main {
+  background: var(--panel);
+  box-sizing: border-box;
+  display: flex;
+  flex: 999 1 640px;
+  flex-direction: column;
+  gap: 40px;
+  min-width: 0;
+  padding: 40px 48px 56px;
+}
+
+.help-doc {
+  min-width: 0;
+}
+
+.help-doc .page-content {
+  padding: 0;
+}

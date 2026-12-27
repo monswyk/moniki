@@ -166,6 +166,17 @@ export function IconMoon() {
   );
 }
 
+/** Help (card E4): circle with question mark, same stroke idiom. */
+export function IconHelp() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.4-2.6 3.9" />
+      <path d="M12 17.2h.01" />
+    </Svg>
+  );
+}
+
 export function IconList() {
   return (
     <Svg>
