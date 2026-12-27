@@ -9,6 +9,6 @@
   "voiceTranscribing": "Transkription läuft…",
   "voiceDenied": "Der Mikrofonzugriff wurde verweigert.",
   "voiceNoMic": "Es wurde kein Mikrofon gefunden.",
-  "voiceUnavailable": "Der Sprachdienst ist nicht verfuegbar.",
+  "voiceUnavailable": "Der Sprachdienst ist nicht verfügbar.",
   "voiceEmpty": "Es wurde nichts verstanden."
 }

@@ -422,6 +422,13 @@ describe('transcript insertion', () => {
     expect(nodeNames(editor.getJSON())).toEqual(['paragraph', 'paragraph']);
   });
 
+  it('pads the first line of a multi-line transcript before block tail text', async () => {
+    // Anchor mid-word: the first line lands left of "ra" and needs its own space.
+    const editor = await mountRaw(makeDoc(['Para']));
+    expect(insertTranscript(editor, { pos: 3, deleted: false }, 'One\nTwo')).toBe(true);
+    expect(editor.getText()).toBe('Pa One ra\n\nTwo');
+  });
+
   it('inserts plain text into a code block', async () => {
     const editor = await mountRaw(
       makeDoc([], [{ type: 'codeBlock', content: [{ type: 'text', text: 'x=1' }] }]),

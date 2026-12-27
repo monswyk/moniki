@@ -185,11 +185,13 @@ export function insertTranscript(editor: Editor, anchor: Anchor, transcript: str
       ? ''
       : doc.textBetween(safePos, safePos + 1, '\u0000');
   const leftPad = needsSpaceBetween(before === '\u0000' ? '' : before, lines[0] ?? '') ? ' ' : '';
-  const rightPad = needsSpaceBetween(lastCharOf(trimmed), after === '\u0000' ? '' : after)
+  // The first line lands directly before the anchor block's trailing text even
+  // for multi-line transcripts, so its own last character decides the padding.
+  const rightPad = needsSpaceBetween(lastCharOf(lines[0] ?? ''), after === '\u0000' ? '' : after)
     ? ' '
     : '';
 
-  const firstText = `${leftPad}${lines[0] ?? ''}${lines.length > 1 ? '' : rightPad}`;
+  const firstText = `${leftPad}${lines[0] ?? ''}${rightPad}`;
   tr.insertText(firstText, insertPos, insertPos);
 
   if (lines.length > 1) {
