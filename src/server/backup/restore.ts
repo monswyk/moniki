@@ -39,6 +39,7 @@ import {
   deserializeRow,
   type BackupEntityDef,
 } from './entities.js';
+import { normalizeLegacyArchive } from './legacy.js';
 import type { BackupManifest, BackupScopeType } from './format.js';
 import { parseBackupManifest, validateEntityRow } from './validate.js';
 import { entryStream, openZipArchive, scanZipEntry } from './zip-reader.js';
@@ -72,7 +73,7 @@ const MANIFEST_MAX_BYTES = 4 * 1024 * 1024;
  * `checkPrincipalClosure` already closes. */
 const OBJECT_REFERENCE_COLUMNS: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> =
   {
-    projects: [['organization_id', 'organizations']],
+    projects: [['space_id', 'spaces']],
     books: [['project_id', 'projects']],
     chapters: [['book_id', 'books']],
     pages: [
@@ -90,7 +91,7 @@ const OBJECT_REFERENCE_COLUMNS: Readonly<Record<string, ReadonlyArray<readonly [
 
 /** `permissions.object_type` value -> entity key (the schema enum). */
 const PERMISSION_OBJECT_ENTITIES: Readonly<Record<string, string>> = {
-  organization: 'organizations',
+  space: 'spaces',
   project: 'projects',
   book: 'books',
 };
@@ -100,10 +101,10 @@ const PERMISSION_OBJECT_ENTITIES: Readonly<Record<string, string>> = {
  * ancestor outside the archive (spec 11 section 7 point 5 recreates the node
  * at `scope.path`'s parent); every other row must stay closed. */
 const ROOT_PARENT_REFS: Readonly<
-  Record<'organization' | 'project' | 'book', { entity: string; columns: readonly string[] }>
+  Record<'space' | 'project' | 'book', { entity: string; columns: readonly string[] }>
 > = {
-  organization: { entity: 'organizations', columns: [] },
-  project: { entity: 'projects', columns: ['organization_id'] },
+  space: { entity: 'spaces', columns: [] },
+  project: { entity: 'projects', columns: ['space_id'] },
   book: { entity: 'books', columns: ['project_id'] },
 };
 
@@ -139,6 +140,16 @@ export async function validateRestoreArchive(
   archivePath: string,
   restoreMaxBytes: number,
 ): Promise<BackupManifest> {
+  // Card S1: archives written before the organization->space rename keep
+  // restoring — the staged copy is normalized once so every pass below sees
+  // only the current format (src/server/backup/legacy.ts).
+  try {
+    await normalizeLegacyArchive(archivePath, restoreMaxBytes);
+  } catch (error) {
+    throw invalidRestore([
+      `the staged archive could not be converted from the old format: ${(error as Error).message}`,
+    ]);
+  }
   let archive;
   try {
     archive = await openZipArchive(archivePath);
@@ -204,7 +215,7 @@ export async function validateRestoreArchive(
   const idsInArchive = new Map<string, Set<string>>();
   const objectRefs: Array<{ where: string; label: string; targetKey: string; target: string }> = [];
   const rootRef =
-    manifest.scope.type === 'organization' ||
+    manifest.scope.type === 'space' ||
     manifest.scope.type === 'project' ||
     manifest.scope.type === 'book'
       ? ROOT_PARENT_REFS[manifest.scope.type]
@@ -647,7 +658,7 @@ export function manifestTargetTenant(manifest: BackupManifest): string | null {
  * point 5); null when the target hangs directly under a tenant or is one. */
 export function manifestTargetParent(
   manifest: BackupManifest,
-): { type: 'organization' | 'project' | 'book'; id: string } | null {
+): { type: 'space' | 'project' | 'book'; id: string } | null {
   const parent = manifest.scope.path.at(-1);
   if (parent === undefined || parent.type === 'tenant') {
     return null;
@@ -1133,7 +1144,7 @@ export async function executeRestore(options: {
       })
     ).count;
 
-    for (const entityKey of ['organizations', 'projects'] as const) {
+    for (const entityKey of ['spaces', 'projects'] as const) {
       counts[entityKey] = (
         await insertEntityFile(trx, archivePath, manifest, entityKey, { remap: authorRemap })
       ).count;
@@ -1400,7 +1411,7 @@ async function deleteScopeContent(
     await s.deleteFrom('permissions').execute();
     await s.deleteFrom('books').execute();
     await s.deleteFrom('projects').execute();
-    await s.deleteFrom('organizations').execute();
+    await s.deleteFrom('spaces').execute();
   };
   if (scope.type === 'instance') {
     for (const tenantId of await listAllTenantIds(trx)) {
@@ -1432,7 +1443,7 @@ async function deleteScopeContent(
     await s.deleteFrom('books').where('project_id', '=', scope.id).execute();
     await s.deleteFrom('projects').where('id', '=', scope.id).execute();
   }
-  if (scope.type === 'organization') {
+  if (scope.type === 'space') {
     await s
       .deleteFrom('books')
       .where(
@@ -1442,11 +1453,11 @@ async function deleteScopeContent(
           eb
             .selectFrom('projects')
             .select('projects.id')
-            .where('projects.organization_id', '=', scope.id) as never,
+            .where('projects.space_id', '=', scope.id) as never,
       )
       .execute();
-    await s.deleteFrom('projects').where('organization_id', '=', scope.id).execute();
-    await s.deleteFrom('organizations').where('id', '=', scope.id).execute();
+    await s.deleteFrom('projects').where('space_id', '=', scope.id).execute();
+    await s.deleteFrom('spaces').where('id', '=', scope.id).execute();
   }
 }
 

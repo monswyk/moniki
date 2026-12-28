@@ -10,20 +10,22 @@ const KEY_SHAPE = /^[a-z0-9-]{2,32}$/;
 
 describe('firstFreeKey', () => {
   it('uses the slugified name when it is free', () => {
-    expect(firstFreeKey('Test Org', 'org', new Set())).toBe('test-org');
-    expect(firstFreeKey('  Zürich  ', 'org', new Set())).toBe('zurich');
+    expect(firstFreeKey('Test Org', 'space', new Set())).toBe('test-org');
+    expect(firstFreeKey('  Zürich  ', 'space', new Set())).toBe('zurich');
   });
 
   it('falls back to the type name when the slug is shorter than two characters', () => {
-    expect(firstFreeKey('Ä', 'org', new Set())).toBe('org');
-    expect(firstFreeKey('§', 'org', new Set())).toBe('org');
+    expect(firstFreeKey('Ä', 'space', new Set())).toBe('space');
+    expect(firstFreeKey('§', 'space', new Set())).toBe('space');
     expect(firstFreeKey('!!', 'project', new Set())).toBe('project');
-    expect(firstFreeKey('Ä', 'org', new Set(['org']))).toBe('org-2');
+    expect(firstFreeKey('Ä', 'space', new Set(['space']))).toBe('space-2');
   });
 
   it('appends -2, -3, … on conflict inside the taken scope', () => {
-    expect(firstFreeKey('Test Org', 'org', new Set(['test-org']))).toBe('test-org-2');
-    expect(firstFreeKey('Test Org', 'org', new Set(['test-org', 'test-org-2']))).toBe('test-org-3');
+    expect(firstFreeKey('Test Org', 'space', new Set(['test-org']))).toBe('test-org-2');
+    expect(firstFreeKey('Test Org', 'space', new Set(['test-org', 'test-org-2']))).toBe(
+      'test-org-3',
+    );
   });
 
   it('keeps every candidate within the 32-character cap', () => {
@@ -47,7 +49,7 @@ describe('firstFreeKey', () => {
 
   it('produces schema-valid keys for any input name', () => {
     for (const name of ['Ä', '§!!', 'Ünicode Náme', 'a'.repeat(50), 'a', 'Hello World']) {
-      expect(firstFreeKey(name, 'org', new Set())).toMatch(KEY_SHAPE);
+      expect(firstFreeKey(name, 'space', new Set())).toMatch(KEY_SHAPE);
     }
   });
 });

@@ -110,7 +110,7 @@ function pageBody(overrides: Record<string, unknown> = {}): Record<string, unkno
     contentJson: JSON.stringify(CONTENT),
     role: 'editor',
     breadcrumb: {
-      organization: { id: 'org-1', title: 'Org' },
+      space: { id: 'org-1', title: 'Org' },
       project: { id: 'prj-1', title: 'Ship-it' },
       book: { id: 'bk-1', title: 'Manual' },
       chapter: null,

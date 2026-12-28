@@ -7,18 +7,19 @@
 - Instance admin (`users.is_instance_admin`) creates and disables tenants. At first start a default tenant `default` is created together with the admin from `MONIKI_ADMIN_EMAIL/PASSWORD`.
 
 ## Hierarchy
-Tenant > Organization > Project > Book > (Chapter > Page > Sub-page …) or (Page directly in book > Sub-page …).
-Valid move targets: organization → (none, reorder only); project → organization; book → project; chapter → book; page → book (top level), chapter, or page (as sub-page, no cycles).
+- Space (formerly Organization): the level between tenant and project. The tenant already is the organization.
+Tenant > Space > Project > Book > (Chapter > Page > Sub-page …) or (Page directly in book > Sub-page …).
+Valid move targets: space → (none, reorder only); project → space; book → project; chapter → book; page → book (top level), chapter, or page (as sub-page, no cycles).
 
 ## Roles
 | Level | Roles |
 |---|---|
 | Instance | instance admin |
 | Tenant | tenant admin, user |
-| Organization / Project / Book | admin, editor, reader, none |
+| Space / Project / Book | admin, editor, reader, none |
 
-- Roles are granted to users or groups on organization, project or book. They inherit downwards; a lower level may restrict (`none`) or extend.
-- Effective role = most specific grant on the path (book > project > organization); among grants on the same level the highest role wins.
+- Roles are granted to users or groups on space, project or book. They inherit downwards; a lower level may restrict (`none`) or extend.
+- Effective role = most specific grant on the path (book > project > space); among grants on the same level the highest role wins.
 - Tenant admins have admin on everything in their tenant.
 - Chapters and pages inherit from their book (no own grants).
 - `books.is_public`: readable without login.

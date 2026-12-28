@@ -25,7 +25,7 @@ import {
   treeUrl,
   useBook,
   useChapter,
-  useOrganizations,
+  useSpaces,
   usePage,
   useProject,
   useProjects,
@@ -36,7 +36,7 @@ import type {
   BookWithRole,
   Chapter,
   ObjectRole,
-  OrganizationWithRole,
+  SpaceWithRole,
   PageWithContent,
   ProjectWithRole,
   TreeNode,
@@ -74,7 +74,7 @@ import { useToast } from './toast';
 /**
  * Navigation tree in the left sidebar (spec 10 §1). It shows the whole
  * structure on every tenant route: always rooted at the tenant root
- * (organizations) and nesting project, book, chapter, page and sub-page —
+ * (spaces) and nesting project, book, chapter, page and sub-page —
  * it never re-roots to the current section. The root payload comes from
  * `tree.get` (depth 2 from the server); every deeper level lazy-loads one
  * `tree.get` per expanded node. A non-tenant `tree.get` response wraps the
@@ -121,7 +121,7 @@ interface Trail {
 
 /** Root rows hang directly under the tenant root (spec 10 §1): no trail
  * above them, no rendered ancestors, `null` parent meaning the tenant's
- * organization list. */
+ * space list. */
 const EMPTY_TRAIL: Trail = {};
 const EMPTY_ANCESTORS: readonly string[] = [];
 
@@ -142,9 +142,9 @@ interface TreeActions {
   /** Roving focus: the row holding tabIndex 0 (first row when untouched). */
   focusId: string | undefined;
   firstRowId: string | undefined;
-  orgKeyFor: (orgId: string) => string;
+  orgKeyFor: (spaceId: string) => string;
   bookRole: (bookId: string | undefined) => ObjectRole | undefined;
-  orgRole: (orgId: string) => ObjectRole | undefined;
+  orgRole: (spaceId: string) => ObjectRole | undefined;
   projectRole: (projectId: string) => ObjectRole | undefined;
   /** FK lookup for chapter/page rows outside a book trail (root routes). */
   bookIdFor: (node: Pick<TreeNode, 'type' | 'id'>) => string | undefined;
@@ -194,7 +194,7 @@ function pathMatch(pathname: string, tenantKey: string) {
   }
   const org = /^\/o\/([^/]+)$/.exec(rest);
   if (org !== null && org[1] !== undefined) {
-    return { section: 'organization' as const, orgSeg: org[1] };
+    return { section: 'space' as const, orgSeg: org[1] };
   }
   if (rest === '') {
     return { section: 'tenant' as const };
@@ -215,13 +215,13 @@ export function NavTree() {
   // entity id; short keys resolve through the list queries. The entity row
   // of the route shares the react-query cache with the routed page — its FK
   // fields (page breadcrumb, chapter -> book, book -> project,
-  // project -> organization) expose the id chain from the tenant root down
+  // project -> space) expose the id chain from the tenant root down
   // to the current row.
-  const organizations = useOrganizations();
+  const spaces = useSpaces();
   const orgSeg = match !== null && 'orgSeg' in match ? match.orgSeg : undefined;
-  const orgId = orgSeg !== undefined ? resolveSegment(orgSeg, organizations.data) : undefined;
+  const spaceId = orgSeg !== undefined ? resolveSegment(orgSeg, spaces.data) : undefined;
 
-  const projects = useProjects(orgId);
+  const projects = useProjects(spaceId);
   const projectSeg = match !== null && 'projectSeg' in match ? match.projectSeg : undefined;
   const currentProjectId =
     projectSeg !== undefined ? resolveSegment(projectSeg, projects.data) : undefined;
@@ -236,18 +236,18 @@ export function NavTree() {
   // as far as the resolved references reach; it is expanded automatically.
   const pathIds = useMemo((): string[] => {
     const ids: string[] = [];
-    if (routeSection === 'organization' && orgId !== undefined) {
-      ids.push(orgId);
+    if (routeSection === 'space' && spaceId !== undefined) {
+      ids.push(spaceId);
     } else if (routeSection === 'project') {
-      if (orgId !== undefined) {
-        ids.push(orgId);
+      if (spaceId !== undefined) {
+        ids.push(spaceId);
       }
       if (currentProjectId !== undefined) {
         ids.push(currentProjectId);
       }
     } else if (routeSection === 'book' || routeSection === 'chapter') {
       if (projectRow.data !== undefined) {
-        ids.push(projectRow.data.organizationId);
+        ids.push(projectRow.data.spaceId);
       }
       if (bookRow.data !== undefined) {
         ids.push(bookRow.data.projectId);
@@ -261,7 +261,7 @@ export function NavTree() {
     } else if (routeSection === 'page') {
       const crumb = pageRow.data?.breadcrumb;
       if (crumb !== undefined) {
-        ids.push(crumb.organization.id, crumb.project.id, crumb.book.id);
+        ids.push(crumb.space.id, crumb.project.id, crumb.book.id);
         if (crumb.chapter !== null) {
           ids.push(crumb.chapter.id);
         }
@@ -277,7 +277,7 @@ export function NavTree() {
   }, [
     routeSection,
     routeId,
-    orgId,
+    spaceId,
     currentProjectId,
     routeBookId,
     pageRow.data,
@@ -316,8 +316,8 @@ export function NavTree() {
   const currentId =
     match === null
       ? undefined
-      : match.section === 'organization'
-        ? orgId
+      : match.section === 'space'
+        ? spaceId
         : match.section === 'project'
           ? currentProjectId
           : 'id' in match
@@ -622,12 +622,12 @@ export function NavTree() {
     currentId,
     focusId: activeId,
     firstRowId: rootKids[0]?.id,
-    orgKeyFor: (id) => organizations.data?.find((row) => row.id === id)?.key ?? id,
+    orgKeyFor: (id) => spaces.data?.find((row) => row.id === id)?.key ?? id,
     bookRole: (bookId) =>
       bookId === undefined
         ? undefined
         : queryClient.getQueryData<BookWithRole>(['book', bookId])?.role,
-    orgRole: (id) => queryClient.getQueryData<OrganizationWithRole>(['organization', id])?.role,
+    orgRole: (id) => queryClient.getQueryData<SpaceWithRole>(['space', id])?.role,
     projectRole: (id) => queryClient.getQueryData<ProjectWithRole>(['project', id])?.role,
     bookIdFor: (row) =>
       row.type === 'chapter'
@@ -788,8 +788,8 @@ export function NavTree() {
           <button
             type="button"
             className="tree-add tree-add--visible"
-            aria-label={t('tree:newOrganization')}
-            onClick={() => startCreate({ kind: 'organization' }, null)}
+            aria-label={t('tree:newSpace')}
+            onClick={() => startCreate({ kind: 'space' }, null)}
           >
             <IconPlus />
           </button>
@@ -970,7 +970,7 @@ function TreeChildren({
 
 function childTrail(trail: Trail, parent: TreeNode): Trail {
   switch (parent.type) {
-    case 'organization':
+    case 'space':
       return trail;
     case 'project':
       return trail;
@@ -1036,7 +1036,7 @@ function TreeRow({
         : ' drop-invalid';
 
   const trailForChildren: Trail =
-    node.type === 'organization'
+    node.type === 'space'
       ? { orgKey: actions.orgKeyFor(node.id) }
       : node.type === 'project'
         ? { orgKey: trail.orgKey, projectKey: node.id }
@@ -1045,10 +1045,10 @@ function TreeRow({
           : trail;
 
   // Node-action context (card 18b): role probe mirrors CreateButton —
-  // organizations/projects read their own `get`-role, the book row its own,
+  // spaces/projects read their own `get`-role, the book row its own,
   // chapter/page rows inherit the book role through the trail.
   const role: ObjectRole | undefined =
-    node.type === 'organization'
+    node.type === 'space'
       ? actions.orgRole(node.id)
       : node.type === 'project'
         ? actions.projectRole(node.id)

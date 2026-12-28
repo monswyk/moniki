@@ -7,7 +7,7 @@ import { newId, nowMs } from '../../src/server/db/util.js';
 import { countRows, indexNames, tableNames, testDb, uniqueViolation } from './helpers.js';
 
 const CONTENT_TABLES = [
-  'organizations',
+  'spaces',
   'projects',
   'books',
   'chapters',
@@ -23,8 +23,8 @@ const CONTENT_TABLES = [
 ];
 
 const CONTENT_INDEXES = [
-  'organizations_tenant_position_idx',
-  'projects_tenant_org_position_idx',
+  'spaces_tenant_position_idx',
+  'projects_tenant_space_position_idx',
   'books_tenant_project_position_idx',
   'chapters_tenant_book_position_idx',
   'pages_tenant_book_position_idx',
@@ -42,10 +42,10 @@ async function insertTenant(db: Kysely<Database>, key: string): Promise<string> 
   return id;
 }
 
-async function insertOrganization(db: Kysely<Database>, tenantId: string, key: string) {
+async function insertSpace(db: Kysely<Database>, tenantId: string, key: string) {
   const id = newId();
   await db
-    .insertInto('organizations')
+    .insertInto('spaces')
     .values({
       id,
       tenant_id: tenantId,
@@ -59,19 +59,14 @@ async function insertOrganization(db: Kysely<Database>, tenantId: string, key: s
   return id;
 }
 
-async function insertProject(
-  db: Kysely<Database>,
-  tenantId: string,
-  organizationId: string,
-  key: string,
-) {
+async function insertProject(db: Kysely<Database>, tenantId: string, spaceId: string, key: string) {
   const id = newId();
   await db
     .insertInto('projects')
     .values({
       id,
       tenant_id: tenantId,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position: 1024,
@@ -275,6 +270,7 @@ describe('migration 0002_content up/down', () => {
       '0008_instance_settings',
       '0009_user_locale_nullable',
       '0010_api_token_access',
+      '0011_space_rename',
     ]);
     const tables = await tableNames(db);
     for (const table of CONTENT_TABLES) {
@@ -289,6 +285,7 @@ describe('migration 0002_content up/down', () => {
     const down = await createMigrator(db, handle.schemaName).migrateTo('0001_identity');
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.migrationName)).toEqual([
+      '0011_space_rename',
       '0010_api_token_access',
       '0009_user_locale_nullable',
       '0008_instance_settings',
@@ -318,6 +315,7 @@ describe('migration 0002_content up/down', () => {
       '0008_instance_settings',
       '0009_user_locale_nullable',
       '0010_api_token_access',
+      '0011_space_rename',
     ]);
     const afterUp = await tableNames(db);
     for (const table of CONTENT_TABLES) {
@@ -341,8 +339,8 @@ describe('content hierarchy rows', () => {
     const db = handle.db;
 
     const tenantId = await insertTenant(db, 'acme');
-    const orgId = await insertOrganization(db, tenantId, 'acme');
-    const projectId = await insertProject(db, tenantId, orgId, 'wiki');
+    const spaceId = await insertSpace(db, tenantId, 'acme');
+    const projectId = await insertProject(db, tenantId, spaceId, 'wiki');
     const bookId = await insertBook(db, tenantId, projectId);
     const chapterId = await insertChapter(db, tenantId, bookId, 'Getting started');
     const pageId = await insertPage(db, { tenantId, bookId, chapterId, slug: 'intro' });
@@ -393,8 +391,8 @@ describe('content cascade of migration 0002', () => {
     const db = handle.db;
 
     const tenantId = await insertTenant(db, 'acme');
-    const orgId = await insertOrganization(db, tenantId, 'acme');
-    const projectId = await insertProject(db, tenantId, orgId, 'wiki');
+    const spaceId = await insertSpace(db, tenantId, 'acme');
+    const projectId = await insertProject(db, tenantId, spaceId, 'wiki');
     const bookId = await insertBook(db, tenantId, projectId);
     const chapterId = await insertChapter(db, tenantId, bookId, 'Getting started');
     const pageId = await insertPage(db, { tenantId, bookId, chapterId, slug: 'intro' });
@@ -451,7 +449,7 @@ describe('content cascade of migration 0002', () => {
     const survivors = await db.selectFrom('pages').select('id').execute();
     expect(survivors.map((row) => row.id)).toEqual([otherPageId]);
     expect(await countRows(db, 'projects')).toBe(1);
-    expect(await countRows(db, 'organizations')).toBe(1);
+    expect(await countRows(db, 'spaces')).toBe(1);
     expect(await countRows(db, 'tenants')).toBe(1);
 
     await handle.destroy();
@@ -466,15 +464,15 @@ describe('unique constraints of migration 0002', () => {
 
     const tenantId = await insertTenant(db, 'acme');
     const otherTenantId = await insertTenant(db, 'other');
-    const orgId = await insertOrganization(db, tenantId, 'acme');
-    const otherOrgId = await insertOrganization(db, otherTenantId, 'acme');
-    // Same organization key in another tenant is fine; not so within a tenant.
-    await expect(insertOrganization(db, tenantId, 'acme')).rejects.toThrow(unique);
+    const spaceId = await insertSpace(db, tenantId, 'acme');
+    const otherSpaceId = await insertSpace(db, otherTenantId, 'acme');
+    // Same space key in another tenant is fine; not so within a tenant.
+    await expect(insertSpace(db, tenantId, 'acme')).rejects.toThrow(unique);
 
-    const projectId = await insertProject(db, tenantId, orgId, 'wiki');
-    // Same project key under a different organization is fine.
-    await insertProject(db, tenantId, otherOrgId, 'wiki');
-    await expect(insertProject(db, tenantId, orgId, 'wiki')).rejects.toThrow(unique);
+    const projectId = await insertProject(db, tenantId, spaceId, 'wiki');
+    // Same project key under a different space is fine.
+    await insertProject(db, tenantId, otherSpaceId, 'wiki');
+    await expect(insertProject(db, tenantId, spaceId, 'wiki')).rejects.toThrow(unique);
 
     const bookId = await insertBook(db, tenantId, projectId);
     const chapterId = await insertChapter(db, tenantId, bookId, 'Intro');

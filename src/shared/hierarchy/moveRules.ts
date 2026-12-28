@@ -1,8 +1,8 @@
 /**
  * Pure move rules shared by the server (`nodes.move` validation) and the web
  * tree (drag & drop offer, card 18). Binding source: docs/spec/03 Hierarchy —
- * "Valid move targets: organization → (none, reorder only); project →
- * organization; book → project; chapter → book; page → book (top level),
+ * "Valid move targets: space → (none, reorder only); project →
+ * space; book → project; chapter → book; page → book (top level),
  * chapter, or page (as sub-page, no cycles)."
  *
  * Positions describe how the source lands relative to the target row:
@@ -23,7 +23,7 @@
  * alone — that keeps the server's existing validation order byte-for-byte.
  */
 
-export type HierarchyNodeType = 'organization' | 'project' | 'book' | 'chapter' | 'page';
+export type HierarchyNodeType = 'space' | 'project' | 'book' | 'chapter' | 'page';
 
 export type MovePosition = 'before' | 'after' | 'inside';
 
@@ -38,7 +38,7 @@ export interface MoveNode {
   type: HierarchyNodeType;
   /** Node id; omit it when cycle detection must not apply (type-only probe). */
   id?: string;
-  /** Immediate structural parent; `null` for tenant-level organizations,
+  /** Immediate structural parent; `null` for tenant-level spaces,
    * omitted when unknown. Required to place `before`/`after` next to a page. */
   parent?: NodeRef | null;
   /** Ancestor ids of the target, root-most first (web tree: the rendered
@@ -51,18 +51,18 @@ export interface MoveNode {
 
 /** Valid new containers per source type (docs/spec/03: Hierarchy). */
 export const MOVE_CONTAINERS: Record<HierarchyNodeType, readonly HierarchyNodeType[]> = {
-  organization: [],
-  project: ['organization'],
+  space: [],
+  project: ['space'],
   book: ['project'],
   chapter: ['book'],
   page: ['book', 'chapter', 'page'],
 };
 
 /** Source types that may sit beside a target of the given type (the
- * containers that accept the target also accept the source). Organizations
+ * containers that accept the target also accept the source). Spaces
  * have no move target at all but may reorder among themselves. */
 const SIBLING_COMPAT: Record<HierarchyNodeType, readonly HierarchyNodeType[]> = {
-  organization: ['organization'],
+  space: ['space'],
   project: ['project'],
   book: ['book'],
   chapter: ['chapter', 'page'], // book level: chapter ∪ top-page grid

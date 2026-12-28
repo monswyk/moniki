@@ -6,7 +6,7 @@ import { newId } from '../../db/util.js';
 import { effectiveRole, listReadableBookIds } from '../../permissions/engine.js';
 import { defineService, type ServiceContext } from '../define.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 import { nextPosition } from '../hierarchy/position.js';
 import { nameSchema, descriptionSchema } from '../../../shared/hierarchy/createFields.js';
 

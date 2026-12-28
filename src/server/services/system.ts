@@ -30,7 +30,7 @@ import { pageDiagramServices } from './diagrams/page-diagrams.js';
 import { invitationServices } from './invitations/invitations.js';
 import { languageServices } from './languages/languages.js';
 import { preferencesServices } from './preferences/preferences.js';
-import { organizationServices } from './hierarchy/organizations.js';
+import { spaceServices } from './hierarchy/spaces.js';
 import { nodeServices } from './hierarchy/nodes.js';
 import { projectServices } from './hierarchy/projects.js';
 import { permissionServices } from './permissions/permissions.js';
@@ -194,7 +194,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...adminUserServices,
   ...adminGroupServices,
   ...permissionServices,
-  ...organizationServices,
+  ...spaceServices,
   ...projectServices,
   ...nodeServices,
   ...bookServices,

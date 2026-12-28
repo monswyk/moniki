@@ -258,7 +258,7 @@ interface McpCreateResult {
 describe('MCP branch and one-shot download', () => {
   it('materialises the archive and hands back a manifest plus download URL', async () => {
     const created = (await invoke('backup.create', mcpCtx, {
-      scope_type: 'organization',
+      scope_type: 'space',
       scope_id: world.org1,
     })) as McpCreateResult;
     expect(created.manifest.format_version).toBe(1);
@@ -270,7 +270,7 @@ describe('MCP branch and one-shot download', () => {
     expect(token).toBeDefined();
     const onDisk = await readFile(join(world.dataDir, 'backups', created.filename));
     const files = unzipSync(new Uint8Array(onDisk));
-    expect(Buffer.from(files[`data/organizations.ndjson`]!).toString()).toContain(world.org1);
+    expect(Buffer.from(files[`data/spaces.ndjson`]!).toString()).toContain(world.org1);
 
     const download = (await invoke('backup.download', u1Ctx(), { token })) as {
       headers: Record<string, string>;

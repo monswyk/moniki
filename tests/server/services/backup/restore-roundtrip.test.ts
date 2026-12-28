@@ -10,8 +10,8 @@
  * the product exposes (`backup.validate_restore` -> `backup.restore`
  * background job -> `backup.restore_status`).
  */
-import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'kysely';
@@ -20,11 +20,18 @@ import type { DatabaseHandle } from '../../../../src/server/db/index.js';
 import { engineChecker } from '../../../../src/server/permissions/engine.js';
 import { scoped } from '../../../../src/server/db/repositories/scoped.js';
 import { writeBackupArchiveFile } from '../../../../src/server/backup/archive.js';
+import {
+  openZipArchive,
+  scanZipEntry,
+  entryStream,
+} from '../../../../src/server/backup/zip-reader.js';
+import { streamZip, type ZipFileInput } from '../../../../src/server/backup/zip-writer.js';
 import { resolveBackupScope } from '../../../../src/server/backup/scope.js';
 import {
   PRE_RESTORE_SUBDIR,
   resolveStagedUpload,
   stageRestoreUpload,
+  validateRestoreArchive,
 } from '../../../../src/server/backup/restore.js';
 import { FsStorage } from '../../../../src/server/storage/fs.js';
 import { createRegistry } from '../../../../src/server/services/registry.js';
@@ -41,7 +48,7 @@ import {
   type BackupWorld,
 } from './fixtures.js';
 
-type ScopeType = 'instance' | 'tenant' | 'organization' | 'project' | 'book';
+type ScopeType = 'instance' | 'tenant' | 'space' | 'project' | 'book';
 
 /** Content tables a scope restore must bring back identically. `links` and
  * `page_collab_state` are derived state (spec sections 7 and 13): link rows
@@ -50,7 +57,7 @@ type ScopeType = 'instance' | 'tenant' | 'organization' | 'project' | 'book';
  * asserted separately, neither is compared for equality. */
 const FINGERPRINT_TABLES = [
   'tenants',
-  'organizations',
+  'spaces',
   'projects',
   'books',
   'chapters',
@@ -493,7 +500,7 @@ describe('restore round trip — book scope (full content)', () => {
   });
 });
 
-describe('restore round trip — project, organization, tenant, instance', () => {
+describe('restore round trip — project, space, tenant, instance', () => {
   it('replaces a project subtree including books deleted after the export', async () => {
     const baseline = await fingerprint({ includeUsers: false });
     const archive = await exportArchive(adminCtx, 'project', world.proj1);
@@ -530,14 +537,14 @@ describe('restore round trip — project, organization, tenant, instance', () =>
     expect(stray).toBeUndefined();
   });
 
-  it('replaces an organization subtree and leaves the other tenant untouched', async () => {
+  it('replaces an space subtree and leaves the other tenant untouched', async () => {
     const baseline = await fingerprint({ includeUsers: false });
-    const archive = await exportArchive(adminCtx, 'organization', world.org1);
+    const archive = await exportArchive(adminCtx, 'space', world.org1);
     const strayProject = newId();
     await scoped(handle.db, world.t1)
       .insertInto('projects', {
         id: strayProject,
-        organization_id: world.org1,
+        space_id: world.org1,
         key: 'org-stray',
         name: 'Org Stray',
         position: 0,
@@ -552,13 +559,7 @@ describe('restore round trip — project, organization, tenant, instance', () =>
       .where('id', '=', world.pX)
       .execute();
 
-    const { job } = await restoreScope(
-      adminCtx,
-      archive,
-      'organization',
-      world.org1,
-      'Acme Engineering',
-    );
+    const { job } = await restoreScope(adminCtx, archive, 'space', world.org1, 'Acme Engineering');
     expect(job.status).toBe('succeeded');
     // The t2 mutation is NOT part of the export and must survive untouched.
     const t2Page = await scoped(handle.db, world.t2)
@@ -723,5 +724,182 @@ describe('inspect path changes nothing', () => {
       recursive: true,
       force: true,
     });
+  });
+});
+
+describe('restore of a pre-rename ("organization") archive', () => {
+  /**
+   * Converts a freshly written current-format archive back into the old
+   * format from before card S1 (scope type "organization", entity key and
+   * file "organizations", projects.organization_id,
+   * permissions.object_type "organization") with recomputed checksums —
+   * an independent mirror of src/server/backup/legacy.ts, so the fixture
+   * really exercises the accepted mapping instead of reproducing its bugs.
+   */
+  async function downgradeArchiveToLegacyFormat(archivePath: string): Promise<string> {
+    const outPath = `${archivePath}.legacy.zip`;
+    const source = await openZipArchive(archivePath);
+    let manifestText = '';
+    await scanZipEntry(source, 'manifest.json', {
+      maxUncompressed: 4 * 1024 * 1024,
+      onChunk: (chunk) => {
+        manifestText += chunk.toString('utf8');
+      },
+    });
+    const raw = JSON.parse(manifestText) as {
+      scope: { type: string; path?: Array<{ type: string }> };
+      entities: Record<string, number>;
+      files: Array<{ path: string; bytes: number; sha256: string; records: number | null }>;
+    };
+    expect(raw.scope.type).toBe('space');
+
+    async function readEntry(name: string): Promise<Buffer | null> {
+      if (!source.entries.has(name)) {
+        return null;
+      }
+      const chunks: Buffer[] = [];
+      await scanZipEntry(source, name, {
+        maxUncompressed: 2048 * 1024 * 1024,
+        onChunk: (chunk) => {
+          chunks.push(Buffer.from(chunk));
+        },
+      });
+      return Buffer.concat(chunks);
+    }
+
+    const mapped = new Map<string, Buffer>();
+    const organizations = await readEntry('data/spaces.ndjson');
+    if (organizations !== null) {
+      mapped.set('data/organizations.ndjson', Buffer.from(organizations));
+    }
+    for (const [name, key] of [
+      ['data/projects.ndjson', 'space_id'],
+      ['data/permissions.ndjson', 'object_type'],
+    ] as const) {
+      const bytes = await readEntry(name);
+      if (bytes === null) {
+        continue;
+      }
+      const lines = bytes
+        .toString('utf8')
+        .split('\n')
+        .map((line) => {
+          if (line.length === 0) {
+            return line;
+          }
+          const row = JSON.parse(line) as Record<string, unknown>;
+          if (key === 'space_id' && 'space_id' in row) {
+            const out: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(row)) {
+              out[k === 'space_id' ? 'organization_id' : k] = v;
+            }
+            return JSON.stringify(out);
+          }
+          if (key === 'object_type' && row.object_type === 'space') {
+            return JSON.stringify({ ...row, object_type: 'organization' });
+          }
+          return line;
+        });
+      mapped.set(name, Buffer.from(lines.join('\n'), 'utf8'));
+    }
+
+    const fixes = new Map<string, { bytes: number; sha256: string }>();
+    for (const [name, bytes] of mapped) {
+      fixes.set(name, {
+        bytes: bytes.byteLength,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      });
+    }
+    const entities: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw.entities)) {
+      entities[k === 'spaces' ? 'organizations' : k] = v;
+    }
+    const legacyManifest = {
+      ...raw,
+      scope: {
+        ...raw.scope,
+        type: 'organization',
+        ...(raw.scope.path
+          ? {
+              path: raw.scope.path.map((item) =>
+                item.type === 'space' ? { ...item, type: 'organization' } : item,
+              ),
+            }
+          : {}),
+      },
+      entities,
+      files: raw.files.map((file) => {
+        const path = file.path === 'data/spaces.ndjson' ? 'data/organizations.ndjson' : file.path;
+        const fix = fixes.get(path);
+        return { ...file, path, ...fix };
+      }),
+    };
+    mapped.set(
+      'manifest.json',
+      Buffer.from(`${JSON.stringify(legacyManifest, null, 2)}\n`, 'utf8'),
+    );
+
+    const keepNames = [...source.entries.keys()].filter(
+      (name) => name !== 'manifest.json' && name !== 'data/spaces.ndjson' && !mapped.has(name),
+    );
+    async function* bufferSource(bytes: Buffer): AsyncGenerator<Buffer> {
+      yield bytes;
+    }
+    async function* inputs(): AsyncGenerator<ZipFileInput> {
+      for (const [name, bytes] of mapped) {
+        yield { name, source: bufferSource(bytes) };
+      }
+      for (const name of keepNames) {
+        const { stream } = await entryStream(source, name, { maxUncompressed: 2048 * 1024 * 1024 });
+        yield { name, source: stream as unknown as AsyncIterable<Buffer> };
+      }
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of streamZip(inputs(), T0)) {
+      chunks.push(Buffer.from(chunk));
+    }
+    await writeFile(outPath, Buffer.concat(chunks));
+    return outPath;
+  }
+
+  it('accepts an old-format archive in validation and reports the space scope', async () => {
+    const archive = await exportArchive(adminCtx, 'space', world.org1);
+    const legacy = await downgradeArchiveToLegacyFormat(archive);
+    const manifest = await validateRestoreArchive(legacy, 2048 * 1024 * 1024);
+    expect(manifest.scope.type).toBe('space');
+    expect(manifest.entities.spaces).toBeGreaterThan(0);
+    expect(manifest.files.some((file) => file.path === 'data/spaces.ndjson')).toBe(true);
+    expect(manifest.files.some((file) => file.path === 'data/organizations.ndjson')).toBe(false);
+    await rm(legacy, { force: true });
+  });
+
+  it('restores an old-format space archive identically through the product flow', async () => {
+    const baseline = await fingerprint({ includeUsers: false });
+    const archive = await exportArchive(adminCtx, 'space', world.org1);
+    const legacy = await downgradeArchiveToLegacyFormat(archive);
+    const strayProject = newId();
+    await scoped(handle.db, world.t1)
+      .insertInto('projects', {
+        id: strayProject,
+        space_id: world.org1,
+        key: 'legacy-stray',
+        name: 'Legacy Stray',
+        position: 0,
+        created_at: T0 + 40_000,
+        updated_at: T0 + 40_000,
+        created_by: world.u1,
+      })
+      .execute();
+
+    const { job } = await restoreScope(adminCtx, legacy, 'space', world.org1, 'Acme Engineering');
+    expect(job.status).toBe('succeeded');
+    const stray = await handle.db
+      .selectFrom('projects')
+      .select('id')
+      .where('id', '=', strayProject)
+      .executeTakeFirst();
+    expect(stray).toBeUndefined();
+    expectIdentical(baseline, await fingerprint({ includeUsers: false }));
+    await rm(legacy, { force: true });
   });
 });

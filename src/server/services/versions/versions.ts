@@ -9,7 +9,7 @@ import { effectiveRole } from '../../permissions/engine.js';
 import { livePageRow, pagesPublishService } from '../content/pages.js';
 import { defineService, type ServiceContext } from '../define.js';
 import { NotFoundError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 import type { Kysely } from 'kysely';
 
 /**

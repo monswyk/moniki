@@ -139,7 +139,7 @@ async function seed(db: Kysely<Database>) {
     })
     .execute();
   await scoped(db, TENANT_ID)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id: ORG_ID,
       key: 'org',
       name: 'Org',
@@ -151,7 +151,7 @@ async function seed(db: Kysely<Database>) {
   await scoped(db, TENANT_ID)
     .insertInto('projects', {
       id: PROJECT_ID,
-      organization_id: ORG_ID,
+      space_id: ORG_ID,
       key: 'proj',
       name: 'Proj',
       position: 1024,

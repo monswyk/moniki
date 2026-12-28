@@ -71,7 +71,7 @@ async function seedMembership(
     .execute();
 }
 
-async function seedOrganization(
+async function seedSpace(
   db: Kysely<Database>,
   tenantId: string,
   key: string,
@@ -79,10 +79,10 @@ async function seedOrganization(
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key,
-      name: `Organization ${key}`,
+      name: `Space ${key}`,
       position,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -94,7 +94,7 @@ async function seedOrganization(
 async function seedProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
   key: string,
   position = 1024,
 ): Promise<string> {
@@ -102,7 +102,7 @@ async function seedProject(
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position,
@@ -194,7 +194,7 @@ async function seedPage(
 async function seedGrant(
   db: Kysely<Database>,
   tenantId: string,
-  objectType: 'organization' | 'project' | 'book',
+  objectType: 'space' | 'project' | 'book',
   objectId: string,
   userId: string,
   role: ObjectRole,
@@ -274,8 +274,8 @@ async function seedWorld(db: Kysely<Database>) {
   const readerId = await seedUser(db, 'reader@example.com', 'Reader');
   await seedMembership(db, tenantId, readerId, 'user');
 
-  const org1 = await seedOrganization(db, tenantId, 'org1', 1024);
-  const org2 = await seedOrganization(db, tenantId, 'org2', 2048);
+  const org1 = await seedSpace(db, tenantId, 'org1', 1024);
+  const org2 = await seedSpace(db, tenantId, 'org2', 2048);
   const pA = await seedProject(db, tenantId, org1, 'pa', 1024);
   const pB = await seedProject(db, tenantId, org1, 'pb', 2048);
   const b1 = await seedBook(db, tenantId, pA, 'Book One', 1024);
@@ -301,7 +301,7 @@ async function seedWorld(db: Kysely<Database>) {
   const otherTenantId = await seedTenant(db, 'other');
   const otherAdminId = await seedUser(db, 'other@example.com', 'Other Admin');
   await seedMembership(db, otherTenantId, otherAdminId, 'admin');
-  const orgT2 = await seedOrganization(db, otherTenantId, 'org-t2', 1024);
+  const orgT2 = await seedSpace(db, otherTenantId, 'org-t2', 1024);
   const bookT2 = await seedBook(
     db,
     otherTenantId,
@@ -385,12 +385,12 @@ describe('nodes.rename', () => {
     expect((meta.json() as { slug: string }).slug).toBe('renamed-page');
   });
 
-  it('requires manage for organizations, projects and books', async () => {
-    await seedGrant(db, world.tenantId, 'organization', world.org1, world.editorId, 'editor');
+  it('requires manage for spaces, projects and books', async () => {
+    await seedGrant(db, world.tenantId, 'space', world.org1, world.editorId, 'editor');
     const editor = await signIn(app, 'editor@example.com');
     const denied = await app.inject({
       method: 'PATCH',
-      url: `/api/nodes/organization/${world.org1}/title`,
+      url: `/api/nodes/space/${world.org1}/title`,
       headers: { cookie: editor },
       payload: { title: 'Nope' },
     });
@@ -404,10 +404,10 @@ describe('nodes.rename', () => {
     });
     expect(bookDenied.statusCode).toBe(403);
 
-    await seedGrant(db, world.tenantId, 'organization', world.org1, world.editorId, 'admin');
+    await seedGrant(db, world.tenantId, 'space', world.org1, world.editorId, 'admin');
     const org = await app.inject({
       method: 'PATCH',
-      url: `/api/nodes/organization/${world.org1}/title`,
+      url: `/api/nodes/space/${world.org1}/title`,
       headers: { cookie: editor },
       payload: { title: 'Renamed org' },
     });
@@ -419,7 +419,7 @@ describe('nodes.rename', () => {
       headers: { cookie: admin },
       payload: { title: 'Renamed project' },
     });
-    expect(nodeJson(project).parent).toEqual({ type: 'organization', id: world.org1 });
+    expect(nodeJson(project).parent).toEqual({ type: 'space', id: world.org1 });
   });
 
   it('404s unknown, deleted and foreign-tenant ids', async () => {
@@ -445,7 +445,7 @@ describe('nodes.rename', () => {
     const other = await signIn(app, 'other@example.com');
     const foreign = await app.inject({
       method: 'PATCH',
-      url: `/api/nodes/organization/${world.org1}/title`,
+      url: `/api/nodes/space/${world.org1}/title`,
       headers: { cookie: other },
       payload: { title: 'Stolen' },
     });
@@ -478,26 +478,26 @@ describe('nodes.move', () => {
     admin = await signIn(app, 'admin@example.com');
   });
 
-  it('moves a project into another organization', async () => {
+  it('moves a project into another space', async () => {
     const response = await app.inject({
       method: 'POST',
       url: `/api/nodes/project/${world.pA}/move`,
       headers: { cookie: admin },
-      payload: { targetType: 'organization', targetId: world.org2 },
+      payload: { targetType: 'space', targetId: world.org2 },
     });
     expect(response.statusCode).toBe(200);
     expect(nodeJson(response)).toEqual({
       type: 'project',
       id: world.pA,
-      parent: { type: 'organization', id: world.org2 },
+      parent: { type: 'space', id: world.org2 },
       position: 1024,
     });
     const row = await scoped(db, world.tenantId)
       .selectFrom('projects')
-      .select('organization_id')
+      .select('space_id')
       .where('id', '=', world.pA)
       .executeTakeFirstOrThrow();
-    expect(row.organization_id).toBe(world.org2);
+    expect(row.space_id).toBe(world.org2);
   });
 
   it('moves a book into another project', async () => {
@@ -587,8 +587,8 @@ describe('nodes.move', () => {
 
   it('rejects every target the hierarchy forbids', async () => {
     const forbidden: [string, string, string][] = [
-      ['organization', 'book', world.b1],
-      ['organization', 'organization', world.org2],
+      ['space', 'book', world.b1],
+      ['space', 'space', world.org2],
       ['project', 'project', world.pB],
       ['project', 'book', world.b1],
       ['book', 'book', world.b2],
@@ -596,7 +596,7 @@ describe('nodes.move', () => {
       ['chapter', 'chapter', world.c2],
       ['chapter', 'page', world.pageInC1],
       ['page', 'project', world.pA],
-      ['page', 'organization', world.org1],
+      ['page', 'space', world.org1],
     ];
     for (const [type, targetType, targetId] of forbidden) {
       const response = await app.inject({
@@ -745,7 +745,7 @@ describe('nodes.move', () => {
       method: 'POST',
       url: `/api/nodes/project/${world.pA}/move`,
       headers: { cookie: admin },
-      payload: { targetType: 'organization', targetId: world.orgT2 },
+      payload: { targetType: 'space', targetId: world.orgT2 },
     });
     expect(foreignTarget.statusCode).toBe(404);
 
@@ -846,18 +846,18 @@ describe('nodes.reorder', () => {
     expect(byId.get(adjacentB)).toBe(4096);
   });
 
-  it('reorders organizations on the tenant level and needs no manage there', async () => {
-    await seedGrant(db, world.tenantId, 'organization', world.org1, world.editorId, 'editor');
+  it('reorders spaces on the tenant level and needs no manage there', async () => {
+    await seedGrant(db, world.tenantId, 'space', world.org1, world.editorId, 'editor');
     const editor = await signIn(app, 'editor@example.com');
     const response = await app.inject({
       method: 'POST',
-      url: `/api/nodes/organization/${world.org1}/reorder`,
+      url: `/api/nodes/space/${world.org1}/reorder`,
       headers: { cookie: editor },
       payload: { afterId: world.org2 },
     });
     expect(response.statusCode).toBe(200);
     expect(nodeJson(response)).toEqual({
-      type: 'organization',
+      type: 'space',
       id: world.org1,
       parent: null,
       position: 3072, // org2 sits at 2048
@@ -941,10 +941,10 @@ describe('nodes.delete', () => {
     expect(afterIds.has(world.c1)).toBe(true);
   });
 
-  it('cascades an organization delete over projects, books, chapters and pages', async () => {
+  it('cascades an space delete over projects, books, chapters and pages', async () => {
     const response = await app.inject({
       method: 'DELETE',
-      url: `/api/nodes/organization/${world.org1}`,
+      url: `/api/nodes/space/${world.org1}`,
       headers: { cookie: admin },
     });
     expect(response.statusCode).toBe(200);
@@ -975,15 +975,15 @@ describe('nodes.delete', () => {
     }
   });
 
-  it('requires tenant admin for organizations and edit for pages', async () => {
-    await seedGrant(db, world.tenantId, 'organization', world.org1, world.editorId, 'admin');
+  it('requires tenant admin for spaces and edit for pages', async () => {
+    await seedGrant(db, world.tenantId, 'space', world.org1, world.editorId, 'admin');
     await seedGrant(db, world.tenantId, 'book', world.b1, world.readerId, 'reader');
     const orgAdmin = await signIn(app, 'editor@example.com');
     const reader = await signIn(app, 'reader@example.com');
 
     const orgDenied = await app.inject({
       method: 'DELETE',
-      url: `/api/nodes/organization/${world.org1}`,
+      url: `/api/nodes/space/${world.org1}`,
       headers: { cookie: orgAdmin },
     });
     expect(orgDenied.statusCode).toBe(403);
@@ -996,7 +996,7 @@ describe('nodes.delete', () => {
     });
     expect(pageDenied.statusCode).toBe(403);
 
-    // A plain org admin may delete projects/books in their organization.
+    // A plain org admin may delete projects/books in their space.
     const projectAllowed = await app.inject({
       method: 'DELETE',
       url: `/api/nodes/project/${world.pB}`,

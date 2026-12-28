@@ -19,8 +19,8 @@ import type {
   Chapter,
   NodeMoveResult,
   NodeType,
-  Organization,
-  OrganizationWithRole,
+  Space,
+  SpaceWithRole,
   PageWithContent,
   Project,
   ProjectWithRole,
@@ -42,7 +42,7 @@ import type {
 /** Children expansion depth used by the tree and the overview pages. */
 const TREE_DEPTH = 2;
 
-export type TreeRootType = 'tenant' | 'organization' | 'project' | 'book' | 'chapter' | 'page';
+export type TreeRootType = 'tenant' | 'space' | 'project' | 'book' | 'chapter' | 'page';
 
 /**
  * Unwraps a `tree.get` response into the children of the requested root —
@@ -53,7 +53,7 @@ export type TreeRootType = 'tenant' | 'organization' | 'project' | 'book' | 'cha
  * `buildRoots`; pinned by `tests/server/services/content/tree.test.ts` —
  * `children: []` means expanded-and-empty, an absent `children` means the
  * payload was cut off below that level). Only the tenant root lists the
- * top-level organizations directly in `nodes`. A return of `undefined`
+ * top-level spaces directly in `nodes`. A return of `undefined`
  * signals "not in this payload": callers then load the children through
  * the node's own query (lazy expansion).
  */
@@ -90,30 +90,29 @@ export function useTreeRoot(
   });
 }
 
-export const organizationsKey = ['organizations'] as const;
+export const spacesKey = ['spaces'] as const;
 
-export function useOrganizations(): UseQueryResult<Organization[]> {
+export function useSpaces(): UseQueryResult<Space[]> {
   return useQuery({
-    queryKey: organizationsKey,
-    queryFn: async () =>
-      (await api<{ organizations: Organization[] }>('/api/organizations')).organizations,
+    queryKey: spacesKey,
+    queryFn: async () => (await api<{ spaces: Space[] }>('/api/spaces')).spaces,
   });
 }
 
-export function useOrganization(id: string | undefined): UseQueryResult<OrganizationWithRole> {
+export function useSpace(id: string | undefined): UseQueryResult<SpaceWithRole> {
   return useQuery({
-    queryKey: ['organization', id ?? null],
-    queryFn: () => api<OrganizationWithRole>(`/api/organizations/${id}`),
+    queryKey: ['space', id ?? null],
+    queryFn: () => api<SpaceWithRole>(`/api/spaces/${id}`),
     enabled: id !== undefined,
   });
 }
 
-export function useProjects(orgId: string | undefined): UseQueryResult<Project[]> {
+export function useProjects(spaceId: string | undefined): UseQueryResult<Project[]> {
   return useQuery({
-    queryKey: ['organizations', orgId ?? null, 'projects'],
+    queryKey: ['spaces', spaceId ?? null, 'projects'],
     queryFn: async () =>
-      (await api<{ projects: Project[] }>(`/api/organizations/${orgId}/projects`)).projects,
-    enabled: orgId !== undefined,
+      (await api<{ projects: Project[] }>(`/api/spaces/${spaceId}/projects`)).projects,
+    enabled: spaceId !== undefined,
   });
 }
 
@@ -304,8 +303,8 @@ export function useInvalidateContent() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['tree'] });
-    void queryClient.invalidateQueries({ queryKey: ['organizations'] });
-    void queryClient.invalidateQueries({ queryKey: ['organization'] });
+    void queryClient.invalidateQueries({ queryKey: ['spaces'] });
+    void queryClient.invalidateQueries({ queryKey: ['space'] });
     void queryClient.invalidateQueries({ queryKey: ['projects'] });
     void queryClient.invalidateQueries({ queryKey: ['project'] });
     void queryClient.invalidateQueries({ queryKey: ['book'] });
@@ -337,7 +336,7 @@ export interface NodeActionBody {
 
 /** Where the optimistic cache patch inserts the moved row. */
 export type InsertTarget =
-  /** Root level of a tenant-rooted tree payload (the organization list). */
+  /** Root level of a tenant-rooted tree payload (the space list). */
   | { kind: 'root' }
   /** Append as last child of the given container row. */
   | { kind: 'inside'; containerType: NodeType; containerId: string }
@@ -404,7 +403,7 @@ export function anchorPlan(
   };
   const anchorId = position === 'before' ? { beforeId: anchor.id } : { afterId: anchor.id };
   if (sameContainer(movedParent, anchorParent) || anchorParent === null) {
-    // Same container — or the tenant root, where only organizations exist and
+    // Same container — or the tenant root, where only spaces exist and
     // every accepted drop among them is a reorder.
     return { endpoint: 'reorder', body: anchorId, target };
   }
@@ -434,7 +433,7 @@ function moveBodyOf(plan: MovePlan, oldParent: NodeRef | null): NodeActionBody {
     return plan.body;
   }
   if (oldParent === null) {
-    return {}; // unreachable for accepted drops (organizations only reorder)
+    return {}; // unreachable for accepted drops (spaces only reorder)
   }
   const oldParentRef = { targetType: oldParent.type, targetId: oldParent.id };
   if (plan.target.kind === 'sibling') {

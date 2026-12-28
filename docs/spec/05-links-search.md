@@ -1,7 +1,7 @@
 # Links and search
 
 ## Internal links
-- Stored as `link` mark with `targetType` (organization/project/book/chapter/page), `targetId`, optional `anchor` (heading `blockId`).
+- Stored as `link` mark with `targetType` (space/project/book/chapter/page), `targetId`, optional `anchor` (heading `blockId`).
 - Never store paths; titles and URLs are resolved at render time. Rename/move does not break links.
 - Insert via `[[` or `@` (suggestions with search across all levels), link dialog (Cmd+K in editor), or dragging a tree node into the editor.
 - Anchors: every heading has a stable `blockId`; link to `page#<blockId>`. Copy-link button next to headings.
@@ -16,5 +16,5 @@
 - Indexed: titles and descriptions of all levels, page plain text (published state). Comments not indexed.
 - Updated on publish, rename, move, delete/restore.
 - Results only within the tenant and readable for the user (permission filter after query, over-fetch).
-- Result: type, id, title, breadcrumb, snippet with highlight. Filters: organization, project, book, author, changed since.
+- Result: type, id, title, breadcrumb, snippet with highlight. Filters: space, project, book, author, changed since.
 - Quick search `Cmd+K`: titles only, instant, keyboard navigation.

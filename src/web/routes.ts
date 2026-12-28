@@ -37,9 +37,9 @@ export function parsePageParam(param: string): { pageId: string; slug?: string }
   return { pageId: param };
 }
 
-/** Link target of a tree node. Organizations and projects are routed by key
+/** Link target of a tree node. Spaces and projects are routed by key
  * (spec 05); the tree only knows ids, so the caller supplies the keys it has
- * (the tree resolves organization keys from `organizations.list`, and unknown
+ * (the tree resolves space keys from `spaces.list`, and unknown
  * trail keys fall back to the id — the overview pages accept both). */
 export function nodeHref(
   tenantKey: string,
@@ -47,7 +47,7 @@ export function nodeHref(
   trail: { orgKey?: string; projectKey?: string } = {},
 ): string {
   switch (node.type) {
-    case 'organization':
+    case 'space':
       return `/t/${tenantKey}/o/${trail.orgKey ?? node.id}`;
     case 'project':
       return `/t/${tenantKey}/o/${trail.orgKey ?? ''}/p/${trail.projectKey ?? node.id}`;

@@ -2,7 +2,7 @@
 
 ## Los niveles
 
-Moniki organiza el contenido en niveles fijos: tenant, organización, proyecto, libro, capítulo, página y subpágina. Los libros también pueden estar directamente bajo un tenant. Cada nivel aparece en el árbol de navegación, así siempre ves toda la estructura de tu tenant.
+Moniki organiza el contenido en niveles fijos: tenant, space, proyecto, libro, capítulo, página y subpágina. Los libros también pueden estar directamente bajo un tenant. Cada nivel aparece en el árbol de navegación, así siempre ves toda la estructura de tu tenant.
 
 ## El árbol de navegación
 
@@ -10,7 +10,7 @@ El árbol está visible en cada página de tu tenant. Las filas se despliegan y 
 
 ## Crear algo
 
-Pasa el ratón por una fila y haz clic en el `+` que aparece. Si se permiten varios tipos, un pequeño emergente los ofrece como iconos. La fila nueva aparece en el sitio con el nombre listo para editar: Enter (o hacer clic fuera) guarda, Esc descarta. La cabecera del árbol tiene un `+` para una nueva organización. El nombre es lo único que escribes; las direcciones se generan a partir de él.
+Pasa el ratón por una fila y haz clic en el `+` que aparece. Si se permiten varios tipos, un pequeño emergente los ofrece como iconos. La fila nueva aparece en el sitio con el nombre listo para editar: Enter (o hacer clic fuera) guarda, Esc descarta. La cabecera del árbol tiene un `+` para un nuevo space. El nombre es lo único que escribes; las direcciones se generan a partir de él.
 
 ## Renombrar
 
@@ -31,4 +31,4 @@ Abre el menú de la fila (clic derecho o los `...` de la fila), elige Eliminar y
 
 ## Páginas de resumen
 
-Al abrir una organización, proyecto, libro o capítulo ves su contenido como lista o mosaicos. Estos resúmenes solo sirven para navegar: crear y mover se hace en el árbol, no en el resumen.
+Al abrir un space, proyecto, libro o capítulo ves su contenido como lista o mosaicos. Estos resúmenes solo sirven para navegar: crear y mover se hace en el árbol, no en el resumen.

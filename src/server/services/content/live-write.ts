@@ -13,7 +13,7 @@ import { getLiveJson, isLiveBound, withLiveDoc } from '../../collab/live.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import type { ServiceContext } from '../define.js';
 import { NotFoundError, ValidationError, VersionConflictError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 import {
   canonicalJson,
   livePageRow,

@@ -5,7 +5,7 @@ import type { Database } from '../../db/schema.js';
 import { newId } from '../../db/util.js';
 import { defineService } from '../define.js';
 import { NotFoundError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 import { nextPosition } from '../hierarchy/position.js';
 import { titleSchema, descriptionSchema } from '../../../shared/hierarchy/createFields.js';
 

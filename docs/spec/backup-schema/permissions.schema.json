@@ -38,7 +38,7 @@
     },
     "object_type": {
       "enum": [
-        "organization",
+        "space",
         "project",
         "book"
       ]

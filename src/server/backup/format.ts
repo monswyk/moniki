@@ -5,11 +5,11 @@
  */
 
 /** Scope types a backup can cover (spec 11 section 4). */
-export const SCOPE_TYPES = ['instance', 'tenant', 'organization', 'project', 'book'] as const;
+export const SCOPE_TYPES = ['instance', 'tenant', 'space', 'project', 'book'] as const;
 export type BackupScopeType = (typeof SCOPE_TYPES)[number];
 
 /** Ancestor levels addressable in a manifest scope path. */
-export const PATH_LEVELS = ['tenant', 'organization', 'project', 'book'] as const;
+export const PATH_LEVELS = ['tenant', 'space', 'project', 'book'] as const;
 export type BackupPathLevel = (typeof PATH_LEVELS)[number];
 
 export interface BackupScopePathItem {

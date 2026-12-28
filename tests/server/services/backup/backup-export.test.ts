@@ -133,7 +133,7 @@ afterAll(async () => {
 });
 
 async function exportScope(
-  type: 'instance' | 'tenant' | 'organization' | 'project' | 'book',
+  type: 'instance' | 'tenant' | 'space' | 'project' | 'book',
   id?: string,
   ctx: ServiceContext = adminCtx,
 ): Promise<{ bytes: Buffer; zip: Unzipped; manifest: Manifest; rows: Record<string, unknown[]> }> {
@@ -215,7 +215,7 @@ describe('backup export scopes', () => {
     expect(idSet(rows.users!)).toEqual(
       [world.u1, world.u2, world.u3, world.u4, world.u5, world.u6].sort(),
     );
-    expect(idSet(rows.organizations!)).toEqual([world.org1, world.org2, world.orgX].sort());
+    expect(idSet(rows.spaces!)).toEqual([world.org1, world.org2, world.orgX].sort());
     expect(idSet(rows.projects!)).toEqual([world.proj1, world.proj2, world.projX].sort());
     expect(idSet(rows.books!)).toEqual([world.b1, world.b2, world.b3, world.b4, world.bX].sort());
     expect(idSet(rows.pages!)).toEqual(
@@ -242,7 +242,7 @@ describe('backup export scopes', () => {
     expect(rows.permissions!).toHaveLength(4);
     // Nothing of Globex leaks in.
     for (const [key, foreign] of [
-      ['organizations', world.orgX],
+      ['spaces', world.orgX],
       ['books', world.bX],
       ['users', world.u3],
     ] as const) {
@@ -250,12 +250,12 @@ describe('backup export scopes', () => {
     }
   });
 
-  it('exports an organization subtree including referenced principals', async () => {
-    const { zip, manifest, rows } = await exportScope('organization', world.org1);
+  it('exports an space subtree including referenced principals', async () => {
+    const { zip, manifest, rows } = await exportScope('space', world.org1);
     assertArchiveIntegrity(zip, manifest);
     expect(manifest.scope.name).toBe('Acme Engineering');
     expect(manifest.scope.path).toEqual([{ type: 'tenant', id: world.t1, name: 'Acme' }]);
-    expect(idSet(rows.organizations!)).toEqual([world.org1]);
+    expect(idSet(rows.spaces!)).toEqual([world.org1]);
     expect(idSet(rows.projects!)).toEqual([world.proj1]);
     expect(idSet(rows.books!)).toEqual([world.b1, world.b2, world.b4].sort());
     // u4 has no membership anywhere but is a grant principal below this node.
@@ -267,14 +267,14 @@ describe('backup export scopes', () => {
     );
   });
 
-  it('exports a project without the organization row above it', async () => {
+  it('exports a project without the space row above it', async () => {
     const { zip, manifest, rows } = await exportScope('project', world.proj1);
     assertArchiveIntegrity(zip, manifest);
     expect(manifest.scope.path).toHaveLength(2);
-    expect(idSet(rows.organizations!)).toEqual([]);
+    expect(idSet(rows.spaces!)).toEqual([]);
     expect(idSet(rows.projects!)).toEqual([world.proj1]);
     expect(idSet(rows.books!)).toEqual([world.b1, world.b2, world.b4].sort());
-    // The organization-level grant is above the scope and stays out.
+    // The space-level grant is above the scope and stays out.
     expect(rows.permissions!.map((row) => (row as { object_id: string }).object_id).sort()).toEqual(
       [world.proj1, world.b1, world.b2].sort(),
     );
@@ -295,13 +295,13 @@ describe('backup export scopes', () => {
     expect(idSet(rows.attachments!)).toEqual([world.a1]);
     expect(idSet(rows.users!)).toEqual([world.u1, world.u2].sort());
     expect(idSet(rows.groups!)).toEqual([]);
-    expect(idSet(rows.organizations!)).toEqual([]);
+    expect(idSet(rows.spaces!)).toEqual([]);
     // Files: attachment bytes exactly as stored, empty files present.
     expect(Buffer.from(zip.files[`attachments/${world.a1}/diagram.png`]!)).toEqual(
       ATTACHMENT_A1_BYTES,
     );
     expect(zip.names).not.toContain(`attachments/${world.a2}/notes.pdf`);
-    expect(zip.files['data/organizations.ndjson']!.length).toBe(0);
+    expect(zip.files['data/spaces.ndjson']!.length).toBe(0);
     // content_json is exported as a parsed value, timestamps as ISO UTC.
     const p1 = rows.pages!.find((row) => (row as { id: string }).id === world.p1) as Record<
       string,

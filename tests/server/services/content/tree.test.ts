@@ -76,7 +76,7 @@ async function seedMembership(
     .execute();
 }
 
-async function seedOrganization(
+async function seedSpace(
   db: Kysely<Database>,
   tenantId: string,
   key: string,
@@ -84,10 +84,10 @@ async function seedOrganization(
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key,
-      name: `Organization ${key}`,
+      name: `Space ${key}`,
       position,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -99,7 +99,7 @@ async function seedOrganization(
 async function seedProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
   key: string,
   position = 1024,
 ): Promise<string> {
@@ -107,7 +107,7 @@ async function seedProject(
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position,
@@ -200,7 +200,7 @@ async function seedPage(
 async function seedGrant(
   db: Kysely<Database>,
   tenantId: string,
-  objectType: 'organization' | 'project' | 'book',
+  objectType: 'space' | 'project' | 'book',
   objectId: string,
   userId: string,
   role: ObjectRole,
@@ -251,8 +251,8 @@ function errorCode(response: { json(): unknown }): string {
 /** A book with chapters, interleaved book-top pages, chapter-top pages and
  * sub-pages (one draft deep), plus one private sibling book nobody reads. */
 async function seedWorld(db: Kysely<Database>, tenantId: string) {
-  const orgOne = await seedOrganization(db, tenantId, 'org-one', 1024);
-  const orgTwo = await seedOrganization(db, tenantId, 'org-two', 2048);
+  const orgOne = await seedSpace(db, tenantId, 'org-one', 1024);
+  const orgTwo = await seedSpace(db, tenantId, 'org-two', 2048);
   const projA = await seedProject(db, tenantId, orgOne, 'p-a', 1024);
   const projB = await seedProject(db, tenantId, orgOne, 'p-b', 2048);
   const projHidden = await seedProject(db, tenantId, orgTwo, 'p-hidden', 1024);
@@ -363,10 +363,10 @@ describe('tree.get over HTTP', () => {
     // depth 1: roots only, no children key anywhere.
     const shallow = await nodes('rootType=tenant&depth=1');
     expect(shallow.map((n) => [n.type, n.id, n.hasChildren])).toEqual([
-      ['organization', world.orgOne, true],
+      ['space', world.orgOne, true],
       // The admin reads every book, so even the "hidden" one keeps Org Two
       // expandable; readers see it differently (see the readability test).
-      ['organization', world.orgTwo, true],
+      ['space', world.orgTwo, true],
     ]);
     expect(shallow[0]).not.toHaveProperty('children');
 
@@ -575,12 +575,8 @@ describe('tree.get over HTTP', () => {
     expect(errorCode(anon)).toBe('unauthorized');
     // Unknown roots 404 like the get services; a root the caller holds no
     // role on answers 403 — and a soft-deleted chapter cannot be rooted.
-    expect((await tree('rootType=organization&rootId=no-such-org', adaCookie)).statusCode).toBe(
-      404,
-    );
-    expect(
-      (await tree(`rootType=organization&rootId=${world.orgTwo}`, caraCookie)).statusCode,
-    ).toBe(403);
+    expect((await tree('rootType=space&rootId=no-such-org', adaCookie)).statusCode).toBe(404);
+    expect((await tree(`rootType=space&rootId=${world.orgTwo}`, caraCookie)).statusCode).toBe(403);
     expect((await tree(`rootType=book&rootId=${world.bookOne}`, bobCookie)).statusCode).toBe(403);
     // A soft-deleted chapter cannot be rooted either.
     expect(

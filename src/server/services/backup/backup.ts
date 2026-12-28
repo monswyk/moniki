@@ -41,7 +41,7 @@ const manifestSummarySchema = z.object({
     name: z.string(),
     path: z.array(
       z.object({
-        type: z.enum(['tenant', 'organization', 'project', 'book']),
+        type: z.enum(['tenant', 'space', 'project', 'book']),
         id: z.string(),
         name: z.string(),
       }),
@@ -88,7 +88,7 @@ function downloadHeaders(filename: string): Record<string, string> {
 export const backupCreateService = defineService({
   name: 'backup.create',
   description:
-    'Export a backup archive (manifest, entity NDJSON files, attachments) for the given scope: instance, tenant, organization, project or book.',
+    'Export a backup archive (manifest, entity NDJSON files, attachments) for the given scope: instance, tenant, space, project or book.',
   input: createInput,
   output: createOutput,
   permission: { action: 'authenticated' },

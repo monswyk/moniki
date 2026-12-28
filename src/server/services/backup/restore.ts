@@ -75,7 +75,7 @@ const summarySchema = z.object({
     name: z.string(),
     path: z.array(
       z.object({
-        type: z.enum(['tenant', 'organization', 'project', 'book']),
+        type: z.enum(['tenant', 'space', 'project', 'book']),
         id: z.string(),
         name: z.string(),
       }),
@@ -203,9 +203,9 @@ async function parentIsMissing(
     return false;
   }
   const s = scoped(db, tenantId);
-  if (parent.type === 'organization') {
+  if (parent.type === 'space') {
     const row = await s
-      .selectFrom('organizations')
+      .selectFrom('spaces')
       .select('id')
       .where('id', '=', parent.id)
       .executeTakeFirst();
@@ -596,7 +596,7 @@ export const backupRestoreStatusService = defineService({
           throw new ForbiddenError();
         }
       } else if (
-        job.target_type === 'organization' ||
+        job.target_type === 'space' ||
         job.target_type === 'project' ||
         job.target_type === 'book'
       ) {

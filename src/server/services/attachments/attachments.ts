@@ -10,7 +10,7 @@ import { effectiveRole } from '../../permissions/engine.js';
 import { defineService } from '../define.js';
 import type { AnyServiceDefinition } from '../define.js';
 import { FileTooLargeError, NotFoundError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 
 /**
  * Attachment services (card 21, docs/spec/02 `attachments` row, docs/spec/01

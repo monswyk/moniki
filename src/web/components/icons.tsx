@@ -32,7 +32,7 @@ function Svg({ children }: SvgProps) {
   );
 }
 
-export function IconOrganization() {
+export function IconSpace() {
   return (
     <Svg>
       <path d="M3 21h18" />
@@ -192,8 +192,8 @@ export function IconList() {
 
 export function TypeIcon({ type }: { type: NodeType }) {
   switch (type) {
-    case 'organization':
-      return <IconOrganization />;
+    case 'space':
+      return <IconSpace />;
     case 'project':
       return <IconProject />;
     case 'book':
@@ -208,8 +208,8 @@ export function TypeIcon({ type }: { type: NodeType }) {
 /** Translated type names — literal `t` calls so the i18n gate sees them. */
 export function typeLabel(t: TFunction, type: NodeType): string {
   switch (type) {
-    case 'organization':
-      return t('tree:typeOrganization');
+    case 'space':
+      return t('tree:typeSpace');
     case 'project':
       return t('tree:typeProject');
     case 'book':

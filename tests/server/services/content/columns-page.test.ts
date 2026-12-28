@@ -104,10 +104,10 @@ beforeAll(async () => {
       updated_at: nowMs(),
     })
     .execute();
-  const orgId = newId();
+  const spaceId = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
-      id: orgId,
+    .insertInto('spaces', {
+      id: spaceId,
       key: 'u3-org',
       name: 'Org',
       position: 1024,
@@ -119,7 +119,7 @@ beforeAll(async () => {
   await scoped(db, tenantId)
     .insertInto('projects', {
       id: projectId,
-      organization_id: orgId,
+      space_id: spaceId,
       key: 'u3-proj',
       name: 'Project',
       position: 1024,

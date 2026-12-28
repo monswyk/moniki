@@ -46,7 +46,7 @@ async function grant(
   tenantId: string,
   principalType: 'user' | 'group',
   principalId: string,
-  objectType: 'organization' | 'project' | 'book',
+  objectType: 'space' | 'project' | 'book',
   objectId: string,
   role: ObjectRole,
 ): Promise<void> {
@@ -113,8 +113,8 @@ beforeAll(async () => {
   });
   adminCookie = await signIn();
   // u2 is an editor in the fixture world; card BR3's interesting case is a
-  // member who administers exactly one organization branch.
-  await grant(world.t1, 'user', world.u2, 'organization', world.org2, 'admin');
+  // member who administers exactly one space branch.
+  await grant(world.t1, 'user', world.u2, 'space', world.org2, 'admin');
 });
 
 afterAll(async () => {
@@ -138,13 +138,13 @@ describe('backup.access probe', () => {
 
   it('does not leak a member-editor any node (u2 before the org grant would be empty)', async () => {
     // u2's world grants are reader (b1) + group editor (proj1) only, so the
-    // single organization admin grant of beforeAll is the whole answer.
+    // single space admin grant of beforeAll is the whole answer.
     const result = await accessFor(world.u2, 'editor@acme.example', 'user', world.t1);
     expect(result.instance).toBe(false);
     expect(result.tenant).toBe(false);
     expect(result.all).toBe(false);
     expect(result.nodes).toEqual([
-      { type: 'organization', id: world.org2, name: 'Other Org' },
+      { type: 'space', id: world.org2, name: 'Other Org' },
       { type: 'project', id: world.proj2, name: 'Misc Project' },
       { type: 'book', id: world.b3, name: 'Other Book' },
     ]);
@@ -159,7 +159,7 @@ describe('backup.access probe', () => {
   it('an explicit `none` grant below an admin grant removes that subtree', async () => {
     await grant(world.t1, 'user', world.u2, 'project', world.proj2, 'none');
     const result = await accessFor(world.u2, 'editor@acme.example', 'user', world.t1);
-    expect(result.nodes).toEqual([{ type: 'organization', id: world.org2, name: 'Other Org' }]);
+    expect(result.nodes).toEqual([{ type: 'space', id: world.org2, name: 'Other Org' }]);
   });
 
   it('inherits the admin role down the path from a project grant', async () => {

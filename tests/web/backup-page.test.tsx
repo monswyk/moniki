@@ -89,7 +89,7 @@ const NODE_ACCESS = {
   // What the real probe answers for a user administering org1: the whole
   // administered subtree (the server flattens the inheritance).
   nodes: [
-    { type: 'organization', id: 'o1', name: 'Org One' },
+    { type: 'space', id: 'o1', name: 'Org One' },
     { type: 'project', id: 'p1', name: 'Proj One' },
     { type: 'book', id: 'b1', name: 'Book One' },
   ],
@@ -120,12 +120,8 @@ async function openBookScope(): Promise<void> {
 }
 
 function stubTree(): void {
-  stub('GET', '/api/organizations', json({ organizations: [{ id: 'o1', name: 'Org One' }] }));
-  stub(
-    'GET',
-    '/api/organizations/o1/projects',
-    json({ projects: [{ id: 'p1', name: 'Proj One' }] }),
-  );
+  stub('GET', '/api/spaces', json({ spaces: [{ id: 'o1', name: 'Org One' }] }));
+  stub('GET', '/api/spaces/o1/projects', json({ projects: [{ id: 'p1', name: 'Proj One' }] }));
   stub('GET', '/api/projects/p1/books', json({ books: [{ id: 'b1', name: 'Book One' }] }));
 }
 

@@ -22,7 +22,7 @@ import commentsSchema from './schemas/comments.schema.json' with { type: 'json' 
 import groupMembersSchema from './schemas/group_members.schema.json' with { type: 'json' };
 import groupsSchema from './schemas/groups.schema.json' with { type: 'json' };
 import manifestSchema from './schemas/manifest.schema.json' with { type: 'json' };
-import organizationsSchema from './schemas/organizations.schema.json' with { type: 'json' };
+import spacesSchema from './schemas/spaces.schema.json' with { type: 'json' };
 import pageVersionsSchema from './schemas/page_versions.schema.json' with { type: 'json' };
 import pagesSchema from './schemas/pages.schema.json' with { type: 'json' };
 import permissionsSchema from './schemas/permissions.schema.json' with { type: 'json' };
@@ -47,7 +47,7 @@ export const manifestValidator: ValidateFunction = ajv.compile(manifestSchema);
 
 const ENTITY_SCHEMAS: Readonly<Record<string, object>> = {
   tenants: tenantsSchema,
-  organizations: organizationsSchema,
+  spaces: spacesSchema,
   projects: projectsSchema,
   books: booksSchema,
   chapters: chaptersSchema,

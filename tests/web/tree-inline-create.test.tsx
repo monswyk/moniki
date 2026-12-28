@@ -97,7 +97,7 @@ const chapterTree = {
 const tenantDepth2 = {
   nodes: [
     {
-      type: 'organization',
+      type: 'space',
       id: org1,
       title: 'Org',
       position: 1024,
@@ -127,9 +127,9 @@ function routeStubs(extra: Record<string, any> = {}) {
   return {
     'GET /api/auth/me': { body: me },
     'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
-    'GET /api/organizations': {
+    'GET /api/spaces': {
       body: {
-        organizations: [
+        spaces: [
           {
             id: org1,
             key: 'acme-org',
@@ -141,7 +141,7 @@ function routeStubs(extra: Record<string, any> = {}) {
         ],
       },
     },
-    [`GET /api/organizations/${org1}`]: {
+    [`GET /api/spaces/${org1}`]: {
       body: {
         id: org1,
         key: 'acme-org',
@@ -154,7 +154,7 @@ function routeStubs(extra: Record<string, any> = {}) {
     [`GET /api/projects/${prj1}`]: {
       body: {
         id: prj1,
-        organizationId: org1,
+        spaceId: org1,
         key: 'proj',
         name: 'Proj',
         description: null,
@@ -178,12 +178,12 @@ function routeStubs(extra: Record<string, any> = {}) {
     },
     [`GET /api/books/${book1}/chapters`]: { body: { chapters: [] } },
     [`GET /api/books/${book1}/pages`]: { body: { pages: [] } },
-    [`GET /api/organizations/${org1}/projects`]: {
+    [`GET /api/spaces/${org1}/projects`]: {
       body: {
         projects: [
           {
             id: prj1,
-            organizationId: org1,
+            spaceId: org1,
             key: 'proj',
             name: 'Proj',
             description: null,
@@ -200,11 +200,11 @@ function routeStubs(extra: Record<string, any> = {}) {
     [`GET /api/tree?rootType=project&rootId=${prj1}&depth=2`]: { body: projectDepth2 },
     [`GET /api/tree?rootType=book&rootId=${book1}&depth=2`]: { body: bookTree },
     [`GET /api/tree?rootType=chapter&rootId=${ch1}&depth=2`]: { body: chapterTree },
-    'POST /api/organizations': {
+    'POST /api/spaces': {
       status: 201,
       body: { id: newOrg, key: 'my-org', name: 'My Org', description: null, position: 1024 },
     },
-    [`POST /api/organizations/${org1}/projects`]: {
+    [`POST /api/spaces/${org1}/projects`]: {
       status: 201,
       body: { id: newPrj, key: 'my-proj', name: 'New project', position: 1024 },
     },
@@ -315,14 +315,14 @@ describe('inline create in the tree (spec 10 §2)', () => {
 
     // Only the typed name goes out — no key, no description (card L3).
     await waitFor(() =>
-      expect(postedBodies(fetchMock, 'POST', '/api/organizations')).toEqual([{ name: 'My Org' }]),
+      expect(postedBodies(fetchMock, 'POST', '/api/spaces')).toEqual([{ name: 'My Org' }]),
     );
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
   });
 
-  it('creates a project inline from the organization row', async () => {
+  it('creates a project inline from the space row', async () => {
     const fetchMock = mockFetch(routeStubs());
-    // The organization route fills the `get`-role cache the row gate reads.
+    // The space route fills the `get`-role cache the row gate reads.
     renderApp(`/t/acme/o/acme-org`);
     await treeReady();
 
@@ -331,7 +331,7 @@ describe('inline create in the tree (spec 10 §2)', () => {
     const projectInput = await waitFor(() => inputByLabel('New project'));
     fireEvent.blur(projectInput); // blur creates just like Enter
     await waitFor(() =>
-      expect(postedBodies(fetchMock, 'POST', `/api/organizations/${org1}/projects`)).toEqual([
+      expect(postedBodies(fetchMock, 'POST', `/api/spaces/${org1}/projects`)).toEqual([
         { name: 'New project' },
       ]),
     );

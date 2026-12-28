@@ -25,7 +25,7 @@ interface World {
   handle: DatabaseHandle;
   db: Kysely<Database>;
   tenantId: string;
-  orgId: string;
+  spaceId: string;
   projectId: string;
   bookId: string;
   chapterId: string;
@@ -60,10 +60,10 @@ async function newTenant(db: Kysely<Database>, key: string): Promise<string> {
 async function addOrg(db: Kysely<Database>, tenantId: string): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key: `org-${suffix()}`,
-      name: 'Organization',
+      name: 'Space',
       position: 1024,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -75,13 +75,13 @@ async function addOrg(db: Kysely<Database>, tenantId: string): Promise<string> {
 async function addProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key: `prj-${suffix()}`,
       name: 'Project',
       position: 1024,
@@ -221,12 +221,12 @@ async function newWorld(): Promise<World> {
   const handle = await testDb();
   const db = handle.db;
   const tenantId = await newTenant(db, 'alpha');
-  const orgId = await addOrg(db, tenantId);
-  const projectId = await addProject(db, tenantId, orgId);
+  const spaceId = await addOrg(db, tenantId);
+  const projectId = await addProject(db, tenantId, spaceId);
   const bookId = await addBook(db, tenantId, projectId);
   const chapterId = await addChapter(db, tenantId, bookId);
   const pageId = await addPage(db, tenantId, bookId, chapterId);
-  return { handle, db, tenantId, orgId, projectId, bookId, chapterId, pageId };
+  return { handle, db, tenantId, spaceId, projectId, bookId, chapterId, pageId };
 }
 
 beforeEach(async () => {
@@ -247,8 +247,8 @@ function ctxFor(
 
 function idOf(type: RoleObjectType): string {
   switch (type) {
-    case 'organization':
-      return world.orgId;
+    case 'space':
+      return world.spaceId;
     case 'project':
       return world.projectId;
     case 'book':
@@ -269,23 +269,23 @@ function idOf(type: RoleObjectType): string {
 describe('effectiveRole — grants per level inherit down the hierarchy', () => {
   it('has no rights without any grant', async () => {
     const user = await addUser(world.db);
-    for (const type of ['organization', 'project', 'book', 'chapter', 'page'] as const) {
+    for (const type of ['space', 'project', 'book', 'chapter', 'page'] as const) {
       expect(await effectiveRole(ctxFor(user), { type, id: idOf(type) })).toBe('none');
     }
   });
 
   it.each([
-    ['organization', 'reader', 'organization', 'reader'],
-    ['organization', 'editor', 'project', 'editor'],
-    ['organization', 'editor', 'book', 'editor'],
-    ['organization', 'admin', 'chapter', 'admin'],
-    ['organization', 'admin', 'page', 'admin'],
-    ['project', 'editor', 'organization', 'none'],
+    ['space', 'reader', 'space', 'reader'],
+    ['space', 'editor', 'project', 'editor'],
+    ['space', 'editor', 'book', 'editor'],
+    ['space', 'admin', 'chapter', 'admin'],
+    ['space', 'admin', 'page', 'admin'],
+    ['project', 'editor', 'space', 'none'],
     ['project', 'editor', 'project', 'editor'],
     ['project', 'editor', 'book', 'editor'],
     ['project', 'admin', 'chapter', 'admin'],
     ['project', 'admin', 'page', 'admin'],
-    ['book', 'reader', 'organization', 'none'],
+    ['book', 'reader', 'space', 'none'],
     ['book', 'reader', 'project', 'none'],
     ['book', 'reader', 'book', 'reader'],
     ['book', 'admin', 'chapter', 'admin'],
@@ -335,18 +335,18 @@ describe('effectiveRole — groups, restrictions and highest role per level', ()
     expect(await effectiveRole(ctxFor(user), { type: 'book', id: world.bookId })).toBe('editor');
   });
 
-  it('highest on the same level also across principals on organization', async () => {
+  it('highest on the same level also across principals on space', async () => {
     const user = await addUser(world.db);
     const group = await addGroup(world.tenantId, [user.id]);
     await grant(
       world.tenantId,
-      { type: 'organization', id: world.orgId },
+      { type: 'space', id: world.spaceId },
       { type: 'user', id: user.id },
       'reader',
     );
     await grant(
       world.tenantId,
-      { type: 'organization', id: world.orgId },
+      { type: 'space', id: world.spaceId },
       { type: 'group', id: group },
       'admin',
     );
@@ -358,7 +358,7 @@ describe('effectiveRole — groups, restrictions and highest role per level', ()
     const group = await addGroup(world.tenantId, [user.id]);
     await grant(
       world.tenantId,
-      { type: 'organization', id: world.orgId },
+      { type: 'space', id: world.spaceId },
       { type: 'user', id: user.id },
       'admin',
     );
@@ -406,7 +406,7 @@ describe('effectiveRole — admins and public books', () => {
       { type: 'user', id: admin.id },
       'none',
     );
-    for (const type of ['organization', 'project', 'book', 'chapter', 'page'] as const) {
+    for (const type of ['space', 'project', 'book', 'chapter', 'page'] as const) {
       expect(await effectiveRole(ctxFor(admin), { type, id: idOf(type) })).toBe('admin');
     }
   });
@@ -439,7 +439,7 @@ describe('effectiveRole — admins and public books', () => {
     expect(await effectiveRole(anonymous, { type: 'page', id: world.pageId })).toBe('reader');
     // The public flag is on the book only; the wider levels stay closed.
     expect(await effectiveRole(anonymous, { type: 'project', id: world.projectId })).toBe('none');
-    expect(await effectiveRole(anonymous, { type: 'organization', id: world.orgId })).toBe('none');
+    expect(await effectiveRole(anonymous, { type: 'space', id: world.spaceId })).toBe('none');
   });
 
   it('keeps public readable even against a none grant, private books stay none', async () => {
@@ -472,7 +472,7 @@ describe('effectiveRole — unknown, foreign and deleted objects are not found',
   it('rejects unknown ids on every object type', async () => {
     const user = await addUser(world.db);
     const ctx = ctxFor(user);
-    for (const type of ['organization', 'project', 'book', 'chapter', 'page'] as const) {
+    for (const type of ['space', 'project', 'book', 'chapter', 'page'] as const) {
       await expect(effectiveRole(ctx, { type, id: 'does-not-exist' })).rejects.toBeInstanceOf(
         NotFoundError,
       );
@@ -545,19 +545,19 @@ describe('effectiveRole — unknown, foreign and deleted objects are not found',
     const user = await addUser(world.db);
     await grant(
       world.tenantId,
-      { type: 'organization', id: world.orgId },
+      { type: 'space', id: world.spaceId },
       { type: 'user', id: user.id },
       'admin',
     );
     const ctx = ctxFor(user);
     await world.db
-      .updateTable('organizations')
+      .updateTable('spaces')
       .set({ deleted_at: nowMs() })
-      .where('id', '=', world.orgId)
+      .where('id', '=', world.spaceId)
       .execute();
-    await expect(
-      effectiveRole(ctx, { type: 'organization', id: world.orgId }),
-    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(effectiveRole(ctx, { type: 'space', id: world.spaceId })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
     await expect(
       effectiveRole(ctx, { type: 'project', id: world.projectId }),
     ).rejects.toBeInstanceOf(NotFoundError);
@@ -727,8 +727,8 @@ describe('listReadableBookIds', () => {
 
   async function seedBooks(): Promise<Books> {
     const db = world.db;
-    const project2 = await addProject(db, world.tenantId, world.orgId);
-    const project3 = await addProject(db, world.tenantId, world.orgId);
+    const project2 = await addProject(db, world.tenantId, world.spaceId);
+    const project3 = await addProject(db, world.tenantId, world.spaceId);
     return {
       worldBook: world.bookId,
       direct: await addBook(db, world.tenantId, world.projectId),
@@ -772,7 +772,7 @@ describe('listReadableBookIds', () => {
     const user = await addUser(world.db);
     await grant(
       world.tenantId,
-      { type: 'organization', id: world.orgId },
+      { type: 'space', id: world.spaceId },
       { type: 'user', id: user.id },
       'editor',
     );
@@ -808,7 +808,7 @@ describe('listReadableBookIds', () => {
     const user = await addUser(world.db);
     await grant(
       world.tenantId,
-      { type: 'organization', id: world.orgId },
+      { type: 'space', id: world.spaceId },
       { type: 'user', id: user.id },
       'reader',
     );

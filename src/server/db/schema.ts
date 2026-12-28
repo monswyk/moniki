@@ -20,12 +20,12 @@ interface CommonColumns {
 export type TenantRole = 'admin' | 'user';
 
 /** Object a permission grant can target. */
-export type PermissionObjectType = 'organization' | 'project' | 'book';
+export type PermissionObjectType = 'space' | 'project' | 'book';
 
 /** Principal a permission grant can be given to. */
 export type PrincipalType = 'user' | 'group';
 
-/** Role granted on an organization, project or book. */
+/** Role granted on an space, project or book. */
 export type ObjectRole = 'admin' | 'editor' | 'reader' | 'none';
 
 export interface TenantsTable {
@@ -81,7 +81,7 @@ export interface GroupMembersTable extends CommonColumns {
 
 export interface PermissionsTable extends CommonColumns {
   object_type: PermissionObjectType;
-  /** Id of the organization, project or book; polymorphic, no foreign key. */
+  /** Id of the space, project or book; polymorphic, no foreign key. */
   object_id: string;
   principal_type: PrincipalType;
   /** Id of the user or group; polymorphic, no foreign key. */
@@ -117,7 +117,7 @@ interface DeletedAtColumn {
   deleted_at: Nullable<number>;
 }
 
-export interface OrganizationsTable extends CommonColumns, DeletedAtColumn {
+export interface SpacesTable extends CommonColumns, DeletedAtColumn {
   key: string;
   name: string;
   description: Nullable<string>;
@@ -126,7 +126,7 @@ export interface OrganizationsTable extends CommonColumns, DeletedAtColumn {
 }
 
 export interface ProjectsTable extends CommonColumns, DeletedAtColumn {
-  organization_id: string;
+  space_id: string;
   key: string;
   name: string;
   description: Nullable<string>;
@@ -382,7 +382,7 @@ export interface Database {
   group_members: GroupMembersTable;
   permissions: PermissionsTable;
   api_tokens: ApiTokensTable;
-  organizations: OrganizationsTable;
+  spaces: SpacesTable;
   projects: ProjectsTable;
   books: BooksTable;
   chapters: ChaptersTable;

@@ -71,7 +71,7 @@ async function seedMembership(
     .execute();
 }
 
-async function seedOrganization(
+async function seedSpace(
   db: Kysely<Database>,
   tenantId: string,
   key: string,
@@ -79,10 +79,10 @@ async function seedOrganization(
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key,
-      name: `Organization ${key}`,
+      name: `Space ${key}`,
       position: 1024,
       deleted_at: options.deletedAt ?? null,
       created_at: nowMs(),
@@ -95,7 +95,7 @@ async function seedOrganization(
 async function seedProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
   key: string,
   options: { position?: number; deletedAt?: number } = {},
 ): Promise<string> {
@@ -103,7 +103,7 @@ async function seedProject(
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position: options.position ?? 1024,
@@ -139,7 +139,7 @@ async function seedBook(
 async function seedGrant(
   db: Kysely<Database>,
   tenantId: string,
-  objectType: 'organization' | 'project' | 'book',
+  objectType: 'space' | 'project' | 'book',
   objectId: string,
   userId: string,
   role: ObjectRole,
@@ -175,7 +175,7 @@ async function signIn(app: TestApp, email: string): Promise<string> {
 
 interface ProjectJson {
   id: string;
-  organizationId: string;
+  spaceId: string;
   key: string;
   name: string;
   description: string | null;
@@ -201,16 +201,16 @@ describe('Project services over HTTP', () => {
 
     const orgCreated = await app.inject({
       method: 'POST',
-      url: '/api/organizations',
+      url: '/api/spaces',
       payload: { key: 'org-one', name: 'Org One' },
       headers: { cookie },
     });
-    const orgId = (orgCreated.json() as { id: string }).id;
+    const spaceId = (orgCreated.json() as { id: string }).id;
 
     const create = async (payload: object) =>
       await app.inject({
         method: 'POST',
-        url: `/api/organizations/${orgId}/projects`,
+        url: `/api/spaces/${spaceId}/projects`,
         payload,
         headers: { cookie },
       });
@@ -220,7 +220,7 @@ describe('Project services over HTTP', () => {
     const p1 = first.json() as ProjectJson;
     expect(p1).toEqual({
       id: p1.id,
-      organizationId: orgId,
+      spaceId: spaceId,
       key: 'p-one',
       name: 'P One',
       description: null,
@@ -230,25 +230,25 @@ describe('Project services over HTTP', () => {
     expect((await create({ key: 'p-two', name: 'Dup' })).statusCode).toBe(409);
     expect(errorCode(await create({ key: 'p-two', name: 'Dup' }))).toBe('key_taken');
 
-    // Key uniqueness is per organization, not per tenant.
+    // Key uniqueness is per space, not per tenant.
     const otherOrg = await app.inject({
       method: 'POST',
-      url: '/api/organizations',
+      url: '/api/spaces',
       payload: { key: 'org-two', name: 'Org Two' },
       headers: { cookie },
     });
-    const otherOrgId = (otherOrg.json() as { id: string }).id;
+    const otherSpaceId = (otherOrg.json() as { id: string }).id;
     expect((await create({ key: 'p-two', name: 'Elsewhere' })).statusCode).toBe(409); // same org
     const elsewhere = await app.inject({
       method: 'POST',
-      url: `/api/organizations/${otherOrgId}/projects`,
+      url: `/api/spaces/${otherSpaceId}/projects`,
       payload: { key: 'p-two', name: 'Elsewhere' },
       headers: { cookie },
     });
     expect(elsewhere.statusCode).toBe(200);
-    expect((elsewhere.json() as ProjectJson).organizationId).toBe(otherOrgId);
+    expect((elsewhere.json() as ProjectJson).spaceId).toBe(otherSpaceId);
 
-    // Appending continues past the current maximum of THIS organization.
+    // Appending continues past the current maximum of THIS space.
     const third = await create({ key: 'p-three', name: 'P Three', description: ' Desc ' });
     expect((third.json() as ProjectJson).position).toBe(3072);
     expect((third.json() as ProjectJson).description).toBe('Desc');
@@ -266,7 +266,7 @@ describe('Project services over HTTP', () => {
     const list = async (auth: string = cookie): Promise<ProjectJson[]> => {
       const response = await app.inject({
         method: 'GET',
-        url: `/api/organizations/${orgId}/projects`,
+        url: `/api/spaces/${spaceId}/projects`,
         headers: { cookie: auth },
       });
       expect(response.statusCode).toBe(200);
@@ -292,7 +292,7 @@ describe('Project services over HTTP', () => {
     expect(patched.statusCode).toBe(200);
     expect(patched.json()).toEqual({
       id: p1.id,
-      organizationId: orgId,
+      spaceId: spaceId,
       key: 'p-one',
       name: 'Renamed',
       description: null,
@@ -324,25 +324,25 @@ describe('Project services over HTTP', () => {
     });
     expect((stillP1.json() as ProjectJson).key).toBe('p-one');
 
-    // Unknown and soft-deleted organizations cannot receive projects.
+    // Unknown and soft-deleted spaces cannot receive projects.
     const unknownOrg = await app.inject({
       method: 'POST',
-      url: '/api/organizations/does-not-exist/projects',
+      url: '/api/spaces/does-not-exist/projects',
       payload: { key: 'nope', name: 'Nope' },
       headers: { cookie },
     });
     expect(unknownOrg.statusCode).toBe(404);
-    const trashedOrg = await seedOrganization(db, tenantId, 'trashed-org', { deletedAt: nowMs() });
+    const trashedOrg = await seedSpace(db, tenantId, 'trashed-org', { deletedAt: nowMs() });
     const underTrashed = await app.inject({
       method: 'POST',
-      url: `/api/organizations/${trashedOrg}/projects`,
+      url: `/api/spaces/${trashedOrg}/projects`,
       payload: { key: 'nope', name: 'Nope' },
       headers: { cookie },
     });
     expect(underTrashed.statusCode).toBe(404);
     const listTrashed = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${trashedOrg}/projects`,
+      url: `/api/spaces/${trashedOrg}/projects`,
       headers: { cookie },
     });
     expect(listTrashed.statusCode).toBe(404);
@@ -360,24 +360,25 @@ describe('Project services over HTTP', () => {
     const createOrg = async (payload: object) =>
       await app.inject({
         method: 'POST',
-        url: '/api/organizations',
+        url: '/api/spaces',
         payload,
         headers: { cookie },
       });
-    const orgId = ((await createOrg({ key: 'org-one', name: 'Org One' })).json() as { id: string })
-      .id;
-    const otherOrgId = (
+    const spaceId = (
+      (await createOrg({ key: 'org-one', name: 'Org One' })).json() as { id: string }
+    ).id;
+    const otherSpaceId = (
       (await createOrg({ key: 'org-two', name: 'Org Two' })).json() as { id: string }
     ).id;
 
-    const create = async (payload: object, org = orgId) =>
+    const create = async (payload: object, org = spaceId) =>
       await app.inject({
         method: 'POST',
-        url: `/api/organizations/${org}/projects`,
+        url: `/api/spaces/${org}/projects`,
         payload,
         headers: { cookie },
       });
-    const createdKey = async (name: string, org = orgId) => {
+    const createdKey = async (name: string, org = spaceId) => {
       const response = await create({ name }, org);
       expect(response.statusCode, name).toBe(200);
       return response.json() as ProjectJson;
@@ -387,17 +388,17 @@ describe('Project services over HTTP', () => {
     const first = await createdKey('Alpha Docs');
     expect(first).toEqual({
       id: first.id,
-      organizationId: orgId,
+      spaceId: spaceId,
       key: 'alpha-docs',
       name: 'Alpha Docs',
       description: null,
       position: 1024,
     });
-    // Conflicts inside the organization get -2, -3, … suffixes.
+    // Conflicts inside the space get -2, -3, … suffixes.
     expect((await createdKey('Alpha Docs')).key).toBe('alpha-docs-2');
     expect((await createdKey('Alpha Docs')).key).toBe('alpha-docs-3');
-    // The scope is the organization: the same name elsewhere stays clean.
-    expect((await createdKey('Alpha Docs', otherOrgId)).key).toBe('alpha-docs');
+    // The scope is the space: the same name elsewhere stays clean.
+    expect((await createdKey('Alpha Docs', otherSpaceId)).key).toBe('alpha-docs');
 
     // Explicit keys are untouched: validation and the 409 stay as they are.
     expect((await create({ key: 'alpha-docs', name: 'Explicit' })).statusCode).toBe(409);
@@ -419,7 +420,7 @@ describe('Project services over HTTP', () => {
     await app.close();
   }, 60_000);
 
-  it('requires manage on the organization to create and on the project to update', async () => {
+  it('requires manage on the space to create and on the project to update', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');
     const ada = await seedUser(db, 'ada@example.com', 'Ada');
@@ -429,13 +430,13 @@ describe('Project services over HTTP', () => {
     const cookie = await signIn(app, 'ada@example.com');
     const bobCookie = await signIn(app, 'bob@example.com');
 
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
 
     const createProject = (auth: string) =>
       app.inject({
         method: 'POST',
-        url: `/api/organizations/${orgId}/projects`,
+        url: `/api/spaces/${spaceId}/projects`,
         payload: { key: 'new-key', name: 'New' },
         headers: { cookie: auth },
       });
@@ -457,8 +458,8 @@ describe('Project services over HTTP', () => {
     });
     expect(unknownGet.statusCode).toBe(403);
 
-    // A reader grant on the organization: read works, writes do not.
-    await seedGrant(db, tenantId, 'organization', orgId, bob, 'reader');
+    // A reader grant on the space: read works, writes do not.
+    await seedGrant(db, tenantId, 'space', spaceId, bob, 'reader');
     const getAsReader = await app.inject({
       method: 'GET',
       url: `/api/projects/${projectId}`,
@@ -471,13 +472,13 @@ describe('Project services over HTTP', () => {
     expect(errorCode(await updateProject(bobCookie))).toBe('forbidden');
 
     // An editor grant still cannot manage.
-    await seedGrant(db, tenantId, 'organization', orgId, bob, 'editor');
+    await seedGrant(db, tenantId, 'space', spaceId, bob, 'editor');
     expect((await createProject(bobCookie)).statusCode).toBe(403);
     expect((await updateProject(bobCookie)).statusCode).toBe(403);
 
-    // An admin grant on the organization opens create (inherited down) and
+    // An admin grant on the space opens create (inherited down) and
     // update (inherited down to the project).
-    await seedGrant(db, tenantId, 'organization', orgId, bob, 'admin');
+    await seedGrant(db, tenantId, 'space', spaceId, bob, 'admin');
     const created = await createProject(bobCookie);
     expect(created.statusCode).toBe(200);
     expect((created.json() as ProjectJson).position).toBe(2048);
@@ -499,17 +500,17 @@ describe('Project services over HTTP', () => {
     const cookie = await signIn(app, 'ada@example.com');
     const bobCookie = await signIn(app, 'bob@example.com');
 
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const p1 = await seedProject(db, tenantId, orgId, 'p-one', { position: 1024 });
-    const p2 = await seedProject(db, tenantId, orgId, 'p-two', { position: 2048 });
-    const hidden = await seedProject(db, tenantId, orgId, 'p-hidden', { position: 3072 });
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const p1 = await seedProject(db, tenantId, spaceId, 'p-one', { position: 1024 });
+    const p2 = await seedProject(db, tenantId, spaceId, 'p-two', { position: 2048 });
+    const hidden = await seedProject(db, tenantId, spaceId, 'p-hidden', { position: 3072 });
     await seedBook(db, tenantId, p2); // not public, no grant
     const book1 = await seedBook(db, tenantId, p1);
 
     const listKeys = async (auth: string): Promise<string[]> => {
       const response = await app.inject({
         method: 'GET',
-        url: `/api/organizations/${orgId}/projects`,
+        url: `/api/spaces/${spaceId}/projects`,
         headers: { cookie: auth },
       });
       expect(response.statusCode).toBe(200);
@@ -526,14 +527,14 @@ describe('Project services over HTTP', () => {
 
     // A project grant on p-two extends the view; `none` on the hidden
     // project keeps it out even though the org grant would cover it.
-    await seedGrant(db, tenantId, 'organization', orgId, bob, 'reader');
+    await seedGrant(db, tenantId, 'space', spaceId, bob, 'reader');
     expect(await listKeys(bobCookie)).toEqual(['p-one', 'p-two', 'p-hidden']);
     await seedGrant(db, tenantId, 'project', hidden, bob, 'none');
     expect(await listKeys(bobCookie)).toEqual(['p-one', 'p-two']);
 
     // Deleted rows are invisible to list, get and update; their key stays
-    // taken inside the organization.
-    const trashed = await seedProject(db, tenantId, orgId, 'p-trash', {
+    // taken inside the space.
+    const trashed = await seedProject(db, tenantId, spaceId, 'p-trash', {
       position: 4096,
       deletedAt: nowMs(),
     });
@@ -553,7 +554,7 @@ describe('Project services over HTTP', () => {
     expect(patchTrashed.statusCode).toBe(404);
     const reuseKey = await app.inject({
       method: 'POST',
-      url: `/api/organizations/${orgId}/projects`,
+      url: `/api/spaces/${spaceId}/projects`,
       payload: { key: 'p-trash', name: 'Reused' },
       headers: { cookie },
     });
@@ -563,7 +564,7 @@ describe('Project services over HTTP', () => {
     await app.close();
   }, 60_000);
 
-  it('answers 404 for foreign-tenant projects and organizations', async () => {
+  it('answers 404 for foreign-tenant projects and spaces', async () => {
     const { app, db } = await openTest();
     const alpha = await seedTenant(db, 'alpha');
     const beta = await seedTenant(db, 'beta');
@@ -571,7 +572,7 @@ describe('Project services over HTTP', () => {
     const bob = await seedUser(db, 'bob@example.com', 'Bob');
     await seedMembership(db, alpha, ada, 'admin');
     await seedMembership(db, beta, bob, 'admin');
-    const alphaOrg = await seedOrganization(db, alpha, 'org-one');
+    const alphaOrg = await seedSpace(db, alpha, 'org-one');
     const alphaProject = await seedProject(db, alpha, alphaOrg, 'p-one');
     const cookie = await signIn(app, 'ada@example.com');
     const betaCookie = await signIn(app, 'bob@example.com');
@@ -579,13 +580,13 @@ describe('Project services over HTTP', () => {
     // bob (beta admin) cannot reach into alpha through any of the routes.
     const getList = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${alphaOrg}/projects`,
+      url: `/api/spaces/${alphaOrg}/projects`,
       headers: { cookie: betaCookie },
     });
     expect(getList.statusCode).toBe(404);
     const createForeign = await app.inject({
       method: 'POST',
-      url: `/api/organizations/${alphaOrg}/projects`,
+      url: `/api/spaces/${alphaOrg}/projects`,
       payload: { key: 'stolen', name: 'Stolen' },
       headers: { cookie: betaCookie },
     });
@@ -620,14 +621,14 @@ describe('Project services over HTTP', () => {
   it('refuses anonymous callers with 401 on every project route', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
 
     const calls: { method: 'GET' | 'POST' | 'PATCH'; url: string; payload?: object }[] = [
-      { method: 'GET', url: `/api/organizations/${orgId}/projects` },
+      { method: 'GET', url: `/api/spaces/${spaceId}/projects` },
       {
         method: 'POST',
-        url: `/api/organizations/${orgId}/projects`,
+        url: `/api/spaces/${spaceId}/projects`,
         payload: { key: 'x1', name: 'X' },
       },
       { method: 'GET', url: `/api/projects/${projectId}` },

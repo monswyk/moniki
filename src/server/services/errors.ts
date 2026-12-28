@@ -168,7 +168,7 @@ export class InvalidPrincipalError extends ServiceError {
 }
 
 /** A node move addresses a target that the hierarchy forbids (docs/spec/03:
- * organization has no move target, project only into an organization, book
+ * space has no move target, project only into an space, book
  * only into a project, chapter only into a book, page into a book, chapter
  * or page) or would create a page cycle (HTTP 400, card 14b). */
 export class InvalidMoveTargetError extends ServiceError {
@@ -178,7 +178,7 @@ export class InvalidMoveTargetError extends ServiceError {
 }
 
 /** The requested key is already used in its uniqueness scope — per tenant
- * for organizations, per organization for projects (HTTP 409, card 12). Key
+ * for spaces, per space for projects (HTTP 409, card 12). Key
  * uniqueness spans soft-deleted rows, mirroring the database constraint. */
 export class KeyTakenError extends ServiceError {
   constructor(message = 'This key is already taken') {

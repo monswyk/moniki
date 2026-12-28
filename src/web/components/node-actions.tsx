@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../api/client';
 import {
   nodeKey,
-  organizationsKey,
+  spacesKey,
   rootChildren,
   treeUrl,
   useInvalidateContent,
@@ -27,8 +27,8 @@ import type {
   Chapter,
   NodeType,
   ObjectRole,
-  Organization,
-  OrganizationWithRole,
+  Space,
+  SpaceWithRole,
   Page,
   PageWithContent,
   ProjectWithRole,
@@ -60,8 +60,8 @@ export type PagePlacement = { bookId: string } | { chapterId: string } | { paren
 
 /** The child kind an inline create draft or the "New" submenu produces. */
 export type CreateRequest =
-  | { kind: 'organization' }
-  | { kind: 'project'; orgId: string; orgKey: string }
+  | { kind: 'space' }
+  | { kind: 'project'; spaceId: string; orgKey: string }
   | { kind: 'book'; projectId: string }
   | { kind: 'chapter'; bookId: string }
   | { kind: 'page'; placement: PagePlacement };
@@ -105,7 +105,7 @@ export interface NodeCtx {
 
 /** Where the inline create editor (spec 10 §2) is open. `parentId` is the
  * node id of the row whose children list holds the draft row — null is the
- * tenant root list (organization drafts). `seq` keys the editor instance so
+ * tenant root list (space drafts). `seq` keys the editor instance so
  * starting a new draft remounts the input instead of keeping the previous
  * draft's text. */
 export interface CreateDraft {
@@ -143,7 +143,7 @@ export function useNodeActions(): NodeActionsApi {
   return apiValue;
 }
 
-/** `manage` covers organization/project/book, `edit` chapter/page (card 14b). */
+/** `manage` covers space/project/book, `edit` chapter/page (card 14b). */
 export function canManageType(type: TreeNode['type']): boolean {
   return type !== 'chapter' && type !== 'page';
 }
@@ -163,11 +163,10 @@ export interface TileScope {
  * response for the node landed there). */
 function cacheProbes(queryClient: QueryClient) {
   return {
-    orgKeyFor: (orgId: string) =>
-      queryClient.getQueryData<Organization[]>(organizationsKey)?.find((row) => row.id === orgId)
-        ?.key ?? orgId,
-    orgRole: (orgId: string) =>
-      queryClient.getQueryData<OrganizationWithRole>(['organization', orgId])?.role,
+    orgKeyFor: (spaceId: string) =>
+      queryClient.getQueryData<Space[]>(spacesKey)?.find((row) => row.id === spaceId)?.key ??
+      spaceId,
+    orgRole: (spaceId: string) => queryClient.getQueryData<SpaceWithRole>(['space', spaceId])?.role,
     projectRole: (projectId: string) =>
       queryClient.getQueryData<ProjectWithRole>(['project', projectId])?.role,
     bookRole: (bookId: string | undefined) =>
@@ -212,7 +211,7 @@ export function tileCtx(
           ? probes.bookIdFor({ type: item.kind, id: item.id })
           : undefined));
   const role =
-    item.kind === 'organization'
+    item.kind === 'space'
       ? probes.orgRole(item.id)
       : item.kind === 'project'
         ? probes.projectRole(item.id)
@@ -238,7 +237,7 @@ export function menuAvailable(ctx: NodeCtx): boolean {
   return ctx.create.length > 0 || canRenameNode(ctx);
 }
 
-/** Rename gate (spec 10 §2): `manage` on organization/project/book, `edit`
+/** Rename gate (spec 10 §2): `manage` on space/project/book, `edit`
  * on chapter/page. The context-menu entry, double-click and F2 share it. */
 export function canRenameNode(ctx: NodeCtx): boolean {
   return (
@@ -253,8 +252,8 @@ export function canRenameNode(ctx: NodeCtx): boolean {
  * i18n default name of the new node (spec 10 §2). */
 export function createRequestLabel(t: TFunction, request: CreateRequest): string {
   switch (request.kind) {
-    case 'organization':
-      return t('tree:newOrganization');
+    case 'space':
+      return t('tree:newSpace');
     case 'project':
       return t('tree:newProject');
     case 'book':
@@ -279,9 +278,9 @@ export function childCreateRequests(
 ): CreateRequest[] {
   const edit = (role: ObjectRole | undefined) => role === 'editor' || role === 'admin';
   switch (node.type) {
-    case 'organization':
+    case 'space':
       return probes.orgRole(node.id) === 'admin'
-        ? [{ kind: 'project', orgId: node.id, orgKey: probes.orgKeyFor(node.id) }]
+        ? [{ kind: 'project', spaceId: node.id, orgKey: probes.orgKeyFor(node.id) }]
         : [];
     case 'project':
       return probes.projectRole(node.id) === 'admin' ? [{ kind: 'book', projectId: node.id }] : [];
@@ -819,10 +818,10 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
   const createMutation = useMutation<unknown, Error, { request: CreateRequest; title: string }>({
     mutationFn: ({ request, title }) => {
       switch (request.kind) {
-        case 'organization':
-          return api<Organization>('/api/organizations', { method: 'POST', body: { name: title } });
+        case 'space':
+          return api<Space>('/api/spaces', { method: 'POST', body: { name: title } });
         case 'project':
-          return api(`/api/organizations/${request.orgId}/projects`, {
+          return api(`/api/spaces/${request.spaceId}/projects`, {
             method: 'POST',
             body: { name: title },
           });
@@ -905,7 +904,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
           label: t('common:rename'),
           onSelect: () => startRename(ctx),
         });
-        if (ctx.node.type !== 'organization') {
+        if (ctx.node.type !== 'space') {
           entries.push({
             id: 'move',
             label: t('common:move'),
@@ -915,7 +914,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
             },
           });
         }
-        const deletable = ctx.node.type !== 'organization' || ctx.tenantAdmin;
+        const deletable = ctx.node.type !== 'space' || ctx.tenantAdmin;
         if (deletable) {
           entries.push({
             id: 'delete',

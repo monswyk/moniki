@@ -7,16 +7,16 @@
 import { z } from 'zod';
 
 const KEY_PATTERN = /^[a-z0-9-]{2,32}$/;
-const NAME_MAX = 200; // organizations.name / projects.name / books.name are varchar(200)
+const NAME_MAX = 200; // spaces.name / projects.name / books.name are varchar(200)
 const TITLE_MAX = 200; // chapters.title / pages.title are varchar(200)
 const DESCRIPTION_MAX = 2000; // `text` columns; cap keeps payloads sane
 
-/** Organization/project key: lowercase a-z, 0-9 and hyphens, 2-32 chars. */
+/** Space/project key: lowercase a-z, 0-9 and hyphens, 2-32 chars. */
 export const keySchema = z
   .string()
   .regex(KEY_PATTERN, 'Key must be 2-32 lowercase letters, digits or hyphens');
 
-/** Trimmed, non-empty name (organization, project, book). */
+/** Trimmed, non-empty name (space, project, book). */
 export const nameSchema = z.string().trim().min(1).max(NAME_MAX);
 
 /** Trimmed, non-empty title (chapter, page, rename). */

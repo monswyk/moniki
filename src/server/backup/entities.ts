@@ -59,7 +59,7 @@ export const BACKUP_ENTITIES: ReadonlyArray<BackupEntityDef> = [
     ['created_at', 'iso'],
     ['updated_at', 'iso'],
   ]),
-  def('organizations', 'organizations', [
+  def('spaces', 'spaces', [
     ID,
     TENANT,
     ['key', 'plain'],
@@ -72,7 +72,7 @@ export const BACKUP_ENTITIES: ReadonlyArray<BackupEntityDef> = [
   def('projects', 'projects', [
     ID,
     TENANT,
-    ['organization_id', 'plain'],
+    ['space_id', 'plain'],
     ['key', 'plain'],
     ['name', 'plain'],
     ['description', 'plain'],

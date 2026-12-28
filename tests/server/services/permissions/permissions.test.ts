@@ -28,7 +28,7 @@ interface World {
   app: TestApp;
   db: Kysely<Database>;
   tenantId: string;
-  orgId: string;
+  spaceId: string;
   projectId: string;
   bookId: string;
   ada: string; // tenant admin
@@ -88,10 +88,10 @@ async function seedMembership(
 async function addOrg(db: Kysely<Database>, tenantId: string): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key: `org-${id.slice(0, 8)}`,
-      name: 'Organization',
+      name: 'Space',
       position: 1024,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -103,13 +103,13 @@ async function addOrg(db: Kysely<Database>, tenantId: string): Promise<string> {
 async function addProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key: `prj-${id.slice(0, 8)}`,
       name: 'Project',
       position: 1024,
@@ -234,11 +234,11 @@ async function openWorld(): Promise<World> {
   const bob = await seedUser(db, 'bob@example.com', 'Bob');
   await seedMembership(db, tenantId, ada, 'admin');
   await seedMembership(db, tenantId, bob, 'user');
-  const orgId = await addOrg(db, tenantId);
-  const projectId = await addProject(db, tenantId, orgId);
+  const spaceId = await addOrg(db, tenantId);
+  const projectId = await addProject(db, tenantId, spaceId);
   const bookId = await addBook(db, tenantId, projectId);
   const cookie = await signIn(app, 'ada@example.com');
-  return { app, db, tenantId, orgId, projectId, bookId, ada, bob, cookie };
+  return { app, db, tenantId, spaceId, projectId, bookId, ada, bob, cookie };
 }
 
 describe('Permission grant services over HTTP', () => {

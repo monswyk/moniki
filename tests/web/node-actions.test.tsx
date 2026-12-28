@@ -95,7 +95,7 @@ const chapterTree = {
 const tenantTree = {
   nodes: [
     {
-      type: 'organization',
+      type: 'space',
       id: org1,
       title: 'Org',
       position: 1024,
@@ -134,12 +134,12 @@ const tenantTree = {
   ],
 };
 
-// Nav root payload (depth 2, server shape): organization rows with their
+// Nav root payload (depth 2, server shape): space rows with their
 // projects nested inside; the book arrives with the project's lazy payload.
 const tenantDepth2 = {
   nodes: [
     {
-      type: 'organization',
+      type: 'space',
       id: org1,
       title: 'Org',
       position: 1024,
@@ -183,7 +183,7 @@ function bookStubs(bookRole: string) {
     [`GET /api/projects/${prj1}`]: {
       body: {
         id: prj1,
-        organizationId: org1,
+        spaceId: org1,
         key: 'proj',
         name: 'Proj',
         description: null,
@@ -191,7 +191,7 @@ function bookStubs(bookRole: string) {
         role: 'admin',
       },
     },
-    [`GET /api/organizations/${org1}`]: {
+    [`GET /api/spaces/${org1}`]: {
       body: {
         id: org1,
         key: 'acme-org',
@@ -488,7 +488,7 @@ describe('move dialog (card 18b)', () => {
     expect(within(dialog).getByText('Move "Beta Page"')).toBeTruthy();
 
     // The picker loads the full tenant tree; sources of invalid targets:
-    // the organization row and the node's own row must be disabled.
+    // the space row and the node's own row must be disabled.
     const picker = await within(dialog).findByRole('tree');
     await waitFor(() => expect(within(picker).getAllByRole('treeitem').length).toBeGreaterThan(3));
     const orgRow = within(picker).getByRole('treeitem', { name: /Org/ });

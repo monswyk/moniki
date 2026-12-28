@@ -78,6 +78,12 @@ describe('MCP endpoint over Streamable HTTP', () => {
     // Opt-outs stay out of the tool set (account.changePassword is a
     // `mcp: false` service; its dotted name must not appear as a tool).
     expect(byName.has('auth.login')).toBe(false);
+    // Card S1: the hierarchy tools carry the Space names; no tool of the
+    // old "organization" era remains (pre-1.0, aliases were not kept).
+    for (const tool of ['create_space', 'list_spaces', 'get_space', 'update_space']) {
+      expect(byName.has(tool), tool).toBe(true);
+    }
+    expect([...byName.keys()].some((name) => name.includes('organization'))).toBe(false);
     await client.close();
     await app.close();
   });

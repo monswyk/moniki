@@ -17,7 +17,7 @@ import {
 } from './node-actions';
 
 /**
- * Overview of the children of an organization/project/book: tiles or list,
+ * Overview of the children of an space/project/book: tiles or list,
  * the user's choice remembered in localStorage (docs/spec/09 "Overview
  * pages", Overview.dc.html). Each entry shows title, description (clamped
  * to two lines) and a meta line with the counts the services expose plus

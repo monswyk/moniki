@@ -11,7 +11,7 @@ import { installCleanup, mockFetch, renderApp } from './helpers';
 
 installCleanup();
 
-const orgId = '01927abf-0000-7000-8000-000000000001';
+const spaceId = '01927abf-0000-7000-8000-000000000001';
 const prjId = '01927abf-0000-7000-8000-000000000002';
 const bookId = '01927abf-0000-7000-8000-00000000000a';
 const chId = '01927abf-0000-7000-8000-00000000000c';
@@ -19,10 +19,16 @@ const pgId = '01927abf-0000-7000-8000-00000000000d';
 const subId = '01927abf-0000-7000-8000-00000000000e';
 const PAGE_ID = '01927abf-0000-7000-8000-000000000030';
 
-const org = { id: orgId, key: 'acme-tools', name: 'Acme Tools', description: null, position: 1024 };
+const org = {
+  id: spaceId,
+  key: 'acme-tools',
+  name: 'Acme Tools',
+  description: null,
+  position: 1024,
+};
 const project = {
   id: prjId,
-  organizationId: orgId,
+  spaceId: spaceId,
   key: 'ship-it',
   name: 'Ship-it',
   description: null,
@@ -50,7 +56,7 @@ const node = (type: string, id: string, title: string, extra: Record<string, unk
   ...extra,
 });
 
-function baseStubs(organizations: unknown[]) {
+function baseStubs(spaces: unknown[]) {
   return {
     'GET /api/auth/me': {
       body: {
@@ -60,24 +66,24 @@ function baseStubs(organizations: unknown[]) {
       },
     },
     'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
-    'GET /api/organizations': { body: { organizations } },
+    'GET /api/spaces': { body: { spaces } },
     'GET /api/tree?rootType=tenant&depth=2': {
       body: {
-        nodes: organizations.map((o) =>
-          node('organization', (o as { id: string }).id, (o as { name: string }).name, {
+        nodes: spaces.map((o) =>
+          node('space', (o as { id: string }).id, (o as { name: string }).name, {
             hasChildren: true,
           }),
         ),
       },
     },
-    [`GET /api/organizations/${orgId}`]: { body: { ...org, role: 'admin' } },
-    [`GET /api/organizations/${orgId}/projects`]: { body: { projects: [project] } },
+    [`GET /api/spaces/${spaceId}`]: { body: { ...org, role: 'admin' } },
+    [`GET /api/spaces/${spaceId}/projects`]: { body: { projects: [project] } },
     [`GET /api/projects/${prjId}`]: { body: { ...project, role: 'admin' } },
     [`GET /api/projects/${prjId}/books`]: { body: { books: [book] } },
-    [`GET /api/tree?rootType=organization&rootId=${orgId}&depth=2`]: {
+    [`GET /api/tree?rootType=space&rootId=${spaceId}&depth=2`]: {
       body: {
         nodes: [
-          node('organization', orgId, org.name, {
+          node('space', spaceId, org.name, {
             hasChildren: true,
             children: [node('project', prjId, project.name)],
           }),
@@ -123,7 +129,7 @@ function expectNoCreateUi(): void {
 }
 
 describe('overview pages are navigation only (card L5)', () => {
-  it('tenant root with one organization shows no create button', async () => {
+  it('tenant root with one space shows no create button', async () => {
     mockFetch(baseStubs([org]));
     renderApp('/t/acme');
     expect(await screen.findByText('Acme Tools')).toBeTruthy();
@@ -139,7 +145,7 @@ describe('overview pages are navigation only (card L5)', () => {
     expectNoCreateUi();
   });
 
-  it('organization overview shows no "New project" button', async () => {
+  it('space overview shows no "New project" button', async () => {
     mockFetch(baseStubs([org]));
     renderApp(`/t/acme/o/${org.key}`);
     expect(await screen.findByText('Ship-it')).toBeTruthy();
@@ -182,7 +188,7 @@ describe('overview pages are navigation only (card L5)', () => {
           contentJson: JSON.stringify(content),
           role: 'editor',
           breadcrumb: {
-            organization: { id: orgId, title: org.name },
+            space: { id: spaceId, title: org.name },
             project: { id: prjId, title: project.name },
             book: { id: bookId, title: book.name },
             chapter: null,

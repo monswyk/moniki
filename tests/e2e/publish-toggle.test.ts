@@ -129,7 +129,7 @@ async function freshFixture(): Promise<Fixture> {
     // fixture grants `reader` on the two containers it navigates through —
     // page-level visibility still hinges on draft/published alone.
     for (const [objectType, objectId] of [
-      ['organization', env.world.org1],
+      ['space', env.world.org1],
       ['project', env.world.prj1],
     ] as const) {
       await scoped(env.db, tenantId)

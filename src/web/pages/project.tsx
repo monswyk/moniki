@@ -3,8 +3,8 @@ import { useParams } from 'react-router';
 import {
   rootChildren,
   useBooks,
-  useOrganization,
-  useOrganizations,
+  useSpace,
+  useSpaces,
   useProject,
   useProjects,
   useTreeRoot,
@@ -42,10 +42,10 @@ export function ProjectPage() {
   }>();
   const tenantCrumb = useTenantCrumb(tenantKey);
 
-  const orgs = useOrganizations();
-  const orgId = resolveSegment(orgKey, orgs.data);
-  const org = useOrganization(orgId);
-  const projects = useProjects(orgId);
+  const orgs = useSpaces();
+  const spaceId = resolveSegment(orgKey, orgs.data);
+  const org = useSpace(spaceId);
+  const projects = useProjects(spaceId);
   const projectId = resolveSegment(projectKey, projects.data);
   const project = useProject(projectId);
   const books = useBooks(projectId);

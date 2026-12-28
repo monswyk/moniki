@@ -76,17 +76,13 @@ async function seedMembership(
     .execute();
 }
 
-async function seedOrganization(
-  db: Kysely<Database>,
-  tenantId: string,
-  key: string,
-): Promise<string> {
+async function seedSpace(db: Kysely<Database>, tenantId: string, key: string): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key,
-      name: `Organization ${key}`,
+      name: `Space ${key}`,
       position: 1024,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -98,7 +94,7 @@ async function seedOrganization(
 async function seedProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
   key: string,
   options: { deletedAt?: number } = {},
 ): Promise<string> {
@@ -106,7 +102,7 @@ async function seedProject(
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position: 1024,
@@ -194,7 +190,7 @@ async function seedPage(
 async function seedGrant(
   db: Kysely<Database>,
   tenantId: string,
-  objectType: 'organization' | 'project' | 'book',
+  objectType: 'space' | 'project' | 'book',
   objectId: string,
   userId: string,
   role: ObjectRole,
@@ -256,8 +252,8 @@ describe('Book services over HTTP', () => {
     const ada = await seedUser(db, 'ada@example.com', 'Ada');
     await seedMembership(db, tenantId, ada, 'admin');
     const cookie = await signIn(app, 'ada@example.com');
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
 
     const create = async (payload: object) =>
       await app.inject({
@@ -379,7 +375,7 @@ describe('Book services over HTTP', () => {
       headers: { cookie },
     });
     expect(listUnknown.statusCode).toBe(404);
-    const trashedProject = await seedProject(db, tenantId, orgId, 'p-trash', {
+    const trashedProject = await seedProject(db, tenantId, spaceId, 'p-trash', {
       deletedAt: nowMs(),
     });
     const underTrashed = await app.inject({
@@ -415,8 +411,8 @@ describe('Book services over HTTP', () => {
     const bobCookie = await signIn(app, 'bob@example.com');
     const carlaCookie = await signIn(app, 'carla@example.com');
 
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const bookId = await seedBook(db, tenantId, projectId, 'Book One');
     await seedGrant(db, tenantId, 'book', bookId, bob, 'editor');
     await seedGrant(db, tenantId, 'book', bookId, carla, 'reader');
@@ -508,8 +504,8 @@ describe('Book services over HTTP', () => {
     const cookie = await signIn(app, 'ada@example.com');
     const bobCookie = await signIn(app, 'bob@example.com');
 
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const b1 = await seedBook(db, tenantId, projectId, 'b-one', { position: 1024 });
     const b2 = await seedBook(db, tenantId, projectId, 'b-two', { position: 2048 });
     const b3 = await seedBook(db, tenantId, projectId, 'b-three', { position: 3072 });
@@ -546,7 +542,7 @@ describe('Book services over HTTP', () => {
     expect((getReadable.json() as BookJson).role).toBe('reader');
 
     // An org grant widens the view; `none` on b3 restricts it back.
-    await seedGrant(db, tenantId, 'organization', orgId, bob, 'reader');
+    await seedGrant(db, tenantId, 'space', spaceId, bob, 'reader');
     expect(await listNames(bobCookie)).toEqual(['b-one', 'b-two', 'b-three']);
     await seedGrant(db, tenantId, 'book', b3, bob, 'none');
     expect(await listNames(bobCookie)).toEqual(['b-one', 'b-two']);
@@ -573,7 +569,7 @@ describe('Book services over HTTP', () => {
     expect(patchTrashed.statusCode).toBe(404);
 
     // A book under a soft-deleted project is gone as well.
-    const trashedProject = await seedProject(db, tenantId, orgId, 'p-gone', {
+    const trashedProject = await seedProject(db, tenantId, spaceId, 'p-gone', {
       deletedAt: nowMs(),
     });
     const orphanBook = await seedBook(db, tenantId, trashedProject, 'orphan');
@@ -602,7 +598,7 @@ describe('Book services over HTTP', () => {
     const bob = await seedUser(db, 'bob@example.com', 'Bob');
     await seedMembership(db, alpha, ada, 'admin');
     await seedMembership(db, beta, bob, 'admin');
-    const alphaOrg = await seedOrganization(db, alpha, 'org-one');
+    const alphaOrg = await seedSpace(db, alpha, 'org-one');
     const alphaProject = await seedProject(db, alpha, alphaOrg, 'p-one');
     const alphaBook = await seedBook(db, alpha, alphaProject, 'alpha book');
     const cookie = await signIn(app, 'ada@example.com');
@@ -653,8 +649,8 @@ describe('Book services over HTTP', () => {
     const handle: DatabaseHandle = await testDb();
     const db = handle.db;
     const tenantId = await seedTenant(db, 'default');
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const publicBook = await seedBook(db, tenantId, projectId, 'Public', { isPublic: true });
     const privateBook = await seedBook(db, tenantId, projectId, 'Private');
     await seedChapter(db, tenantId, publicBook);

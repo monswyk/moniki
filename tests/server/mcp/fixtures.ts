@@ -105,13 +105,13 @@ export async function seedMembership(
 }
 
 export async function seedPlacement(db: Kysely<Database>, tenantId: string): Promise<string> {
-  // A fresh book to write into: organization → project → book, seeded
+  // A fresh book to write into: space → project → book, seeded
   // directly so the tool flow below starts at create_page.
-  const organizationId = newId();
+  const spaceId = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
-      id: organizationId,
-      key: `org-${organizationId.slice(0, 6)}`,
+    .insertInto('spaces', {
+      id: spaceId,
+      key: `org-${spaceId.slice(0, 6)}`,
       name: 'Org',
       position: 1024,
       created_at: nowMs(),
@@ -122,7 +122,7 @@ export async function seedPlacement(db: Kysely<Database>, tenantId: string): Pro
   await scoped(db, tenantId)
     .insertInto('projects', {
       id: projectId,
-      organization_id: organizationId,
+      space_id: spaceId,
       key: `proj-${projectId.slice(0, 6)}`,
       name: 'Project',
       position: 1024,

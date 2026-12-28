@@ -159,7 +159,7 @@ return { label, open, draft: !!o.draft, style: row + 'padding: 0 8px 0 ' + pad +
 const tree = [
 n('Example Ltd', 0, true), n('Marketing', 1, true), n('Topics', 2, false), n('Planning', 2, true), n('Campaign', 3, true, { strong: true }), n('New page', 4, false),
 n('Engineering', 1, true), n('Notes', 2, true), n('Checklist', 3, false, { active: true }),
-n('New organization', 0, true), n('New project', 1, true), n('New book', 2, true), n('New chapter', 3, true, { strong: true }), n('New page', 4, false, { draft: true }), n('New page', 3, false, { draft: true })
+n('New space', 0, true), n('New project', 1, true), n('New book', 2, true), n('New chapter', 3, true, { strong: true }), n('New page', 4, false, { draft: true }), n('New page', 3, false, { draft: true })
 ];
 return { groups, tree, open, menuOpen: open ? 'true' : 'false', toggleMenu: () => this.setState({ open: !open }) };
 }

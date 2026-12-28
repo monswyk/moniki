@@ -212,14 +212,14 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
     })
     .execute();
 
-  // Organizations / projects / books.
+  // Spaces / projects / books.
   for (const [tenantId, oid, key, name, by, deleted] of [
     [t1, org1, 'eng', 'Acme Engineering', u1, null],
     [t1, org2, 'other', 'Other Org', u1, null],
     [t2, orgX, 'gx', 'Globex Engineering', u3, null],
   ] as const) {
     await scoped(db, tenantId)
-      .insertInto('organizations', {
+      .insertInto('spaces', {
         id: oid,
         key,
         name,
@@ -239,7 +239,7 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
     await scoped(db, tenantId)
       .insertInto('projects', {
         id: pid,
-        organization_id: org,
+        space_id: org,
         key,
         name,
         position: 0,
@@ -476,7 +476,7 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
       string,
       'user' | 'group',
       string,
-      'book' | 'project' | 'organization',
+      'book' | 'project' | 'space',
       string,
       'admin' | 'editor' | 'reader',
     ]
@@ -484,7 +484,7 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
     [t1, 'user', u2, 'book', b1, 'reader'],
     [t1, 'group', g1, 'project', proj1, 'editor'],
     [t1, 'user', u4, 'book', b2, 'reader'],
-    [t1, 'user', u1, 'organization', org1, 'admin'],
+    [t1, 'user', u1, 'space', org1, 'admin'],
     [t2, 'user', u3, 'book', bX, 'admin'],
   ];
   for (const [tenantId, ptype, principal, otype, objectId, role] of grants) {

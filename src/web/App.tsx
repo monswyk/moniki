@@ -18,7 +18,7 @@ import { InvitePage } from './pages/InvitePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SelectTenantPage } from './pages/SelectTenantPage';
 import { TenantPage } from './pages/TenantPage';
-import { OrganizationPage, TenantRootPage } from './pages/organization';
+import { SpacePage, TenantRootPage } from './pages/space';
 import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
@@ -240,7 +240,7 @@ export function AppRoutes() {
           }
         >
           <Route index element={<TenantRootPage />} />
-          <Route path="o/:orgKey" element={<OrganizationPage />} />
+          <Route path="o/:orgKey" element={<SpacePage />} />
           <Route path="o/:orgKey/p/:projectKey" element={<ProjectPage />} />
           <Route path="b/:bookId" element={<BookPage />} />
           <Route path="c/:chapterId" element={<ChapterPage />} />

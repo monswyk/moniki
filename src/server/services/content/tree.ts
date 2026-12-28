@@ -9,16 +9,16 @@ import {
   computeVisibility,
   requireTenantContext,
   type HierarchyVisibility,
-} from '../hierarchy/organizations.js';
+} from '../hierarchy/spaces.js';
 
 /**
  * `tree.get` (card 14): the nested navigation tree rooted at one object —
- * tenant (all organizations), organization, project, book, chapter or page.
+ * tenant (all spaces), space, project, book, chapter or page.
  * Nodes carry `{ type, id, title, hasChildren, children?, position, status? }`
  * (`status` only on pages, the tree shape of spec 02's `pages.status`).
  *
  * Readability (docs/spec/03): books appear only when the engine's
- * `listReadableBookIds` says so, projects and organizations only when the
+ * `listReadableBookIds` says so, projects and spaces only when the
  * shared `computeVisibility` model sees the caller reading somewhere inside
  * (containers of readable content are navigable, spec 03 inheritance);
  * drafts appear only for callers with `edit` on the book (spec 04), and a
@@ -28,7 +28,7 @@ import {
  * services of the same object (engine `read`: 404 unknown/foreign/deleted,
  * 403 without any role), tenant root excepted.
  *
- * Query shape: one round of queries per response level — organizations,
+ * Query shape: one round of queries per response level — spaces,
  * projects and books arrive as one `IN` query each, chapters as one `IN`
  * query per book-level round, and pages as exactly one recursive CTE per
  * book (cached across rounds, card 14: no N+1). The loop loads the children
@@ -45,7 +45,7 @@ const ID_MAX = 64;
 
 /** One node of the navigation tree; `children` is absent on cut-off levels. */
 export interface TreeNode {
-  type: 'organization' | 'project' | 'book' | 'chapter' | 'page';
+  type: 'space' | 'project' | 'book' | 'chapter' | 'page';
   id: string;
   title: string;
   position: number;
@@ -57,7 +57,7 @@ export interface TreeNode {
 
 const treeNodeSchema: z.ZodType<TreeNode> = z.lazy(() =>
   z.object({
-    type: z.enum(['organization', 'project', 'book', 'chapter', 'page']),
+    type: z.enum(['space', 'project', 'book', 'chapter', 'page']),
     id: z.string(),
     title: z.string(),
     position: z.number().int(),
@@ -67,7 +67,7 @@ const treeNodeSchema: z.ZodType<TreeNode> = z.lazy(() =>
   }),
 );
 
-const rootNodeTypes = ['organization', 'project', 'book', 'chapter', 'page'] as const;
+const rootNodeTypes = ['space', 'project', 'book', 'chapter', 'page'] as const;
 type RootNodeType = (typeof rootNodeTypes)[number];
 
 function isRootNodeRole(role: string): boolean {
@@ -186,14 +186,14 @@ async function computeChildren(
   const db = scoped(state.ctx.db, state.tenantId);
   const children = new Map<string, TreeNode[]>();
 
-  const orgParents = frontier.filter((n) => n.type === 'organization');
+  const orgParents = frontier.filter((n) => n.type === 'space');
   if (orgParents.length > 0) {
     const rows = await db
       .selectFrom('projects')
-      .select(['id', 'organization_id', 'name', 'position'])
+      .select(['id', 'space_id', 'name', 'position'])
       .where('deleted_at', 'is', null)
       .where(
-        'organization_id',
+        'space_id',
         'in',
         orgParents.map((n) => n.id),
       )
@@ -204,7 +204,7 @@ async function computeChildren(
       if (!state.visibility.readableProjectIds.has(row.id)) {
         continue;
       }
-      pushChild(children, row.organization_id, {
+      pushChild(children, row.space_id, {
         type: 'project',
         id: row.id,
         title: row.name,
@@ -318,9 +318,9 @@ async function buildRootNode(state: TreeState, rootType: RootNodeType, id: strin
     throw new ForbiddenError();
   }
   const db = scoped(state.ctx.db, state.tenantId);
-  if (rootType === 'organization') {
+  if (rootType === 'space') {
     const row = await db
-      .selectFrom('organizations')
+      .selectFrom('spaces')
       .select(['id', 'name', 'position'])
       .where('id', '=', id)
       .where('deleted_at', 'is', null)
@@ -328,7 +328,7 @@ async function buildRootNode(state: TreeState, rootType: RootNodeType, id: strin
     if (row === undefined) {
       throw new NotFoundError();
     }
-    return { type: 'organization' as const, id: row.id, title: row.name, position: row.position };
+    return { type: 'space' as const, id: row.id, title: row.name, position: row.position };
   }
   if (rootType === 'project') {
     const row = await db
@@ -398,20 +398,20 @@ async function buildRoots(
   rootId?: string,
 ): Promise<TreeNode[]> {
   if (rootType === 'tenant') {
-    const orgIds = [...state.visibility.readableOrgIds];
-    if (orgIds.length === 0) {
+    const spaceIds = [...state.visibility.readableSpaceIds];
+    if (spaceIds.length === 0) {
       return [];
     }
     const rows = await scoped(state.ctx.db, state.tenantId)
-      .selectFrom('organizations')
+      .selectFrom('spaces')
       .select(['id', 'name', 'position'])
       .where('deleted_at', 'is', null)
-      .where('id', 'in', orgIds)
+      .where('id', 'in', spaceIds)
       .orderBy('position')
       .orderBy('id')
       .execute();
     return rows.map((row) => ({
-      type: 'organization' as const,
+      type: 'space' as const,
       id: row.id,
       title: row.name,
       position: row.position,
@@ -426,7 +426,7 @@ async function buildRoots(
 export const treeGetService = defineService({
   name: 'tree.get',
   description:
-    'Nested navigation tree rooted at one object (rootType tenant, organization, project, book, chapter or page plus rootId). depth is 1-10, default 2. Only readable books, chapters and published pages appear for readers; drafts only for editors.',
+    'Nested navigation tree rooted at one object (rootType tenant, space, project, book, chapter or page plus rootId). depth is 1-10, default 2. Only readable books, chapters and published pages appear for readers; drafts only for editors.',
   input: z
     .object({
       rootType: z.enum(['tenant', ...rootNodeTypes]),

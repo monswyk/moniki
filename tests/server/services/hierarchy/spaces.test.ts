@@ -71,9 +71,9 @@ async function seedMembership(
     .execute();
 }
 
-/** Direct organization row for cases the services cannot produce yet
+/** Direct space row for cases the services cannot produce yet
  * (soft-deleted rows; delete itself is card 14b). */
-async function seedOrganization(
+async function seedSpace(
   db: Kysely<Database>,
   tenantId: string,
   key: string,
@@ -81,10 +81,10 @@ async function seedOrganization(
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key,
-      name: options.name ?? `Organization ${key}`,
+      name: options.name ?? `Space ${key}`,
       position: options.position ?? 1024,
       deleted_at: options.deletedAt ?? null,
       created_at: nowMs(),
@@ -97,14 +97,14 @@ async function seedOrganization(
 async function seedProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
   key: string,
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position: 1024,
@@ -139,7 +139,7 @@ async function seedBook(
 async function seedGrant(
   db: Kysely<Database>,
   tenantId: string,
-  objectType: 'organization' | 'project' | 'book',
+  objectType: 'space' | 'project' | 'book',
   objectId: string,
   userId: string,
   role: ObjectRole,
@@ -173,7 +173,7 @@ async function signIn(app: TestApp, email: string): Promise<string> {
   return first.split(';')[0]!;
 }
 
-interface OrganizationJson {
+interface SpaceJson {
   id: string;
   key: string;
   name: string;
@@ -186,12 +186,12 @@ function errorCode(response: { json(): unknown }): string {
   return (response.json() as { error: { code: string } }).error.code;
 }
 
-describe('Organization services over HTTP', () => {
+describe('Space services over HTTP', () => {
   beforeEach(() => {
     resetLoginRateLimiter();
   });
 
-  it('creates, lists, gets and updates organizations with position order', async () => {
+  it('creates, lists, gets and updates spaces with position order', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');
     const ada = await seedUser(db, 'ada@example.com', 'Ada');
@@ -200,12 +200,12 @@ describe('Organization services over HTTP', () => {
 
     const created = await app.inject({
       method: 'POST',
-      url: '/api/organizations',
+      url: '/api/spaces',
       payload: { key: 'alpha-org', name: 'Alpha' },
       headers: { cookie },
     });
     expect(created.statusCode).toBe(200);
-    const alpha = created.json() as OrganizationJson;
+    const alpha = created.json() as SpaceJson;
     expect(alpha).toEqual({
       id: alpha.id,
       key: 'alpha-org',
@@ -217,18 +217,18 @@ describe('Organization services over HTTP', () => {
     // Appended at the end; description is trimmed.
     const second = await app.inject({
       method: 'POST',
-      url: '/api/organizations',
+      url: '/api/spaces',
       payload: { key: 'beta', name: 'Beta', description: '  Second  ' },
       headers: { cookie },
     });
     expect(second.statusCode).toBe(200);
-    const beta = second.json() as OrganizationJson;
+    const beta = second.json() as SpaceJson;
     expect(beta.position).toBe(2048);
     expect(beta.description).toBe('Second');
 
     // Writes stamp created_by/updated_by (card point 4).
     const row = await scoped(db, tenantId)
-      .selectFrom('organizations')
+      .selectFrom('spaces')
       .select(['created_by', 'updated_by', 'created_at', 'updated_at'])
       .where('id', '=', alpha.id)
       .executeTakeFirstOrThrow();
@@ -237,31 +237,31 @@ describe('Organization services over HTTP', () => {
     expect(row.created_at).toBe(row.updated_at);
 
     // List ordered by position.
-    const list = async (): Promise<OrganizationJson[]> => {
+    const list = async (): Promise<SpaceJson[]> => {
       const response = await app.inject({
         method: 'GET',
-        url: '/api/organizations',
+        url: '/api/spaces',
         headers: { cookie },
       });
       expect(response.statusCode).toBe(200);
-      return (response.json() as { organizations: OrganizationJson[] }).organizations;
+      return (response.json() as { spaces: SpaceJson[] }).spaces;
     };
     expect((await list()).map((o) => o.key)).toEqual(['alpha-org', 'beta']);
 
     // Third create lands after the current maximum.
     const third = await app.inject({
       method: 'POST',
-      url: '/api/organizations',
+      url: '/api/spaces',
       payload: { key: 'gamma', name: 'Gamma' },
       headers: { cookie },
     });
-    expect((third.json() as OrganizationJson).position).toBe(3072);
+    expect((third.json() as SpaceJson).position).toBe(3072);
     expect((await list()).map((o) => o.position)).toEqual([1024, 2048, 3072]);
 
     // Get includes the caller's role (tenant admin: admin).
     const got = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${alpha.id}`,
+      url: `/api/spaces/${alpha.id}`,
       headers: { cookie },
     });
     expect(got.statusCode).toBe(200);
@@ -270,7 +270,7 @@ describe('Organization services over HTTP', () => {
     // Update name; key stays untouched.
     const renamed = await app.inject({
       method: 'PATCH',
-      url: `/api/organizations/${alpha.id}`,
+      url: `/api/spaces/${alpha.id}`,
       payload: { name: 'Alpha One' },
       headers: { cookie },
     });
@@ -283,19 +283,19 @@ describe('Organization services over HTTP', () => {
     // Explicit null clears the description.
     const cleared = await app.inject({
       method: 'PATCH',
-      url: `/api/organizations/${beta.id}`,
+      url: `/api/spaces/${beta.id}`,
       payload: { description: null },
       headers: { cookie },
     });
     expect(cleared.statusCode).toBe(200);
-    expect((cleared.json() as OrganizationJson).description).toBeNull();
+    expect((cleared.json() as SpaceJson).description).toBeNull();
 
     // Empty patch and body-only-key patches are validation errors: the key
     // is immutable and at least one field is required.
     for (const payload of [{}, { key: 'other-key' }]) {
       const empty = await app.inject({
         method: 'PATCH',
-        url: `/api/organizations/${alpha.id}`,
+        url: `/api/spaces/${alpha.id}`,
         payload,
         headers: { cookie },
       });
@@ -304,10 +304,10 @@ describe('Organization services over HTTP', () => {
     }
     const stillAlpha = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${alpha.id}`,
+      url: `/api/spaces/${alpha.id}`,
       headers: { cookie },
     });
-    expect((stillAlpha.json() as OrganizationJson).key).toBe('alpha-org');
+    expect((stillAlpha.json() as SpaceJson).key).toBe('alpha-org');
 
     await app.close();
   }, 60_000);
@@ -322,7 +322,7 @@ describe('Organization services over HTTP', () => {
     const post = async (payload: object) =>
       await app.inject({
         method: 'POST',
-        url: '/api/organizations',
+        url: '/api/spaces',
         payload,
         headers: { cookie },
       });
@@ -350,7 +350,7 @@ describe('Organization services over HTTP', () => {
     const duplicate = await post({ key: 'ab', name: 'Again' });
     expect(duplicate.statusCode).toBe(409);
     expect(errorCode(duplicate)).toBe('key_taken');
-    expect(await countRows(db, 'organizations')).toBe(3);
+    expect(await countRows(db, 'spaces')).toBe(3);
 
     await app.close();
   }, 60_000);
@@ -365,14 +365,14 @@ describe('Organization services over HTTP', () => {
     const post = async (payload: object) =>
       await app.inject({
         method: 'POST',
-        url: '/api/organizations',
+        url: '/api/spaces',
         payload,
         headers: { cookie },
       });
     const createdKey = async (name: string) => {
       const response = await post({ name });
       expect(response.statusCode, name).toBe(200);
-      return response.json() as OrganizationJson;
+      return response.json() as SpaceJson;
     };
 
     // Generated from the slugified name; everything else behaves like a
@@ -399,12 +399,12 @@ describe('Organization services over HTTP', () => {
     expect((await createdKey('Acme Corp')).key).toBe('acme-corp-5');
 
     // Slugs shorter than two characters fall back to the type name.
-    expect((await createdKey('Ä')).key).toBe('org');
-    expect((await createdKey('§')).key).toBe('org-2');
+    expect((await createdKey('Ä')).key).toBe('space');
+    expect((await createdKey('§')).key).toBe('space-2');
 
     // Soft-deleted rows hold their keys for generated names as well (the
     // unique constraint covers them).
-    await seedOrganization(db, tenantId, 'ghost-org', { deletedAt: nowMs() });
+    await seedSpace(db, tenantId, 'ghost-org', { deletedAt: nowMs() });
     expect((await createdKey('Ghost Org')).key).toBe('ghost-org-2');
 
     // Long names are capped at 32 characters, suffixes included.
@@ -421,7 +421,7 @@ describe('Organization services over HTTP', () => {
     await app.close();
   }, 60_000);
 
-  it('shows organizations only where the caller has reader somewhere inside', async () => {
+  it('shows spaces only where the caller has reader somewhere inside', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');
     const ada = await seedUser(db, 'ada@example.com', 'Ada');
@@ -430,10 +430,10 @@ describe('Organization services over HTTP', () => {
     await seedMembership(db, tenantId, bob, 'user');
     const cookie = await signIn(app, 'ada@example.com');
 
-    // Two organizations, each with a project and a book (books arrive with
+    // Two spaces, each with a project and a book (books arrive with
     // card 13, rows are seeded directly here).
-    const oneId = await seedOrganization(db, tenantId, 'one', { position: 1024 });
-    const twoId = await seedOrganization(db, tenantId, 'two', { position: 2048 });
+    const oneId = await seedSpace(db, tenantId, 'one', { position: 1024 });
+    const twoId = await seedSpace(db, tenantId, 'two', { position: 2048 });
     const projOne = await seedProject(db, tenantId, oneId, 'p-one');
     const projTwo = await seedProject(db, tenantId, twoId, 'p-two');
     const bookOne = await seedBook(db, tenantId, projOne);
@@ -442,18 +442,16 @@ describe('Organization services over HTTP', () => {
     const listKeys = async (auth: string): Promise<string[]> => {
       const response = await app.inject({
         method: 'GET',
-        url: '/api/organizations',
+        url: '/api/spaces',
         headers: { cookie: auth },
       });
       expect(response.statusCode).toBe(200);
-      return (response.json() as { organizations: OrganizationJson[] }).organizations.map(
-        (o) => o.key,
-      );
+      return (response.json() as { spaces: SpaceJson[] }).spaces.map((o) => o.key);
     };
-    const projectKeys = async (auth: string, orgId: string): Promise<string[]> => {
+    const projectKeys = async (auth: string, spaceId: string): Promise<string[]> => {
       const response = await app.inject({
         method: 'GET',
-        url: `/api/organizations/${orgId}/projects`,
+        url: `/api/spaces/${spaceId}/projects`,
         headers: { cookie: auth },
       });
       expect(response.statusCode).toBe(200);
@@ -466,7 +464,7 @@ describe('Organization services over HTTP', () => {
     expect(await projectKeys(bobCookie, oneId)).toEqual([]);
     expect(await listKeys(cookie)).toEqual(['one', 'two']);
 
-    // A grant only on a book below makes the organization and its project
+    // A grant only on a book below makes the space and its project
     // visible through it (card case).
     await seedGrant(db, tenantId, 'book', bookOne, bob, 'reader');
     expect(await listKeys(bobCookie)).toEqual(['one']);
@@ -477,32 +475,32 @@ describe('Organization services over HTTP', () => {
     // grant bob has no role of his own, so get and update answer 403/403.
     const getOrg = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${oneId}`,
+      url: `/api/spaces/${oneId}`,
       headers: { cookie: bobCookie },
     });
     expect(getOrg.statusCode).toBe(403);
     const updateOrg = await app.inject({
       method: 'PATCH',
-      url: `/api/organizations/${oneId}`,
+      url: `/api/spaces/${oneId}`,
       payload: { name: 'Mine' },
       headers: { cookie: bobCookie },
     });
     expect(updateOrg.statusCode).toBe(403);
     expect(errorCode(updateOrg)).toBe('forbidden');
 
-    // A reader grant on the organization itself opens `get` with that role,
+    // A reader grant on the space itself opens `get` with that role,
     // but `update` still requires manage → 403 (card case).
-    await seedGrant(db, tenantId, 'organization', twoId, bob, 'reader');
+    await seedGrant(db, tenantId, 'space', twoId, bob, 'reader');
     const getTwo = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${twoId}`,
+      url: `/api/spaces/${twoId}`,
       headers: { cookie: bobCookie },
     });
     expect(getTwo.statusCode).toBe(200);
-    expect((getTwo.json() as OrganizationJson).role).toBe('reader');
+    expect((getTwo.json() as SpaceJson).role).toBe('reader');
     const updateTwo = await app.inject({
       method: 'PATCH',
-      url: `/api/organizations/${twoId}`,
+      url: `/api/spaces/${twoId}`,
       payload: { name: 'Mine' },
       headers: { cookie: bobCookie },
     });
@@ -510,20 +508,20 @@ describe('Organization services over HTTP', () => {
 
     // A public book below is readable without any grant of its own and
     // makes its containers visible too.
-    const anon = await app.inject({ method: 'GET', url: '/api/organizations' });
+    const anon = await app.inject({ method: 'GET', url: '/api/spaces' });
     expect(anon.statusCode).toBe(401); // no tenant context without a session
     await seedBook(db, tenantId, projTwo, { isPublic: true });
     expect(await listKeys(bobCookie)).toEqual(['one', 'two']);
-    // A `none` grant on the organization restricts below it…
-    await seedGrant(db, tenantId, 'organization', oneId, bob, 'none');
+    // A `none` grant on the space restricts below it…
+    await seedGrant(db, tenantId, 'space', oneId, bob, 'none');
     // …but bob keeps reader on bookOne: the book grant is more specific
-    // than the organization restriction (spec 03 scoring).
+    // than the space restriction (spec 03 scoring).
     expect(await listKeys(bobCookie)).toEqual(['one', 'two']);
 
     await app.close();
   }, 60_000);
 
-  it('keeps foreign tenants and soft-deleted organizations invisible', async () => {
+  it('keeps foreign tenants and soft-deleted spaces invisible', async () => {
     const { app, db } = await openTest();
     const alpha = await seedTenant(db, 'alpha');
     const beta = await seedTenant(db, 'beta');
@@ -531,56 +529,54 @@ describe('Organization services over HTTP', () => {
     const bob = await seedUser(db, 'bob@example.com', 'Bob');
     await seedMembership(db, alpha, ada, 'admin');
     await seedMembership(db, beta, bob, 'admin');
-    const alphaOrg = await seedOrganization(db, alpha, 'shared');
+    const alphaOrg = await seedSpace(db, alpha, 'shared');
     const cookie = await signIn(app, 'ada@example.com');
     const betaCookie = await signIn(app, 'bob@example.com');
 
     // Keys are unique per tenant: the same key in beta is fine.
     const sameKey = await app.inject({
       method: 'POST',
-      url: '/api/organizations',
+      url: '/api/spaces',
       payload: { key: 'shared', name: 'Beta Shared' },
       headers: { cookie: betaCookie },
     });
     expect(sameKey.statusCode).toBe(200);
-    const betaOrg = sameKey.json() as OrganizationJson;
+    const betaOrg = sameKey.json() as SpaceJson;
 
-    // alpha cannot see or touch beta's organization; one 404 each.
+    // alpha cannot see or touch beta's space; one 404 each.
     const list = await app.inject({
       method: 'GET',
-      url: '/api/organizations',
+      url: '/api/spaces',
       headers: { cookie },
     });
-    expect(
-      (list.json() as { organizations: OrganizationJson[] }).organizations.map((o) => o.id),
-    ).toEqual([alphaOrg]);
+    expect((list.json() as { spaces: SpaceJson[] }).spaces.map((o) => o.id)).toEqual([alphaOrg]);
     const getForeign = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${betaOrg.id}`,
+      url: `/api/spaces/${betaOrg.id}`,
       headers: { cookie },
     });
     expect(getForeign.statusCode).toBe(404);
     const patchForeign = await app.inject({
       method: 'PATCH',
-      url: `/api/organizations/${betaOrg.id}`,
+      url: `/api/spaces/${betaOrg.id}`,
       payload: { name: 'Stolen' },
       headers: { cookie },
     });
     expect(patchForeign.statusCode).toBe(404);
 
     // Soft-deleted rows are invisible everywhere (card point 4).
-    const trashed = await seedOrganization(db, alpha, 'trashed', { deletedAt: nowMs() });
+    const trashed = await seedSpace(db, alpha, 'trashed', { deletedAt: nowMs() });
     const afterTrash = await app.inject({
       method: 'GET',
-      url: '/api/organizations',
+      url: '/api/spaces',
       headers: { cookie },
     });
-    expect(
-      (afterTrash.json() as { organizations: OrganizationJson[] }).organizations.map((o) => o.id),
-    ).toEqual([alphaOrg]);
+    expect((afterTrash.json() as { spaces: SpaceJson[] }).spaces.map((o) => o.id)).toEqual([
+      alphaOrg,
+    ]);
     const getTrashed = await app.inject({
       method: 'GET',
-      url: `/api/organizations/${trashed}`,
+      url: `/api/spaces/${trashed}`,
       headers: { cookie },
     });
     expect(getTrashed.statusCode).toBe(404);
@@ -588,16 +584,16 @@ describe('Organization services over HTTP', () => {
     // the service-level 404 is what keeps them invisible.
     const patchTrashed = await app.inject({
       method: 'PATCH',
-      url: `/api/organizations/${trashed}`,
+      url: `/api/spaces/${trashed}`,
       payload: { name: 'Back' },
       headers: { cookie },
     });
     expect(patchTrashed.statusCode).toBe(404);
-    // The deleted organization keeps its key occupied (unique constraint
+    // The deleted space keeps its key occupied (unique constraint
     // spans deleted rows; restore/rename arrive with card 14b).
     const reuseKey = await app.inject({
       method: 'POST',
-      url: '/api/organizations',
+      url: '/api/spaces',
       payload: { key: 'trashed', name: 'Reused' },
       headers: { cookie },
     });
@@ -607,16 +603,16 @@ describe('Organization services over HTTP', () => {
     await app.close();
   }, 60_000);
 
-  it('refuses anonymous callers with 401 on every organization route', async () => {
+  it('refuses anonymous callers with 401 on every space route', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');
-    const orgId = await seedOrganization(db, tenantId, 'one');
+    const spaceId = await seedSpace(db, tenantId, 'one');
 
     const calls: { method: 'GET' | 'POST' | 'PATCH'; url: string; payload?: object }[] = [
-      { method: 'GET', url: '/api/organizations' },
-      { method: 'POST', url: '/api/organizations', payload: { key: 'x1', name: 'X' } },
-      { method: 'GET', url: `/api/organizations/${orgId}` },
-      { method: 'PATCH', url: `/api/organizations/${orgId}`, payload: { name: 'X' } },
+      { method: 'GET', url: '/api/spaces' },
+      { method: 'POST', url: '/api/spaces', payload: { key: 'x1', name: 'X' } },
+      { method: 'GET', url: `/api/spaces/${spaceId}` },
+      { method: 'PATCH', url: `/api/spaces/${spaceId}`, payload: { name: 'X' } },
     ];
     for (const call of calls) {
       const response = await app.inject({
@@ -627,7 +623,7 @@ describe('Organization services over HTTP', () => {
       expect(response.statusCode, `${call.method} ${call.url}`).toBe(401);
       expect(errorCode(response)).toBe('unauthorized');
     }
-    expect(await countRows(db, 'organizations')).toBe(1);
+    expect(await countRows(db, 'spaces')).toBe(1);
 
     await app.close();
   }, 60_000);

@@ -10,7 +10,7 @@ installCleanup();
  * mocked API, lazy expansion on user action, keyboard navigation per the
  * ARIA tree pattern, draft marking and role-gated "+" buttons — under the
  * whole-structure rule of spec 10 §1: the book route is the fixture and the
- * tree shows the entire chain organization > project > book > chapters and
+ * tree shows the entire chain space > project > book > chapters and
  * pages, the ancestor part of it auto-expanded.
  */
 
@@ -101,7 +101,7 @@ function bookStubs(bookRole: string) {
     [`GET /api/projects/${prj1}`]: {
       body: {
         id: prj1,
-        organizationId: org1,
+        spaceId: org1,
         key: 'proj',
         name: 'Proj',
         description: null,
@@ -109,7 +109,7 @@ function bookStubs(bookRole: string) {
         role: 'admin',
       },
     },
-    [`GET /api/organizations/${org1}`]: {
+    [`GET /api/spaces/${org1}`]: {
       body: {
         id: org1,
         key: 'acme-org',
@@ -120,13 +120,13 @@ function bookStubs(bookRole: string) {
       },
     },
     [`GET /api/books/${book1}/chapters`]: { body: { chapters: [] } },
-    // Tenant root payload (depth 2, server shape): the organization rows ARE
+    // Tenant root payload (depth 2, server shape): the space rows ARE
     // the top-level `nodes` with their projects nested inside.
     'GET /api/tree?rootType=tenant&depth=2': {
       body: {
         nodes: [
           {
-            type: 'organization',
+            type: 'space',
             id: org1,
             title: 'Org',
             position: 1024,
@@ -182,7 +182,7 @@ describe('navigation tree', () => {
     const tree = await treeReady();
     await within(tree).findByText('Chapter One');
     expect(within(tree).getByText('Release Notes')).toBeTruthy();
-    // The tree never re-roots: the book route shows organization > project >
+    // The tree never re-roots: the book route shows space > project >
     // book > chapter/page at their true levels (spec 10 §1).
     const items = within(tree).getAllByRole('treeitem');
     expect(items.map((item) => item.getAttribute('aria-level'))).toEqual(['1', '2', '3', '4', '4']);
@@ -284,13 +284,13 @@ describe('navigation tree', () => {
 });
 
 describe('overview pages', () => {
-  it('shows organizations as tiles and remembers the list switch', async () => {
+  it('shows spaces as tiles and remembers the list switch', async () => {
     mockFetch({
       'GET /api/auth/me': { body: me },
       'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
-      'GET /api/organizations': {
+      'GET /api/spaces': {
         body: {
-          organizations: [
+          spaces: [
             {
               id: org1,
               key: 'acme-org',
@@ -301,13 +301,13 @@ describe('overview pages', () => {
           ],
         },
       },
-      // Tenant root: the organizations ARE the top-level `nodes`; at depth
+      // Tenant root: the spaces ARE the top-level `nodes`; at depth
       // 2 the server already nests their projects in `children`.
       'GET /api/tree?rootType=tenant&depth=2': {
         body: {
           nodes: [
             {
-              type: 'organization',
+              type: 'space',
               id: org1,
               title: 'Acme Org',
               position: 1024,
@@ -321,7 +321,7 @@ describe('overview pages', () => {
       },
     });
     renderApp('/t/acme');
-    // The organization appears both as a tree row and as an overview tile.
+    // The space appears both as a tree row and as an overview tile.
     await waitFor(() => expect(screen.getAllByText('Acme Org').length).toBe(2));
     expect(document.querySelector('.tiles')).not.toBeNull();
 
@@ -639,7 +639,7 @@ describe('drag & drop (card 18)', () => {
           contentJson: null,
           role: 'editor',
           breadcrumb: {
-            organization: { id: org1, name: 'Acme', slug: 'acme' },
+            space: { id: org1, name: 'Acme', slug: 'acme' },
             project: { id: prj1, name: 'Platform', slug: 'platform' },
             book: { id: book1, title: 'Runbook' },
             chapter: null,
@@ -668,7 +668,7 @@ describe('drag & drop (card 18)', () => {
     });
 
     // The sidebar tree of a page route auto-expands the ancestor chain from
-    // the breadcrumb (organization > project > book) and the row of the page
+    // the breadcrumb (space > project > book) and the row of the page
     // itself is the active one (card U4, spec 10 §1). The tree only mounts
     // once the page row resolved its parent references, so wait via queries.
     renderApp(`/t/acme/page/${pg1}-release-notes`);

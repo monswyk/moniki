@@ -11,6 +11,7 @@ import { migration as restoreJobsMigration } from './migrations/0007_restore_job
 import { migration as instanceSettingsMigration } from './migrations/0008_instance_settings.js';
 import { migration as userLocaleNullableMigration } from './migrations/0009_user_locale_nullable.js';
 import { migration as apiTokenAccessMigration } from './migrations/0010_api_token_access.js';
+import { migration as spaceRenameMigration } from './migrations/0011_space_rename.js';
 import type { Database } from './schema.js';
 
 /** Minimal logger surface used while migrating (pino satisfies it). */
@@ -46,6 +47,7 @@ const MIGRATIONS: ReadonlyArray<{ name: string; migration: Migration }> = [
   { name: '0008_instance_settings', migration: instanceSettingsMigration },
   { name: '0009_user_locale_nullable', migration: userLocaleNullableMigration },
   { name: '0010_api_token_access', migration: apiTokenAccessMigration },
+  { name: '0011_space_rename', migration: spaceRenameMigration },
 ];
 
 /** Rethrows failures as `migration "<name>" failed: …`, preserving the cause. */

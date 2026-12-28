@@ -51,8 +51,8 @@ function dropRow(
   return { node: n, parent, ancestorIds, siblings };
 }
 
-const org1 = node('organization', 'org-1');
-const org2 = node('organization', 'org-2');
+const org1 = node('space', 'org-1');
+const org2 = node('space', 'org-2');
 const book1 = node('book', 'book-1');
 const ch1 = node('chapter', 'ch-1');
 const pgA = node('page', 'pg-a');
@@ -134,7 +134,7 @@ describe('planDrop — accepted drops', () => {
     ).toBeNull();
   });
 
-  it('organizations only reorder among themselves', () => {
+  it('spaces only reorder among themselves', () => {
     const vars = planDrop(
       dropRow(org2, null, [], [org1, org2]),
       dropRow(org1, null, [], [org1, org2]),
@@ -152,7 +152,7 @@ describe('planDrop — accepted drops', () => {
 describe('canDropSomewhere — drag-start framing per row (spec 10 §3)', () => {
   const orgRow1 = dropRow(org1, null, [], [org1, org2]);
   const orgRow2 = dropRow(org2, null, [], [org1, org2]);
-  const projectRow = dropRow(prj1, { type: 'organization', id: 'org-1' }, ['org-1']);
+  const projectRow = dropRow(prj1, { type: 'space', id: 'org-1' }, ['org-1']);
   const bookRow = dropRow(book1, { type: 'project', id: 'prj-1' }, ['org-1', 'prj-1']);
   const chapterRow = dropRow(ch1, bookRef, ['org-1', 'prj-1', 'book-1']);
   const topPage = dropRow(pgA, bookRef, ['org-1', 'prj-1', 'book-1'], [ch1, pgA]);
@@ -189,12 +189,7 @@ describe('canDropSomewhere — drag-start framing per row (spec 10 §3)', () => 
 
 describe('planDrop — rejected drops reach no API', () => {
   it.each([
-    [
-      'organization inside a page',
-      () => dropRow(org1, null),
-      () => dropRow(pgA, bookRef),
-      'inside',
-    ],
+    ['space inside a page', () => dropRow(org1, null), () => dropRow(pgA, bookRef), 'inside'],
     ['book inside a chapter', () => dropRow(book1, null), () => dropRow(ch1, bookRef), 'inside'],
     ['project next to a book', () => dropRow(prj1, null), () => dropRow(book1, null), 'before'],
     ['page inside itself', () => dropRow(pgA, bookRef), () => dropRow(pgA, bookRef), 'inside'],

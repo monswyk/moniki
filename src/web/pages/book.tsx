@@ -5,7 +5,7 @@ import {
   useBook,
   useChapter,
   useChapters,
-  useOrganization,
+  useSpace,
   useProject,
   useTreeRoot,
 } from '../api/queries';
@@ -29,8 +29,8 @@ import {
 function useBookChain(bookId: string | undefined) {
   const book = useBook(bookId);
   const project = useProject(book.data?.projectId);
-  const organization = useOrganization(project.data?.organizationId);
-  return { book, project, organization };
+  const space = useSpace(project.data?.spaceId);
+  return { book, project, space };
 }
 
 function chainCrumbs(
@@ -44,17 +44,14 @@ function chainCrumbs(
   return [
     tenantCrumb,
     {
-      label: chain.organization.data?.name ?? t('common:loading'),
-      to:
-        chain.organization.data !== undefined
-          ? `/t/${tenantKey}/o/${chain.organization.data.key}`
-          : undefined,
+      label: chain.space.data?.name ?? t('common:loading'),
+      to: chain.space.data !== undefined ? `/t/${tenantKey}/o/${chain.space.data.key}` : undefined,
     },
     {
       label: chain.project.data?.name ?? t('common:loading'),
       to:
-        chain.project.data !== undefined && chain.organization.data !== undefined
-          ? `/t/${tenantKey}/o/${chain.organization.data.key}/p/${chain.project.data.key}`
+        chain.project.data !== undefined && chain.space.data !== undefined
+          ? `/t/${tenantKey}/o/${chain.space.data.key}/p/${chain.project.data.key}`
           : undefined,
     },
     { label: bookLabel, to: `/t/${tenantKey}/b/${chain.book.data?.id ?? ''}` },

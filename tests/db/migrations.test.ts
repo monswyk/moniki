@@ -74,6 +74,7 @@ describe('migrateToLatest', () => {
       '0008_instance_settings',
       '0009_user_locale_nullable',
       '0010_api_token_access',
+      '0011_space_rename',
     ]);
     const names = await tableNames(db);
     for (const table of IDENTITY_TABLES) {
@@ -83,6 +84,7 @@ describe('migrateToLatest', () => {
     const down = await createMigrator(db, handle.schemaName).migrateTo(NO_MIGRATIONS);
     expect(down.error).toBeUndefined();
     expect(down.results?.map((r) => r.status)).toEqual([
+      'Success',
       'Success',
       'Success',
       'Success',
@@ -111,7 +113,7 @@ describe('migrateToLatest', () => {
       schema: handle.schemaName,
     });
     expect(second).toEqual([]);
-    expect(await countRows(handle.db, 'kysely_migration')).toBe(10);
+    expect(await countRows(handle.db, 'kysely_migration')).toBe(11);
 
     await handle.destroy();
   });
@@ -133,10 +135,11 @@ describe('migrateToLatest', () => {
       'applied migration 0008_instance_settings',
       'applied migration 0009_user_locale_nullable',
       'applied migration 0010_api_token_access',
+      'applied migration 0011_space_rename',
     ]);
 
     await migrateToLatest(handle.db, { kind: handle.kind, log, schema: handle.schemaName });
-    expect(lines).toHaveLength(10);
+    expect(lines).toHaveLength(11);
 
     await handle.destroy();
   });
@@ -302,7 +305,7 @@ describe('migration 0010 on a database with existing tokens', () => {
 
     // Re-applying 0010 must give the existing token the `full` default.
     const applied = await migrateToLatest(db, { kind: handle.kind, schema: handle.schemaName });
-    expect(applied).toEqual(['0010_api_token_access']);
+    expect(applied).toEqual(['0010_api_token_access', '0011_space_rename']);
     const legacy = await db
       .selectFrom('api_tokens')
       .select('access')

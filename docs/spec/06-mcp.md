@@ -35,10 +35,10 @@
 ## Tools (minimum set)
 | Group | Tools |
 |---|---|
-| Navigation | list_organizations, list_projects, list_books, get_tree |
+| Navigation | list_spaces, list_projects, list_books, get_tree |
 | Read | get_page, get_chapter, get_book, get_backlinks, get_history, get_version |
 | Search | search, find_by_title |
-| Write | create_organization, create_project, create_book, create_chapter, create_page, update_page, edit_section, rename, move, copy, reorder |
+| Write | create_space, create_project, create_book, create_chapter, create_page, update_page, edit_section, rename, move, copy, reorder |
 | Links | insert_link, list_broken_links |
 | Diagrams | list_diagrams, get_diagram, create_diagram, update_diagram, validate_diagram |
 | Attachments | upload_attachment, list_attachments, get_attachment |

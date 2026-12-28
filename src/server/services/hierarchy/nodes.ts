@@ -16,21 +16,21 @@ import {
   type FieldIssue,
 } from '../errors.js';
 import { nextPosition, positionBetween, renumber } from './position.js';
-import { requireTenantContext } from './organizations.js';
+import { requireTenantContext } from './spaces.js';
 
 /**
  * Generic node operations over the whole hierarchy (docs/spec/03 Hierarchy,
  * docs/spec/02 Placement rules + Deletion; card 14b). `type` selects the
- * table: organization | project | book | chapter | page.
+ * table: space | project | book | chapter | page.
  *
- * - `rename` — edit for chapters/pages, manage for organizations/projects/
+ * - `rename` — edit for chapters/pages, manage for spaces/projects/
  *   books; a renamed page gets a fresh slug (redirects from old slugs are a
  *   later card).
- * - `move` — valid targets exactly per spec 03 (organization: none, reorder
- *   only; project → organization; book → project; chapter → book; page →
+ * - `move` — valid targets exactly per spec 03 (space: none, reorder
+ *   only; project → space; book → project; chapter → book; page →
  *   book top level, chapter, or page as sub-page); anything else is 400
  *   `invalid_move_target`, as is a page cycle. Cross-container moves
- *   (between books, projects or organizations) additionally require `manage`
+ *   (between books, projects or spaces) additionally require `manage`
  *   on the source parent container. Page and chapter moves make descendants
  *   follow with new `book_id`/`chapter_id` in the same transaction.
  * - `reorder` — new position among the current siblings, same parent, so the
@@ -38,7 +38,7 @@ import { requireTenantContext } from './organizations.js';
  *   books).
  * - `delete` — soft delete of the node and all live descendants with one
  *   shared `deleted_at` so a later restore can identify the batch; manage
- *   (edit for chapters/pages), organizations only for tenant admins.
+ *   (edit for chapters/pages), spaces only for tenant admins.
  *
  * Positioning uses the card 12 helpers: `positionBetween` over the new
  * siblings, defaulting to the end; when no integer gap is left, the sibling
@@ -48,7 +48,7 @@ import { requireTenantContext } from './organizations.js';
  * at that level may name either kind.
  */
 
-const nodeTypeSchema = z.enum(['organization', 'project', 'book', 'chapter', 'page']);
+const nodeTypeSchema = z.enum(['space', 'project', 'book', 'chapter', 'page']);
 type NodeType = z.infer<typeof nodeTypeSchema>;
 
 const ID_MAX = 64;
@@ -57,7 +57,7 @@ const idSchema = z.string().min(1).max(ID_MAX);
 // titleSchema (rename input) comes from the shared module the web create
 // dialogs validate with (card F1).
 
-/** Immediate structural parent; organizations sit directly under the tenant
+/** Immediate structural parent; spaces sit directly under the tenant
  * and therefore have none. */
 const parentSchema = z.object({ type: nodeTypeSchema, id: z.string() });
 
@@ -78,7 +78,7 @@ const ROLE_RANK: Record<ObjectRole, number> = { none: 0, reader: 1, editor: 2, a
 
 /** Tables a sibling list can be drawn from; the renumber write-back needs the
  * table because the book level mixes chapters and pages. */
-type SiblingTable = 'organizations' | 'projects' | 'books' | 'chapters' | 'pages';
+type SiblingTable = 'spaces' | 'projects' | 'books' | 'chapters' | 'pages';
 
 interface SiblingRow {
   id: string;
@@ -88,8 +88,8 @@ interface SiblingRow {
 
 /** A live node plus everything the operations need to place it, permission-
  * check it, and report it. `container` is the grantable object the node
- * inherits from (book for chapters/pages, project for books, organization for
- * projects, none for organizations); `bookId`/`chapterId` are filled for
+ * inherits from (book for chapters/pages, project for books, space for
+ * projects, none for spaces); `bookId`/`chapterId` are filled for
  * chapters and pages so moves can compute cross-book transitions. */
 interface NodeRecord {
   type: NodeType;
@@ -113,9 +113,9 @@ async function loadNode(
 ): Promise<NodeRecord | undefined> {
   const scopedDb = scoped(db, tenantId);
   switch (type) {
-    case 'organization': {
+    case 'space': {
       const row = await scopedDb
-        .selectFrom('organizations')
+        .selectFrom('spaces')
         .select(['id', 'position'])
         .where('id', '=', id)
         .where('deleted_at', 'is', null)
@@ -127,7 +127,7 @@ async function loadNode(
     case 'project': {
       const row = await scopedDb
         .selectFrom('projects')
-        .select(['id', 'organization_id', 'position'])
+        .select(['id', 'space_id', 'position'])
         .where('id', '=', id)
         .where('deleted_at', 'is', null)
         .executeTakeFirst();
@@ -137,8 +137,8 @@ async function loadNode(
             type,
             id: row.id,
             position: Number(row.position),
-            parent: { type: 'organization', id: row.organization_id },
-            container: { type: 'organization', id: row.organization_id },
+            parent: { type: 'space', id: row.space_id },
+            container: { type: 'space', id: row.space_id },
           };
     }
     case 'book': {
@@ -205,7 +205,7 @@ async function loadNode(
   }
 }
 
-/** The live child list of `parent` (null = the tenant's organization list),
+/** The live child list of `parent` (null = the tenant's space list),
  * ascending, excluding `excludeId` (the node being placed). The book level
  * answers with the shared chapter ∪ book-top-page grid (docs/spec/02, card
  * 14 fix); chapter and sub-page levels are page-only lists. */
@@ -216,9 +216,9 @@ async function loadSiblings(
 ): Promise<SiblingRow[]> {
   const rows: SiblingRow[] = [];
   if (parent === null) {
-    // Organizations are the tenant-level list.
+    // Spaces are the tenant-level list.
     const found = await db
-      .selectFrom('organizations')
+      .selectFrom('spaces')
       .select(['id', 'position'])
       .where('deleted_at', 'is', null)
       .execute();
@@ -226,14 +226,14 @@ async function loadSiblings(
       ...found.map((r) => ({
         id: r.id,
         position: Number(r.position),
-        table: 'organizations' as const,
+        table: 'spaces' as const,
       })),
     );
-  } else if (parent.type === 'organization') {
+  } else if (parent.type === 'space') {
     const found = await db
       .selectFrom('projects')
       .select(['id', 'position'])
-      .where('organization_id', '=', parent.id)
+      .where('space_id', '=', parent.id)
       .where('deleted_at', 'is', null)
       .execute();
     rows.push(
@@ -415,7 +415,7 @@ function writeStamp(ctx: ServiceContext, now: number) {
 export const nodesRenameService = defineService({
   name: 'nodes.rename',
   description:
-    'Renames a node (organization, project, book, chapter or page). Chapters and pages need edit, the other levels need manage. A renamed page gets a new URL slug.',
+    'Renames a node (space, project, book, chapter or page). Chapters and pages need edit, the other levels need manage. A renamed page gets a new URL slug.',
   input: z.object({ type: nodeTypeSchema, id: idSchema, title: titleSchema }),
   output: nodeResultSchema,
   // The exact threshold depends on `type`, which one static action cannot
@@ -442,9 +442,9 @@ export const nodesRenameService = defineService({
     return ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       switch (type) {
-        case 'organization':
+        case 'space':
           await db
-            .updateTable('organizations')
+            .updateTable('spaces')
             .set({ name: title, ...stamp })
             .where('id', '=', id)
             .where('deleted_at', 'is', null)
@@ -493,7 +493,7 @@ export const nodesRenameService = defineService({
 export const nodesMoveService = defineService({
   name: 'nodes.move',
   description:
-    'Moves a node to a new parent (project into an organization, book into a project, chapter into a book, page into a book top level, a chapter or another page). Optional beforeId/afterId place it among the new siblings. Pages and chapters bring their descendants along.',
+    'Moves a node to a new parent (project into an space, book into a project, chapter into a book, page into a book top level, a chapter or another page). Optional beforeId/afterId place it among the new siblings. Pages and chapters bring their descendants along.',
   input: z.object({
     type: nodeTypeSchema,
     id: idSchema,
@@ -530,7 +530,7 @@ export const nodesMoveService = defineService({
     }
     // edit on source and target; cross-container moves also manage on the
     // source parent container (docs/spec/03: manage covers moving across
-    // books, and the card extends that to projects/organizations).
+    // books, and the card extends that to projects/spaces).
     await requireRole(ctx, { type, id }, 'edit');
     await requireRole(ctx, { type: targetType, id: targetId }, 'edit');
     let pageDescendantIds: string[] = [];
@@ -540,7 +540,7 @@ export const nodesMoveService = defineService({
         await requireRole(
           ctx,
           {
-            type: type === 'chapter' ? 'book' : type === 'book' ? 'project' : 'organization',
+            type: type === 'chapter' ? 'book' : type === 'book' ? 'project' : 'space',
             id: currentParentId!,
           },
           'manage',
@@ -572,18 +572,18 @@ export const nodesMoveService = defineService({
       const now = ctx.now().getTime();
       const stamp = writeStamp(ctx, now);
       if (type === 'project') {
-        const siblings = await loadSiblings(db, { type: 'organization', id: targetId }, id);
+        const siblings = await loadSiblings(db, { type: 'space', id: targetId }, id);
         const position = await computePosition(db, siblings, placement);
         const updated = await db
           .updateTable('projects')
-          .set({ organization_id: targetId, position, ...stamp })
+          .set({ space_id: targetId, position, ...stamp })
           .where('id', '=', id)
           .where('deleted_at', 'is', null)
           .executeTakeFirst();
         if (updated.numUpdatedRows === 0n) {
           throw new NotFoundError();
         }
-        return { type, id, parent: { type: 'organization' as const, id: targetId }, position };
+        return { type, id, parent: { type: 'space' as const, id: targetId }, position };
       }
       if (type === 'book') {
         const siblings = await loadSiblings(db, { type: 'project', id: targetId }, id);
@@ -692,9 +692,9 @@ export const nodesReorderService = defineService({
       const now = ctx.now().getTime();
       const stamp = writeStamp(ctx, now);
       switch (type) {
-        case 'organization':
+        case 'space':
           await db
-            .updateTable('organizations')
+            .updateTable('spaces')
             .set({ position, ...stamp })
             .where('id', '=', id)
             .execute();
@@ -736,7 +736,7 @@ export const nodesReorderService = defineService({
 export const nodesDeleteService = defineService({
   name: 'nodes.delete',
   description:
-    'Soft-deletes a node and all its descendants into the trash with one shared timestamp, so a later restore can identify the batch. Chapters and pages need edit, the other levels manage; organizations only a tenant admin.',
+    'Soft-deletes a node and all its descendants into the trash with one shared timestamp, so a later restore can identify the batch. Chapters and pages need edit, the other levels manage; spaces only a tenant admin.',
   input: z.object({ type: nodeTypeSchema, id: idSchema }),
   output: nodeResultSchema,
   permission: {
@@ -751,11 +751,11 @@ export const nodesDeleteService = defineService({
     if (node === undefined) {
       throw new NotFoundError();
     }
-    if (type === 'organization') {
-      // Card 14b overrides the plain role math: organizations only go away
+    if (type === 'space') {
+      // Card 14b overrides the plain role math: spaces only go away
       // through tenant administration.
       if (ctx.user!.tenantRole !== 'admin') {
-        throw new ForbiddenError('Only a tenant admin can delete an organization.');
+        throw new ForbiddenError('Only a tenant admin can delete an space.');
       }
     } else {
       // Checked before the transaction opens — see the note in nodes.rename.
@@ -772,21 +772,18 @@ export const nodesDeleteService = defineService({
       // Rows already in the trash keep their original `deleted_at` — restore
       // batches must not merge across delete events.
       switch (type) {
-        case 'organization': {
+        case 'space': {
           await db
-            .updateTable('organizations')
+            .updateTable('spaces')
             .set(trash)
             .where('id', '=', id)
             .where('deleted_at', 'is', null)
             .execute();
-          const projectIds = db
-            .selectFrom('projects')
-            .select('id')
-            .where('organization_id', '=', id);
+          const projectIds = db.selectFrom('projects').select('id').where('space_id', '=', id);
           await db
             .updateTable('projects')
             .set(trash)
-            .where('organization_id', '=', id)
+            .where('space_id', '=', id)
             .where('deleted_at', 'is', null)
             .execute();
           const bookIds = db.selectFrom('books').select('id').where('project_id', 'in', projectIds);

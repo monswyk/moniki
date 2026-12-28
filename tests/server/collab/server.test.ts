@@ -80,12 +80,12 @@ async function seedMembership(
 }
 
 async function seedBook(db: Kysely<Database>, tenantId: string, key: string): Promise<string> {
-  const organizationId = newId();
+  const spaceId = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
-      id: organizationId,
+    .insertInto('spaces', {
+      id: spaceId,
       key,
-      name: `Organization ${key}`,
+      name: `Space ${key}`,
       position: 1024,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -95,7 +95,7 @@ async function seedBook(db: Kysely<Database>, tenantId: string, key: string): Pr
   await scoped(db, tenantId)
     .insertInto('projects', {
       id: projectId,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position: 1024,

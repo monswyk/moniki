@@ -152,7 +152,7 @@
 }
 
 /* Tree header (spec 10 §2): label plus the always-visible "+" for a new
-   organization — only tenant admins see the button (rendered conditionally). */
+   space — only tenant admins see the button (rendered conditionally). */
 .tree-header {
   align-items: center;
   display: flex;

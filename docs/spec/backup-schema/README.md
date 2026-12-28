@@ -8,7 +8,7 @@ Binding JSON Schemas (draft 2020-12) for the Moniki backup format, per
 |---|---|
 | `manifest.schema.json` | `manifest.json` of every backup ZIP |
 | `tenants.schema.json` | one line of `data/tenants.ndjson` (instance scope) |
-| `organizations.schema.json`, `projects.schema.json`, `books.schema.json`, `chapters.schema.json`, `pages.schema.json` | structure and pages (incl. drafts, incl. soft-deleted) |
+| `spaces.schema.json`, `projects.schema.json`, `books.schema.json`, `chapters.schema.json`, `pages.schema.json` | structure and pages (incl. drafts, incl. soft-deleted) |
 | `page_versions.schema.json` | version history |
 | `comments.schema.json` | page and inline comments |
 | `attachments.schema.json` | attachment metadata (bytes: `attachments/<id>/<filename>`) |

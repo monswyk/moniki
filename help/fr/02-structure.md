@@ -2,7 +2,7 @@
 
 ## Les niveaux
 
-Moniki organise le contenu en niveaux fixes : tenant, organisation, projet, livre, chapitre, page et sous-page. Les livres peuvent aussi se trouver directement sous un tenant. Chaque niveau apparaît dans l'arbre de navigation, tu vois donc toujours toute la structure de ton tenant.
+Moniki organise le contenu en niveaux fixes : tenant, space, projet, livre, chapitre, page et sous-page. Les livres peuvent aussi se trouver directement sous un tenant. Chaque niveau apparaît dans l'arbre de navigation, tu vois donc toujours toute la structure de ton tenant.
 
 ## L'arbre de navigation
 
@@ -10,7 +10,7 @@ L'arbre est visible sur chaque page de ton tenant. Les lignes se déplient et se
 
 ## Créer quelque chose
 
-Survoler une ligne et clique sur le `+` qui apparaît. Si plusieurs types sont autorisés, une petite fenêtre les propose en icônes. La nouvelle ligne apparaît sur place avec le nom prêt à éditer : Entrée (ou un clic ailleurs) enregistre, Échap annule. L'en-tête de l'arbre a un `+` pour une nouvelle organisation. Le nom est le seul champ ; les adresses sont générées à partir de lui.
+Survoler une ligne et clique sur le `+` qui apparaît. Si plusieurs types sont autorisés, une petite fenêtre les propose en icônes. La nouvelle ligne apparaît sur place avec le nom prêt à éditer : Entrée (ou un clic ailleurs) enregistre, Échap annule. L'en-tête de l'arbre a un `+` pour un nouveau space. Le nom est le seul champ ; les adresses sont générées à partir de lui.
 
 ## Renommer
 
@@ -31,4 +31,4 @@ Ouvre le menu de la ligne (clic droit ou les `...` de la ligne), choisis Supprim
 
 ## Pages de synthèse
 
-Ouvrir une organisation, un projet, un livre ou un chapitre affiche son contenu en liste ou en vignettes. Ces synthèses servent seulement à naviguer : créer et déplacer se font dans l'arbre, pas dans la synthèse.
+Ouvrir un space, un projet, un livre ou un chapitre affiche son contenu en liste ou en vignettes. Ces synthèses servent seulement à naviguer : créer et déplacer se font dans l'arbre, pas dans la synthèse.

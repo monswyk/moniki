@@ -92,7 +92,7 @@ describe('card B2: way out of the settings, full-width content', () => {
       await page.click('.settings-header__home');
       await page.waitForURL(`${origin}/t/${env.world.tenantKey}`, { timeout: 15_000 });
       // The home page is really there: the tree rooted at the tenant renders
-      // its first organization.
+      // its first space.
       await expectRow(page, env.world.org1);
     } finally {
       await close();

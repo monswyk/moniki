@@ -12,7 +12,7 @@ import {
 
 /**
  * Permission grant administration (docs/spec/03, Roles; card 11c) for the
- * three grantable object types organization, project and book. All three
+ * three grantable object types space, project and book. All three
  * services are gated by the object-scoped `manage` action, so the card 11
  * engine requires the caller's effective role to be `admin` on the addressed
  * object (tenant admins always are); unknown objects, foreign tenants and a
@@ -30,7 +30,7 @@ import {
 const ID_MAX = 64;
 
 /** Object types that carry grants (spec 03: chapters and pages inherit). */
-const objectTypeSchema = z.enum(['organization', 'project', 'book']);
+const objectTypeSchema = z.enum(['space', 'project', 'book']);
 const principalTypeSchema = z.enum(['user', 'group']);
 const objectRoleSchema = z.enum(['admin', 'editor', 'reader', 'none']);
 
@@ -144,7 +144,7 @@ async function requirePrincipalInTenant(
 export const permissionsListService = defineService({
   name: 'permissions.list',
   description:
-    "Lists the permission grants of an organization, project or book together with the caller's effective role.",
+    "Lists the permission grants of an space, project or book together with the caller's effective role.",
   input: z.object({ objectType: objectTypeSchema, objectId: idSchema }),
   output: z.object({
     grants: z.array(grantSchema),
@@ -191,7 +191,7 @@ export const permissionsListService = defineService({
 export const permissionsSetService = defineService({
   name: 'permissions.set',
   description:
-    'Grants a role (admin, editor, reader) or a restriction (none) to a user or group on an organization, project or book; replaces any previous grant of that principal on that object.',
+    'Grants a role (admin, editor, reader) or a restriction (none) to a user or group on an space, project or book; replaces any previous grant of that principal on that object.',
   input: z.object({
     objectType: objectTypeSchema,
     objectId: idSchema,
@@ -251,8 +251,7 @@ export const permissionsSetService = defineService({
 
 export const permissionsRemoveService = defineService({
   name: 'permissions.remove',
-  description:
-    'Removes the permission grant of a user or group from an organization, project or book.',
+  description: 'Removes the permission grant of a user or group from an space, project or book.',
   input: z.object({
     objectType: objectTypeSchema,
     objectId: idSchema,

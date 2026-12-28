@@ -22,11 +22,11 @@ All tenant data tables: `id`, `tenant_id`, `created_at`, `updated_at`, `created_
 | `sessions` | `id`, `user_id`, `tenant_id`, `expires_at`, `data` |
 | `groups` | `name` |
 | `group_members` | `group_id`, `user_id` |
-| `permissions` | `object_type` (organization/project/book), `object_id`, `principal_type` (user/group), `principal_id`, `role` (admin/editor/reader/none) |
+| `permissions` | `object_type` (space/project/book), `object_id`, `principal_type` (user/group), `principal_id`, `role` (admin/editor/reader/none) |
 | `api_tokens` | `user_id`, `name`, `token_hash`, `last_used_at`, `expires_at`, `access` (read/full) |
 | `oauth_clients`, `oauth_codes`, `oauth_tokens` | MCP OAuth (phase 4) |
-| `organizations` | `key`, `name`, `description`, `position`, `deleted_at` |
-| `projects` | `organization_id`, `key`, `name`, `description`, `position`, `deleted_at` |
+| `spaces` | `key`, `name`, `description`, `position`, `deleted_at` |
+| `projects` | `space_id`, `key`, `name`, `description`, `position`, `deleted_at` |
 | `books` | `project_id`, `name`, `description`, `cover_attachment_id`, `is_public`, `position`, `deleted_at` |
 | `chapters` | `book_id`, `title`, `description`, `position`, `deleted_at` |
 | `pages` | `book_id`, `chapter_id` (null), `parent_page_id` (null), `title`, `slug`, `content_json` (published), `version`, `status` (draft/published), `position`, `deleted_at` |

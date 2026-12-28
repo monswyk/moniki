@@ -273,7 +273,7 @@ describe('Admin group services over HTTP', () => {
     await scoped(db, tenantId)
       .insertInto('permissions', {
         id: newId(),
-        object_type: 'organization',
+        object_type: 'space',
         object_id: 'org-marker',
         principal_type: 'group',
         principal_id: groupId,
@@ -286,7 +286,7 @@ describe('Admin group services over HTTP', () => {
     await scoped(db, tenantId)
       .insertInto('permissions', {
         id: newId(),
-        object_type: 'organization',
+        object_type: 'space',
         object_id: 'org-marker',
         principal_type: 'user',
         principal_id: bob,

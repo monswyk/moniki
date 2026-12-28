@@ -18,7 +18,7 @@ import { effectiveRole } from '../../permissions/engine.js';
 import type { PermissionObjectType } from '../../db/schema.js';
 
 const nodeSchema = z.object({
-  type: z.enum(['organization', 'project', 'book']),
+  type: z.enum(['space', 'project', 'book']),
   id: z.string(),
   name: z.string(),
 });
@@ -41,10 +41,10 @@ const accessOutput = z.object({
 
 /** The three grant-carrying node tables of the picker (spec 11 section 11). */
 const NODE_TABLES: ReadonlyArray<{
-  type: 'organization' | 'project' | 'book';
-  table: 'organizations' | 'projects' | 'books';
+  type: 'space' | 'project' | 'book';
+  table: 'spaces' | 'projects' | 'books';
 }> = [
-  { type: 'organization', table: 'organizations' },
+  { type: 'space', table: 'spaces' },
   { type: 'project', table: 'projects' },
   { type: 'book', table: 'books' },
 ];

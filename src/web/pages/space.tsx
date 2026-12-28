@@ -1,13 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import {
-  rootChildren,
-  useOrganization,
-  useOrganizations,
-  useProjects,
-  useTreeRoot,
-} from '../api/queries';
-import type { Organization } from '../api/types';
+import { rootChildren, useSpace, useSpaces, useProjects, useTreeRoot } from '../api/queries';
+import type { Space } from '../api/types';
 import { nodeHref, resolveSegment } from '../routes';
 import {
   OverviewList,
@@ -26,9 +20,9 @@ import {
 } from './shared';
 
 /**
- * Organization level of the tenant routes (card 17, spec 10 §4): the tenant
- * root is the organization overview, `/o/:orgKey` shows the projects of one
- * organization as tiles or list — navigation only. There are no create
+ * Space level of the tenant routes (card 17, spec 10 §4): the tenant
+ * root is the space overview, `/o/:orgKey` shows the projects of one
+ * space as tiles or list — navigation only. There are no create
  * buttons and no create dialogs here (card L5); structure is created in the
  * tree, so an empty tenant points at its "+" instead.
  */
@@ -36,11 +30,11 @@ import {
 export function TenantRootPage() {
   const { t } = useTranslation();
   const { tenantKey = '' } = useParams<{ tenantKey: string }>();
-  const orgs = useOrganizations();
+  const orgs = useSpaces();
   const tenantCrumb = useTenantCrumb(tenantKey);
 
-  const items: OverviewItem[] = (orgs.data ?? []).map((org: Organization) => ({
-    kind: 'organization',
+  const items: OverviewItem[] = (orgs.data ?? []).map((org: Space) => ({
+    kind: 'space',
     id: org.id,
     title: org.name,
     description: org.description,
@@ -69,22 +63,22 @@ export function TenantRootPage() {
   );
 }
 
-export function OrganizationPage() {
+export function SpacePage() {
   const { t } = useTranslation();
   const { tenantKey = '', orgKey = '' } = useParams<{ tenantKey: string; orgKey: string }>();
   const tenantCrumb = useTenantCrumb(tenantKey);
 
-  const orgs = useOrganizations();
-  const orgId = resolveSegment(orgKey, orgs.data);
-  const org = useOrganization(orgId);
-  const projects = useProjects(orgId);
-  const tree = useTreeRoot('organization', orgId);
+  const orgs = useSpaces();
+  const spaceId = resolveSegment(orgKey, orgs.data);
+  const org = useSpace(spaceId);
+  const projects = useProjects(spaceId);
+  const tree = useTreeRoot('space', spaceId);
 
   const resolvedKey = org.data?.key ?? orgKey;
   const items =
     tree.data !== undefined
       ? treeItems(
-          rootChildren(tree.data, 'organization') ?? [],
+          rootChildren(tree.data, 'space') ?? [],
           tenantKey,
           (node) => nodeHref(tenantKey, node, { orgKey: resolvedKey }),
           descriptionMap(projects.data),
@@ -112,7 +106,7 @@ export function OrganizationPage() {
         <OverviewList
           items={items}
           scope={{
-            parent: orgId !== undefined ? { type: 'organization', id: orgId } : null,
+            parent: spaceId !== undefined ? { type: 'space', id: spaceId } : null,
             orgKey: resolvedKey,
           }}
         />

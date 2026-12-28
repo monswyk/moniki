@@ -44,7 +44,7 @@
           "enum": [
             "instance",
             "tenant",
-            "organization",
+            "space",
             "project",
             "book"
           ]
@@ -70,7 +70,7 @@
               "type": {
                 "enum": [
                   "tenant",
-                  "organization",
+                  "space",
                   "project",
                   "book"
                 ]
@@ -127,7 +127,7 @@
           "type": "integer",
           "minimum": 0
         },
-        "organizations": {
+        "spaces": {
           "type": "integer",
           "minimum": 0
         },

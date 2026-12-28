@@ -66,7 +66,7 @@ location / {
 ## Backup
 
 Backup and restore are part of the app since spec 11: in the settings ("Backup" page) any
-scope (instance, tenant, organization, project, book) can be downloaded as a documented
+scope (instance, tenant, space, project, book) can be downloaded as a documented
 ZIP and restored again (REPLACE). That covers structure, pages, versions, comments,
 attachments, users, groups and grants — never sessions, API tokens, invitation links or
 live editor state.

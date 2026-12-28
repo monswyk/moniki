@@ -7,7 +7,7 @@ import { newId } from '../../db/util.js';
 import { defineService } from '../define.js';
 import type { AnyServiceDefinition } from '../define.js';
 import { NotFoundError, ValidationError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 import { contentHash, writeLivePage } from '../content/live-write.js';
 import { livePageRow, pagesGetService } from '../content/pages.js';
 import { normaliseMermaid } from './mermaid.js';

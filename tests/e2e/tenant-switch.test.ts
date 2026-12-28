@@ -73,7 +73,7 @@ async function seedSecondTenant(): Promise<void> {
     })
     .execute();
   await scoped(env.db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id: newId(),
       key: 'omega-org',
       name: SECOND_TENANT.org,

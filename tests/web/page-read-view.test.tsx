@@ -34,7 +34,7 @@ function pageBody(role: 'editor' | 'reader', updatedByName: string | null): unkn
     contentJson: JSON.stringify(CONTENT),
     role,
     breadcrumb: {
-      organization: { id: 'org-1', title: 'Org' },
+      space: { id: 'org-1', title: 'Org' },
       project: { id: 'prj-1', title: 'Ship-it' },
       book: { id: 'bk-1', title: 'Manual' },
       chapter: null,

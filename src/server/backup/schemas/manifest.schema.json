@@ -38,7 +38,7 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "enum": ["instance", "tenant", "organization", "project", "book"]
+          "enum": ["instance", "tenant", "space", "project", "book"]
         },
         "id": {
           "type": ["string", "null"],
@@ -56,7 +56,7 @@
             "additionalProperties": false,
             "properties": {
               "type": {
-                "enum": ["tenant", "organization", "project", "book"]
+                "enum": ["tenant", "space", "project", "book"]
               },
               "id": {
                 "type": "string",
@@ -101,7 +101,7 @@
           "type": "integer",
           "minimum": 0
         },
-        "organizations": {
+        "spaces": {
           "type": "integer",
           "minimum": 0
         },

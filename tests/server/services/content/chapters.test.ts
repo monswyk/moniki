@@ -71,17 +71,13 @@ async function seedMembership(
     .execute();
 }
 
-async function seedOrganization(
-  db: Kysely<Database>,
-  tenantId: string,
-  key: string,
-): Promise<string> {
+async function seedSpace(db: Kysely<Database>, tenantId: string, key: string): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key,
-      name: `Organization ${key}`,
+      name: `Space ${key}`,
       position: 1024,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -93,14 +89,14 @@ async function seedOrganization(
 async function seedProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
   key: string,
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position: 1024,
@@ -163,7 +159,7 @@ async function seedChapter(
 async function seedGrant(
   db: Kysely<Database>,
   tenantId: string,
-  objectType: 'organization' | 'project' | 'book',
+  objectType: 'space' | 'project' | 'book',
   objectId: string,
   userId: string,
   role: ObjectRole,
@@ -220,8 +216,8 @@ describe('Chapter services over HTTP', () => {
     const ada = await seedUser(db, 'ada@example.com', 'Ada');
     await seedMembership(db, tenantId, ada, 'admin');
     const cookie = await signIn(app, 'ada@example.com');
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const bookId = await seedBook(db, tenantId, projectId, 'Book One');
 
     const create = async (payload: object) =>
@@ -413,8 +409,8 @@ describe('Chapter services over HTTP', () => {
     const ada = await seedUser(db, 'ada@example.com', 'Ada');
     await seedMembership(db, tenantId, ada, 'admin');
     const cookie = await signIn(app, 'ada@example.com');
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const bookId = await seedBook(db, tenantId, projectId, 'Book One');
 
     // Two book-top pages arrive through the page service first.
@@ -457,8 +453,8 @@ describe('Chapter services over HTTP', () => {
     const bobCookie = await signIn(app, 'bob@example.com');
     const carlaCookie = await signIn(app, 'carla@example.com');
 
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const bookId = await seedBook(db, tenantId, projectId, 'Book One');
     const carlaChapter = await seedChapter(db, tenantId, bookId, { title: 'Reader chapter' });
     await seedGrant(db, tenantId, 'book', bookId, bob, 'editor');
@@ -538,7 +534,7 @@ describe('Chapter services over HTTP', () => {
     const bob = await seedUser(db, 'bob@example.com', 'Bob');
     await seedMembership(db, alpha, ada, 'admin');
     await seedMembership(db, beta, bob, 'admin');
-    const alphaOrg = await seedOrganization(db, alpha, 'org-one');
+    const alphaOrg = await seedSpace(db, alpha, 'org-one');
     const alphaProject = await seedProject(db, alpha, alphaOrg, 'p-one');
     const alphaBook = await seedBook(db, alpha, alphaProject, 'alpha book');
     const alphaChapter = await seedChapter(db, alpha, alphaBook, { title: 'alpha chapter' });
@@ -568,8 +564,8 @@ describe('Chapter services over HTTP', () => {
   it('refuses anonymous callers with 401 on every chapter route', async () => {
     const { app, db } = await openTest();
     const tenantId = await seedTenant(db, 'default');
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const bookId = await seedBook(db, tenantId, projectId, 'Public book', { isPublic: true });
     const chapterId = await seedChapter(db, tenantId, bookId);
 

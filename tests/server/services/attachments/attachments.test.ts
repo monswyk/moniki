@@ -110,10 +110,10 @@ async function seedNode(
   tenantId: string,
 ): Promise<{ bookId: string; projectId: string }> {
   const projectId = newId();
-  const organizationId = newId();
+  const spaceId = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
-      id: organizationId,
+    .insertInto('spaces', {
+      id: spaceId,
       key: `org-${projectId.slice(0, 8)}`,
       name: 'Org',
       position: 1024,
@@ -124,7 +124,7 @@ async function seedNode(
   await scoped(db, tenantId)
     .insertInto('projects', {
       id: projectId,
-      organization_id: organizationId,
+      space_id: spaceId,
       key: `proj-${projectId.slice(0, 8)}`,
       name: 'Project',
       position: 1024,

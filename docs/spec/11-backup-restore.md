@@ -8,7 +8,7 @@ invitation links, which an app backup never contains.
 ## 1. Decisions (Torsten, 21.12.2026)
 
 - Backup and restore become part of the app.
-- Scope freely selectable: **instance, tenant, organization, project, book**.
+- Scope freely selectable: **instance, tenant, space, project, book**.
 - Content: structure and pages (incl. drafts), versions, comments (incl. inline),
   attachments/images, users, groups, permission grants.
   **Never**: sessions, API tokens, invitation links, Yjs live state — the backup carries
@@ -28,7 +28,7 @@ moniki-backup-<scope>-<name>-<UTC timestamp>.zip
 moniki-backup-book-release-handbook-20261221T101500Z.zip
 ```
 
-- `<scope>`: `instance` | `tenant` | `organization` | `project` | `book`
+- `<scope>`: `instance` | `tenant` | `space` | `project` | `book`
 - `<name>`: slug of the scope node's name (ASCII lowercase, hyphens, max 40 chars;
   instance scope uses `instance`)
 - `<UTC timestamp>`: `YYYYMMDDTHHMMSSZ` (creation time)
@@ -65,7 +65,7 @@ attachments/<attachment-id>/<original filename>
     "name": "Release Handbook",
     "path": [
       { "type": "tenant", "id": "…", "name": "default" },
-      { "type": "organization", "id": "…", "name": "Engineering" },
+      { "type": "space", "id": "…", "name": "Engineering" },
       { "type": "project", "id": "…", "name": "moniki" }
     ]
   },
@@ -103,7 +103,7 @@ attachments/<attachment-id>/<original filename>
 | File | Table | In scopes |
 |---|---|---|
 | `data/tenants.ndjson` | `tenants` | instance |
-| `data/organizations.ndjson` | `organizations` | tenant and below (subtree) |
+| `data/spaces.ndjson` | `spaces` | tenant and below (subtree) |
 | `data/projects.ndjson` | `projects` | tenant and below (subtree) |
 | `data/books.ndjson` | `books` | tenant and below (subtree) |
 | `data/chapters.ndjson` | `chapters` | tenant and below (subtree) |
@@ -132,7 +132,7 @@ content.
   memberships, all permission grants.
 - **tenant**: everything with that `tenant_id`; users = every user with a
   `tenant_members` row in that tenant; groups/group_members of that tenant.
-- **organization / project / book**: the subtree of that node (organization → projects →
+- **space / project / book**: the subtree of that node (space → projects →
   books → chapters → pages incl. sub-pages) plus **only** the users and groups referenced
   by grants, authors (`created_by`/`updated_by` of exported rows, `page_versions.author_id`,
   `comments.author_id`) and comment threads of that subtree.
@@ -165,7 +165,7 @@ content.
 |---|---|
 | instance | instance admin |
 | tenant | tenant admin |
-| organization / project / book | `admin` role on that node (effective role, spec 03) |
+| space / project / book | `admin` role on that node (effective role, spec 03) |
 
 Export and restore use the same checks, enforced in the service layer.
 
@@ -193,7 +193,7 @@ Order of operations; **on any failure nothing changes**:
    **Object closure** (BR2 review round 2): below instance scope every object reference of a
    row (`permissions.object_id`; `chapters.book_id`; `pages.book_id/chapter_id/parent_page_id`;
    `page_versions.page_id`; `comments.page_id/parent_comment_id`; `attachments.page_id`;
-   `projects.organization_id`; `books.project_id`) must point to an object id the archive
+   `projects.space_id`; `books.project_id`) must point to an object id the archive
    itself carries, except the parent references of the manifest target's own root row (those
    may name the existing ancestor, section 7 point 5). Legitimate exports satisfy this by
    construction: section 4's traversal never leaves the subtree.
@@ -205,7 +205,7 @@ Order of operations; **on any failure nothing changes**:
 5. **Database in one transaction**: delete the rows of all format entities within the
    target scope (plus users/groups/memberships per section 5); then insert the backup
    rows in FK-safe order (tenants → users → tenant_members → groups → group_members →
-   organizations → projects → books → chapters → pages → page_versions → comments →
+   spaces → projects → books → chapters → pages → page_versions → comments →
    attachments → permissions), applying the id remap. Rows of the target exist again under
    their original ids; the scope node itself is matched by id — if it is gone it is
    recreated at the parent of `scope.path`; if that parent does not exist: abort with a
@@ -256,7 +256,7 @@ New menu item in the settings (tenant group): source string **"Backup"**
 (`settings:backup`), German add-on "Sicherung". Route `/settings/backup`. Texts via i18n
 (en core, de/es/fr add-ons, spec 07).
 
-1. **Scope picker**: the tenant tree (organizations → projects → books, selectable at any
+1. **Scope picker**: the tenant tree (spaces → projects → books, selectable at any
    level); instance admins additionally get an "Entire instance" entry.
 2. **Export**: button "Download backup" → browser download of the ZIP. Note next to it
    that the file contains password hashes.

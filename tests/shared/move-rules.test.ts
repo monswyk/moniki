@@ -15,14 +15,14 @@ import {
  * requirement that distinguishes the book-level shared grid.
  */
 
-const TYPES: readonly HierarchyNodeType[] = ['organization', 'project', 'book', 'chapter', 'page'];
+const TYPES: readonly HierarchyNodeType[] = ['space', 'project', 'book', 'chapter', 'page'];
 const POSITIONS: readonly MovePosition[] = ['before', 'after', 'inside'];
 
-const orgRef: NodeRef = { type: 'organization', id: 'org-1' };
+const orgRef: NodeRef = { type: 'space', id: 'org-1' };
 const prjRef: NodeRef = { type: 'project', id: 'prj-1' };
 const bookRef: NodeRef = { type: 'book', id: 'book-1' };
 
-const ORG: MoveNode = { type: 'organization', id: 'org-1' };
+const ORG: MoveNode = { type: 'space', id: 'org-1' };
 const PRJ: MoveNode = { type: 'project', id: 'prj-1', parent: orgRef };
 const BOOK: MoveNode = { type: 'book', id: 'book-1', parent: prjRef };
 const CH: MoveNode = { type: 'chapter', id: 'ch-1', parent: bookRef };
@@ -37,7 +37,7 @@ const row = (source: HierarchyNodeType, target: HierarchyNodeType, pos: MovePosi
 /** The realistic target rows (with parents) used for the matrix run. */
 function targetRow(type: HierarchyNodeType): MoveNode {
   switch (type) {
-    case 'organization':
+    case 'space':
       return { type, id: 'org-2', parent: null };
     case 'project':
       return { type, id: 'prj-2', parent: orgRef };
@@ -53,8 +53,8 @@ function targetRow(type: HierarchyNodeType): MoveNode {
 describe('canMove — inside (new parent)', () => {
   // docs/spec/03 Hierarchy, verbatim.
   const expected: Record<HierarchyNodeType, readonly HierarchyNodeType[]> = {
-    organization: [],
-    project: ['organization'],
+    space: [],
+    project: ['space'],
     book: ['project'],
     chapter: ['book'],
     page: ['book', 'chapter', 'page'],
@@ -81,16 +81,16 @@ describe('canMove — inside (new parent)', () => {
   it('answers the pure container question when ids are omitted (server probe)', () => {
     // The server's early probe passes types only; self/cycle must not apply.
     expect(canMove({ type: 'page' }, { type: 'page' }, 'inside')).toBe(true);
-    expect(canMove({ type: 'organization' }, { type: 'organization' }, 'inside')).toBe(false);
+    expect(canMove({ type: 'space' }, { type: 'space' }, 'inside')).toBe(false);
   });
 });
 
 describe('canMove — before/after (sibling anchor)', () => {
   const expected: Record<HierarchyNodeType, readonly HierarchyNodeType[]> = {
     // Beside an anchor the source joins the anchor's container (spec 03:
-    // organizations reorder among themselves; the book level is the shared
+    // spaces reorder among themselves; the book level is the shared
     // chapter ∪ top-page grid).
-    organization: ['organization'],
+    space: ['space'],
     project: ['project'],
     book: ['book'],
     chapter: ['chapter', 'page'],

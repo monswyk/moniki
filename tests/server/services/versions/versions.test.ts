@@ -77,17 +77,13 @@ async function seedMembership(
     .execute();
 }
 
-async function seedOrganization(
-  db: Kysely<Database>,
-  tenantId: string,
-  key: string,
-): Promise<string> {
+async function seedSpace(db: Kysely<Database>, tenantId: string, key: string): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
-    .insertInto('organizations', {
+    .insertInto('spaces', {
       id,
       key,
-      name: `Organization ${key}`,
+      name: `Space ${key}`,
       position: 1024,
       created_at: nowMs(),
       updated_at: nowMs(),
@@ -99,14 +95,14 @@ async function seedOrganization(
 async function seedProject(
   db: Kysely<Database>,
   tenantId: string,
-  organizationId: string,
+  spaceId: string,
   key: string,
 ): Promise<string> {
   const id = newId();
   await scoped(db, tenantId)
     .insertInto('projects', {
       id,
-      organization_id: organizationId,
+      space_id: spaceId,
       key,
       name: `Project ${key}`,
       position: 1024,
@@ -264,8 +260,8 @@ describe('versions services (card 28)', () => {
     await seedMembership(db, tenantId, bob, 'user');
     const rin = await seedUser(db, 'rin@example.com', 'Rin');
     await seedMembership(db, tenantId, rin, 'user');
-    const orgId = await seedOrganization(db, tenantId, 'org-one');
-    const projectId = await seedProject(db, tenantId, orgId, 'p-one');
+    const spaceId = await seedSpace(db, tenantId, 'org-one');
+    const projectId = await seedProject(db, tenantId, spaceId, 'p-one');
     const bookId = await seedBook(db, tenantId, projectId, 'Book One');
     await seedGrant(db, tenantId, bookId, bob, 'editor');
     await seedGrant(db, tenantId, bookId, rin, 'reader');

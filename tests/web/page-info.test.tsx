@@ -52,7 +52,7 @@ function stubs(contentJson: string | null, role: 'editor' | 'reader' = 'editor')
         contentJson,
         role,
         breadcrumb: {
-          organization: { id: 'org-1', title: 'Org' },
+          space: { id: 'org-1', title: 'Org' },
           project: { id: 'prj-1', title: 'Ship-it' },
           book: { id: 'bk-1', title: 'Manual' },
           chapter: null,

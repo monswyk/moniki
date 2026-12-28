@@ -12,7 +12,7 @@ installCleanup();
  * description under the title and the remembered tiles/list toggle.
  */
 
-const orgId = '01927abf-0000-7000-8000-000000000001';
+const spaceId = '01927abf-0000-7000-8000-000000000001';
 const prjId = '01927abf-0000-7000-8000-000000000002';
 const bookA = '01927abf-0000-7000-8000-00000000000a';
 const bookB = '01927abf-0000-7000-8000-00000000000b';
@@ -24,7 +24,7 @@ const me = {
 };
 
 const org = {
-  id: orgId,
+  id: spaceId,
   key: 'eng',
   name: 'Engineering',
   description: 'Org level description.',
@@ -33,7 +33,7 @@ const org = {
 
 const project = {
   id: prjId,
-  organizationId: orgId,
+  spaceId: spaceId,
   key: 'dev',
   name: 'Software Dev',
   description: 'Project description line.',
@@ -81,9 +81,9 @@ const projectTree = {
 const stubs = {
   'GET /api/auth/me': { body: me },
   'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
-  'GET /api/organizations': { body: { organizations: [org] } },
-  [`GET /api/organizations/${orgId}`]: { body: { ...org, role: 'admin' } },
-  [`GET /api/organizations/${orgId}/projects`]: { body: { projects: [project] } },
+  'GET /api/spaces': { body: { spaces: [org] } },
+  [`GET /api/spaces/${spaceId}`]: { body: { ...org, role: 'admin' } },
+  [`GET /api/spaces/${spaceId}/projects`]: { body: { projects: [project] } },
   [`GET /api/projects/${prjId}`]: { body: project },
   [`GET /api/projects/${prjId}/books`]: { body: { books } },
   [`GET /api/tree?rootType=project&rootId=${prjId}&depth=2`]: { body: projectTree },

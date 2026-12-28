@@ -350,7 +350,7 @@ describe('tree drag & drop in a real browser', () => {
 
     await dragRowOnto(f.page, w.p1, w.org2, 'inside');
 
-    // A page cannot live under an organization: nothing moved, and the
+    // A page cannot live under an space: nothing moved, and the
     // rejection is visible (spec 10 §3 invalid-target language).
     await expect.poll(() => toastText(f.page), { timeout: 5_000 }).not.toBe('');
     const stored = await chapterOf(f, w.p1);

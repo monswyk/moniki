@@ -1,7 +1,7 @@
 # Moniki – AI-centric Lightweight Wiki System
 
 Moniki is a self-hosted wiki that behaves like Confluence: a WYSIWYG editor for
-every page, a strict hierarchy (`tenant → organization → project → book → chapter → page`),
+every page, a strict hierarchy (`tenant → space → project → book → chapter → page`),
 multi-user and multi-tenant operation on a single instance, and a built-in MCP server
 that exposes every function to AI agents. Moniki speaks product-independent standard
 SQL (it is operated and tested with PostgreSQL) and runs as one small Node process —
@@ -15,7 +15,7 @@ and being built card by card.
 
 Implemented:
 
-- Full hierarchy with services for organizations, projects, books, chapters and pages
+- Full hierarchy with services for spaces, projects, books, chapters and pages
   (create, read, list, update, rename, move, reorder, soft-delete, tree endpoint).
 - Authentication: Argon2id passwords, database-backed sessions, login/logout with
   tenant choice, API tokens with `Bearer` authentication, initial-admin bootstrap.

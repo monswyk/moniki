@@ -8,7 +8,7 @@ import { getLiveJson } from '../../collab/live.js';
 import { newId } from '../../db/util.js';
 import { defineService } from '../define.js';
 import { ValidationError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 import { contentHash, writeLivePage } from './live-write.js';
 import { canonicalJson, pagesGetService } from './pages.js';
 
@@ -275,7 +275,7 @@ export const pageGetContentService = defineService({
     }
     const b = meta.breadcrumb;
     const path: { id: string; title: string }[] = [
-      { id: b.organization.id, title: b.organization.title },
+      { id: b.space.id, title: b.space.title },
       { id: b.project.id, title: b.project.title },
       { id: b.book.id, title: b.book.title },
       ...(b.chapter === null || b.chapter === undefined

@@ -7,7 +7,7 @@
  */
 import type { DocsDiff } from '../../shared/editor/diff';
 
-export type NodeType = 'organization' | 'project' | 'book' | 'chapter' | 'page';
+export type NodeType = 'space' | 'project' | 'book' | 'chapter' | 'page';
 
 /** Effective role of the caller on an object (docs/spec/03). */
 export type ObjectRole = 'admin' | 'editor' | 'reader' | 'none';
@@ -36,7 +36,7 @@ export interface NodeMoveResult {
   position: number;
 }
 
-export interface Organization {
+export interface Space {
   id: string;
   key: string;
   name: string;
@@ -44,13 +44,13 @@ export interface Organization {
   position: number;
 }
 
-export interface OrganizationWithRole extends Organization {
+export interface SpaceWithRole extends Space {
   role: ObjectRole;
 }
 
 export interface Project {
   id: string;
-  organizationId: string;
+  spaceId: string;
   key: string;
   name: string;
   description: string | null;
@@ -101,7 +101,7 @@ export interface CrumbRef {
 }
 
 export interface PageBreadcrumb {
-  organization: CrumbRef;
+  space: CrumbRef;
   project: CrumbRef;
   book: CrumbRef;
   chapter: CrumbRef | null;
@@ -196,11 +196,11 @@ export function isPageContentEmpty(contentJson: string | null): boolean {
 // outputs of BR1/BR2) -------------------------------------------------------
 
 /** Scope selector accepted by every backup endpoint (spec 11 section 1). */
-export type BackupScopeType = 'instance' | 'tenant' | 'organization' | 'project' | 'book';
+export type BackupScopeType = 'instance' | 'tenant' | 'space' | 'project' | 'book';
 
 /** A node the caller may back up (output of `backup.access`). */
 export interface BackupAccessNode {
-  type: 'organization' | 'project' | 'book';
+  type: 'space' | 'project' | 'book';
   id: string;
   name: string;
 }
@@ -223,7 +223,7 @@ export interface BackupSummary {
     type: BackupScopeType;
     id: string | null;
     name: string;
-    path: { type: 'tenant' | 'organization' | 'project' | 'book'; id: string; name: string }[];
+    path: { type: 'tenant' | 'space' | 'project' | 'book'; id: string; name: string }[];
   };
   entities: Record<string, number>;
   attachment_files: number;

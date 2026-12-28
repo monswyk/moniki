@@ -15,8 +15,8 @@ import { firstFreeKey } from './generateKey.js';
 import { nextPosition } from './position.js';
 
 /**
- * Organization services (docs/spec/03, Hierarchy; card 12). Organizations are
- * the top tenant-level container: Tenant > Organization > Project > Book.
+ * Space services (docs/spec/03, Hierarchy; card 12). Spaces are
+ * the top tenant-level container: Tenant > Space > Project > Book.
  *
  * - `create` is tenant administration (`tenantAdmin`), appends at the end of
  *   the sibling order (`nextPosition`, step 1024) and enforces the key rules
@@ -24,12 +24,12 @@ import { nextPosition } from './position.js';
  *   database constraint on (tenant_id, key) covers soft-deleted rows too, so
  *   the application check deliberately ignores `deleted_at` — one answer
  *   (409 `key_taken`) instead of a constraint error surfacing as a 500.
- * - `list` answers exactly the organizations where the caller has ≥ reader
- *   somewhere inside: an organization grant, any project or book grant below,
+ * - `list` answers exactly the spaces where the caller has ≥ reader
+ *   somewhere inside: an space grant, any project or book grant below,
  *   a public book below, or tenant admin (docs/spec/03: roles inherit
  *   downwards only, so visibility never flows upwards from a grant).
- * - `get` and `update` are gated by the engine on the organization itself
- *   (`read` / `manage`). A caller who only sees the organization in `list`
+ * - `get` and `update` are gated by the engine on the space itself
+ *   (`read` / `manage`). A caller who only sees the space in `list`
  *   (grant strictly below) therefore gets 403 on `get` — role resolution
  *   follows spec 03 literally; navigation for such users is the list.
  * - `update` never touches `key` (immutable by schema).
@@ -49,8 +49,8 @@ const ROLE_RANK: Record<ObjectRole, number> = { none: 0, reader: 1, editor: 2, a
 // web create dialogs validate with (card F1).
 const idSchema = z.string().min(1).max(ID_MAX);
 
-/** An organization as the API and the MCP tools see it. */
-const organizationSchema = z.object({
+/** An space as the API and the MCP tools see it. */
+const spaceSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
@@ -61,7 +61,7 @@ const organizationSchema = z.object({
 /** Grantable object roles, as `get` reports the caller's role. */
 const objectRoleSchema = z.enum(['admin', 'editor', 'reader', 'none']);
 
-type OrganizationRow = z.infer<typeof organizationSchema>;
+type SpaceRow = z.infer<typeof spaceSchema>;
 
 /** Requires an identified caller with a selected tenant; same contract as
  * the card 11b/11c services. */
@@ -76,30 +76,30 @@ export function requireTenantContext(ctx: ServiceContext, feature: string): { te
   return { tenantId: ctx.tenantId };
 }
 
-/** The live (not soft-deleted) organization row, or undefined for
+/** The live (not soft-deleted) space row, or undefined for
  * foreign/unknown/deleted ids — one answer so the response never probes
  * other tenants (card 11b pattern). */
-async function liveOrganizationRow(
+async function liveSpaceRow(
   db: Kysely<Database>,
   tenantId: string,
   id: string,
-): Promise<OrganizationRow | undefined> {
+): Promise<SpaceRow | undefined> {
   const row = await scoped(db, tenantId)
-    .selectFrom('organizations')
+    .selectFrom('spaces')
     .select(['id', 'key', 'name', 'description', 'position'])
     .where('id', '=', id)
     .where('deleted_at', 'is', null)
     .executeTakeFirst();
-  return row === undefined ? undefined : toOrganization(row);
+  return row === undefined ? undefined : toSpace(row);
 }
 
-function toOrganization(row: {
+function toSpace(row: {
   id: string;
   key: string;
   name: string;
   description: string | null;
   position: number;
-}): OrganizationRow {
+}): SpaceRow {
   return {
     id: row.id,
     key: row.key,
@@ -111,17 +111,17 @@ function toOrganization(row: {
 
 /**
  * Visibility of the whole hierarchy for one caller (card 12, `list` rules),
- * shared by the organization and project services. A fixed set of five
+ * shared by the space and project services. A fixed set of five
  * queries regardless of row counts — same shape as the engine's
  * `listReadableBookIds`, kept here because the engine only exposes books.
  */
 export interface HierarchyVisibility {
-  /** Live organizations with ≥ reader somewhere inside (or all, for tenant
-   * admins). Includes organizations that are only containers of readable
+  /** Live spaces with ≥ reader somewhere inside (or all, for tenant
+   * admins). Includes spaces that are only containers of readable
    * projects/books — the caller can navigate down to the grant. */
-  readableOrgIds: Set<string>;
+  readableSpaceIds: Set<string>;
   /** Live projects readable through a grant on the project itself, on the
-   * organization above, on a book below, or through a public book. */
+   * space above, on a book below, or through a public book. */
   readableProjectIds: Set<string>;
   tenantAdmin: boolean;
 }
@@ -151,19 +151,15 @@ function scoreLevels(levels: readonly (readonly ObjectRole[])[]): ObjectRole {
   return 'none';
 }
 
-/** Computes readable organization and project ids for the caller of `ctx`. */
+/** Computes readable space and project ids for the caller of `ctx`. */
 export async function computeVisibility(
   ctx: ServiceContext,
   tenantId: string,
 ): Promise<HierarchyVisibility> {
   const db = scoped(ctx.db, tenantId);
-  const [orgs, projects, books] = await Promise.all([
-    db.selectFrom('organizations').select('id').where('deleted_at', 'is', null).execute(),
-    db
-      .selectFrom('projects')
-      .select(['id', 'organization_id'])
-      .where('deleted_at', 'is', null)
-      .execute(),
+  const [spaceRows, projects, books] = await Promise.all([
+    db.selectFrom('spaces').select('id').where('deleted_at', 'is', null).execute(),
+    db.selectFrom('projects').select(['id', 'space_id']).where('deleted_at', 'is', null).execute(),
     db
       .selectFrom('books')
       .select(['id', 'project_id', 'is_public'])
@@ -174,7 +170,7 @@ export async function computeVisibility(
   if (tenantAdmin) {
     // Tenant admins have admin on everything in their tenant (spec 03).
     return {
-      readableOrgIds: new Set(orgs.map((o) => o.id)),
+      readableSpaceIds: new Set(spaceRows.map((o) => o.id)),
       readableProjectIds: new Set(projects.map((p) => p.id)),
       tenantAdmin: true,
     };
@@ -227,9 +223,9 @@ export async function computeVisibility(
   }
 
   const readableProjectIds = new Set<string>();
-  const readableOrgIds = new Set<string>();
+  const readableSpaceIds = new Set<string>();
   for (const project of projects) {
-    const orgRoles = rolesFor('organization', project.organization_id);
+    const orgRoles = rolesFor('space', project.space_id);
     const projectRoles = rolesFor('project', project.id);
     let readable = scoreLevels([orgRoles, projectRoles]) !== 'none';
     if (!readable) {
@@ -247,21 +243,21 @@ export async function computeVisibility(
     }
     if (readable) {
       readableProjectIds.add(project.id);
-      readableOrgIds.add(project.organization_id);
+      readableSpaceIds.add(project.space_id);
     }
   }
-  for (const org of orgs) {
-    if (scoreLevels([rolesFor('organization', org.id)]) !== 'none') {
-      readableOrgIds.add(org.id);
+  for (const spaceRow of spaceRows) {
+    if (scoreLevels([rolesFor('space', spaceRow.id)]) !== 'none') {
+      readableSpaceIds.add(spaceRow.id);
     }
   }
-  return { readableOrgIds, readableProjectIds, tenantAdmin };
+  return { readableSpaceIds, readableProjectIds, tenantAdmin };
 }
 
-export const organizationsCreateService = defineService({
-  name: 'organizations.create',
+export const spacesCreateService = defineService({
+  name: 'spaces.create',
   description:
-    'Creates an organization in the current tenant. The key is optional: without it the ' +
+    'Creates an space in the current tenant. The key is optional: without it the ' +
     'server generates one from the name (slugified, `-2`, `-3` … on conflict within the ' +
     'tenant). An explicit key is lowercase a-z, 0-9 and hyphens, 2-32 characters, and ' +
     'unique per tenant.',
@@ -270,19 +266,19 @@ export const organizationsCreateService = defineService({
     name: nameSchema,
     description: descriptionSchema.optional(),
   }),
-  output: organizationSchema,
+  output: spaceSchema,
   permission: { action: 'tenantAdmin' },
-  http: { method: 'POST', path: '/api/organizations' },
-  mcp: { tool: 'create_organization' },
+  http: { method: 'POST', path: '/api/spaces' },
+  mcp: { tool: 'create_space' },
   handler: async (ctx, { key: requestedKey, name, description }) => {
-    const { tenantId } = requireTenantContext(ctx, 'Organization administration');
+    const { tenantId } = requireTenantContext(ctx, 'Space administration');
     let key = requestedKey;
     if (key !== undefined) {
       // Duplicate check spans soft-deleted rows on purpose: the unique
       // constraint on (tenant_id, key) covers them too, so a key of a trashed
-      // organization stays taken (restore/rename arrive with card 14b).
+      // space stays taken (restore/rename arrive with card 14b).
       const duplicate = await scoped(ctx.db, tenantId)
-        .selectFrom('organizations')
+        .selectFrom('spaces')
         .select('id')
         .where('key', '=', key)
         .executeTakeFirst();
@@ -293,14 +289,11 @@ export const organizationsCreateService = defineService({
       // No key in the input: the server generates one from the name
       // (spec 10 §2). The taken set covers soft-deleted rows for the same
       // reason the duplicate check above does.
-      const takenRows = await scoped(ctx.db, tenantId)
-        .selectFrom('organizations')
-        .select('key')
-        .execute();
-      key = firstFreeKey(name, 'org', new Set(takenRows.map((row) => row.key)));
+      const takenRows = await scoped(ctx.db, tenantId).selectFrom('spaces').select('key').execute();
+      key = firstFreeKey(name, 'space', new Set(takenRows.map((row) => row.key)));
     }
     const siblings = await scoped(ctx.db, tenantId)
-      .selectFrom('organizations')
+      .selectFrom('spaces')
       .select('position')
       .where('deleted_at', 'is', null)
       .execute();
@@ -309,7 +302,7 @@ export const organizationsCreateService = defineService({
     const now = ctx.now().getTime();
     const createdBy = ctx.user!.id;
     await scoped(ctx.db, tenantId)
-      .insertInto('organizations', {
+      .insertInto('spaces', {
         id,
         key,
         name,
@@ -325,64 +318,63 @@ export const organizationsCreateService = defineService({
   },
 });
 
-export const organizationsListService = defineService({
-  name: 'organizations.list',
+export const spacesListService = defineService({
+  name: 'spaces.list',
   description:
-    'Lists the organizations of the current tenant the caller can see, ordered by their sibling position.',
+    'Lists the spaces of the current tenant the caller can see, ordered by their sibling position.',
   input: z.object({}),
-  output: z.object({ organizations: z.array(organizationSchema) }),
+  output: z.object({ spaces: z.array(spaceSchema) }),
   // Visibility is per row and cannot be expressed as one object permission;
   // the handler filters with the engine's scoring rules (card 12). Anonymous
   // callers cannot reach this route at all: without a session or token there
   // is no tenant context to list (docs/spec/03).
   permission: { action: 'authenticated' },
-  http: { method: 'GET', path: '/api/organizations' },
-  mcp: { tool: 'list_organizations' },
+  http: { method: 'GET', path: '/api/spaces' },
+  mcp: { tool: 'list_spaces' },
   handler: async (ctx) => {
-    const { tenantId } = requireTenantContext(ctx, 'Listing organizations');
-    const { readableOrgIds } = await computeVisibility(ctx, tenantId);
-    if (readableOrgIds.size === 0) {
-      return { organizations: [] };
+    const { tenantId } = requireTenantContext(ctx, 'Listing spaces');
+    const { readableSpaceIds } = await computeVisibility(ctx, tenantId);
+    if (readableSpaceIds.size === 0) {
+      return { spaces: [] };
     }
     const rows = await scoped(ctx.db, tenantId)
-      .selectFrom('organizations')
+      .selectFrom('spaces')
       .select(['id', 'key', 'name', 'description', 'position'])
       .where('deleted_at', 'is', null)
-      .where('id', 'in', [...readableOrgIds])
+      .where('id', 'in', [...readableSpaceIds])
       .orderBy('position')
       .orderBy('id')
       .execute();
-    return { organizations: rows.map(toOrganization) };
+    return { spaces: rows.map(toSpace) };
   },
 });
 
-export const organizationsGetService = defineService({
-  name: 'organizations.get',
-  description:
-    "Reads one organization of the current tenant, including the caller's effective role.",
+export const spacesGetService = defineService({
+  name: 'spaces.get',
+  description: "Reads one space of the current tenant, including the caller's effective role.",
   input: z.object({ id: idSchema }),
-  output: organizationSchema.extend({ role: objectRoleSchema }),
+  output: spaceSchema.extend({ role: objectRoleSchema }),
   permission: {
     action: 'read',
-    object: (input) => ({ type: 'organization', id: input.id }),
+    object: (input) => ({ type: 'space', id: input.id }),
   },
-  http: { method: 'GET', path: '/api/organizations/:id' },
-  mcp: { tool: 'get_organization' },
+  http: { method: 'GET', path: '/api/spaces/:id' },
+  mcp: { tool: 'get_space' },
   handler: async (ctx, { id }) => {
-    const { tenantId } = requireTenantContext(ctx, 'Reading organizations');
-    const organization = await liveOrganizationRow(ctx.db, tenantId, id);
-    if (organization === undefined) {
+    const { tenantId } = requireTenantContext(ctx, 'Reading spaces');
+    const space = await liveSpaceRow(ctx.db, tenantId, id);
+    if (space === undefined) {
       throw new NotFoundError();
     }
     // The checker already resolved and cached this key; no new queries.
-    const role = await effectiveRole(ctx, { type: 'organization', id });
-    return { ...organization, role };
+    const role = await effectiveRole(ctx, { type: 'space', id });
+    return { ...space, role };
   },
 });
 
-export const organizationsUpdateService = defineService({
-  name: 'organizations.update',
-  description: 'Updates the name and/or description of an organization. The key is immutable.',
+export const spacesUpdateService = defineService({
+  name: 'spaces.update',
+  description: 'Updates the name and/or description of an space. The key is immutable.',
   input: z
     .object({
       id: idSchema,
@@ -393,20 +385,20 @@ export const organizationsUpdateService = defineService({
     .refine((input) => input.name !== undefined || input.description !== undefined, {
       message: 'Provide at least one of name or description',
     }),
-  output: organizationSchema,
+  output: spaceSchema,
   permission: {
     action: 'manage',
-    object: (input) => ({ type: 'organization', id: input.id }),
+    object: (input) => ({ type: 'space', id: input.id }),
   },
-  http: { method: 'PATCH', path: '/api/organizations/:id' },
-  mcp: { tool: 'update_organization' },
+  http: { method: 'PATCH', path: '/api/spaces/:id' },
+  mcp: { tool: 'update_space' },
   handler: async (ctx, { id, name, description }) => {
-    const { tenantId } = requireTenantContext(ctx, 'Updating organizations');
+    const { tenantId } = requireTenantContext(ctx, 'Updating spaces');
     // `manage` deliberately passes on soft-deleted rows (engine allowDeleted,
     // needed for the later restore services), so the row check here is what
-    // keeps deleted organizations invisible to this service.
-    const organization = await liveOrganizationRow(ctx.db, tenantId, id);
-    if (organization === undefined) {
+    // keeps deleted spaces invisible to this service.
+    const space = await liveSpaceRow(ctx.db, tenantId, id);
+    if (space === undefined) {
       throw new NotFoundError();
     }
     const patch: {
@@ -421,23 +413,19 @@ export const organizationsUpdateService = defineService({
     if (description !== undefined) {
       patch.description = description;
     }
-    await scoped(ctx.db, tenantId)
-      .updateTable('organizations')
-      .set(patch)
-      .where('id', '=', id)
-      .execute();
+    await scoped(ctx.db, tenantId).updateTable('spaces').set(patch).where('id', '=', id).execute();
     return {
-      ...organization,
-      name: name ?? organization.name,
-      description: description === undefined ? organization.description : description,
+      ...space,
+      name: name ?? space.name,
+      description: description === undefined ? space.description : description,
     };
   },
 });
 
-/** Organization services registered with every instance. */
-export const organizationServices = [
-  organizationsCreateService,
-  organizationsListService,
-  organizationsGetService,
-  organizationsUpdateService,
+/** Space services registered with every instance. */
+export const spaceServices = [
+  spacesCreateService,
+  spacesListService,
+  spacesGetService,
+  spacesUpdateService,
 ];

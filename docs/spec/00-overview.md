@@ -2,6 +2,9 @@
 
 Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/moniki` (public, AGPL-3.0-only license; versions up to 0.2.14 were MIT).
 
+## Terminology
+Spaces = human wiki (tree above the divider); Vaults = LLM wiki (below the divider, spec 13). The human hierarchy is Tenant → Space → Project → Book → Chapter → Page. "Space" replaced the former level name "Organization" (card S1); the tenant is the organization.
+
 ## Requirements
 | # | Requirement |
 |---|---|
@@ -10,7 +13,7 @@ Moniki is a self-hosted wiki that behaves like Confluence. Repository `monswyk/m
 | R3 | Links between all levels and to headings; stable through rename/move; backlinks |
 | R4 | Simple mouse use: drag & drop in tree, editor, tree → editor, file drop |
 | R5 | Full-text search across all levels, filters, quick search `Cmd+K` |
-| R6 | Structure: Tenant → Organization → Project → Book → Chapter → Page; pages in a chapter or directly in a book; sub-pages of any depth |
+| R6 | Structure: Tenant → Space → Project → Book → Chapter → Page; pages in a chapter or directly in a book; sub-pages of any depth |
 | R7 | Product-independent standard SQL (portable SQL rules in 02-data-model). Operation and tests: PostgreSQL ≥ 15. Further databases via additional dialect adapters |
 | R8 | Built-in MCP server exposing every function |
 | R9 | One Node process, target < 250 MB RSS, limit 512 MB under load (20 open editor sessions) |

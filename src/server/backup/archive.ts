@@ -90,10 +90,10 @@ export function buildScopeSubtreeSubs(scope: ResolvedBackupScope): ScopeSubtreeS
       .selectFrom('books')
       .select('books.id')
       .where('books.tenant_id', '=', scope.tenantId);
-    if (scope.type === 'organization') {
+    if (scope.type === 'space') {
       query = query
         .innerJoin('projects', 'projects.id', 'books.project_id')
-        .where('projects.organization_id', '=', scopeId);
+        .where('projects.space_id', '=', scopeId);
     } else if (scope.type === 'project') {
       query = query.where('books.project_id', '=', scopeId);
     } else if (scope.type === 'book') {
@@ -111,20 +111,20 @@ export function buildScopeSubtreeSubs(scope: ResolvedBackupScope): ScopeSubtreeS
 
   const grantObjectSubs = (): ((eb: AnyEb) => AnyQb)[] => {
     const subs: ((eb: AnyEb) => AnyQb)[] = [];
-    if (scope.type === 'organization') {
+    if (scope.type === 'space') {
       subs.push((eb) =>
         eb
-          .selectFrom('organizations')
-          .select('organizations.id')
-          .where('organizations.tenant_id', '=', scope.tenantId)
-          .where('organizations.id', '=', scopeId),
+          .selectFrom('spaces')
+          .select('spaces.id')
+          .where('spaces.tenant_id', '=', scope.tenantId)
+          .where('spaces.id', '=', scopeId),
       );
       subs.push((eb) =>
         eb
           .selectFrom('projects')
           .select('projects.id')
           .where('projects.tenant_id', '=', scope.tenantId)
-          .where('projects.organization_id', '=', scopeId),
+          .where('projects.space_id', '=', scopeId),
       );
     }
     if (scope.type === 'project') {
@@ -153,8 +153,7 @@ export async function* generateBackupArchive(
 ): AsyncGenerator<Buffer, BackupManifest> {
   const { db, storage, scope, createdBy, createdMs } = input;
   const scopeId = scope.id;
-  const nodeScoped =
-    scope.type === 'organization' || scope.type === 'project' || scope.type === 'book';
+  const nodeScoped = scope.type === 'space' || scope.type === 'project' || scope.type === 'book';
   const tenantIds = scope.type === 'instance' ? await listTenantIds(db) : [scope.tenantId ?? ''];
 
   const { bookIdSub, pageIdSub, grantObjectSubs } = buildScopeSubtreeSubs(scope);
@@ -169,16 +168,16 @@ export async function* generateBackupArchive(
     const s = scoped(db, tenantId);
     const all = (): AnyQb => s.selectFrom(table as never);
     switch (table) {
-      case 'organizations':
+      case 'spaces':
         if (scope.type === 'instance' || scope.type === 'tenant') return all;
-        if (scope.type === 'organization') {
-          return () => s.selectFrom('organizations').where('id', '=', scopeId);
+        if (scope.type === 'space') {
+          return () => s.selectFrom('spaces').where('id', '=', scopeId);
         }
         return null;
       case 'projects':
         if (scope.type === 'instance' || scope.type === 'tenant') return all;
-        if (scope.type === 'organization') {
-          return () => s.selectFrom('projects').where('organization_id', '=', scopeId);
+        if (scope.type === 'space') {
+          return () => s.selectFrom('projects').where('space_id', '=', scopeId);
         }
         if (scope.type === 'project') {
           return () => s.selectFrom('projects').where('id', '=', scopeId);
@@ -410,8 +409,8 @@ async function listTenantIds(db: Kysely<Database>): Promise<string[]> {
 }
 
 export const AUTHOR_COLUMNS: ReadonlyArray<readonly [string, string]> = [
-  ['organizations', 'created_by'],
-  ['organizations', 'updated_by'],
+  ['spaces', 'created_by'],
+  ['spaces', 'updated_by'],
   ['projects', 'created_by'],
   ['projects', 'updated_by'],
   ['books', 'created_by'],
@@ -485,10 +484,10 @@ function tableRefFilter(
   const s = scoped(db, tenantId);
   const bookIdSub = (eb: AnyEb): AnyQb => {
     let query = eb.selectFrom('books').select('books.id').where('books.tenant_id', '=', tenantId);
-    if (scope.type === 'organization') {
+    if (scope.type === 'space') {
       query = query
         .innerJoin('projects', 'projects.id', 'books.project_id')
-        .where('projects.organization_id', '=', scopeId);
+        .where('projects.space_id', '=', scopeId);
     } else if (scope.type === 'project') {
       query = query.where('books.project_id', '=', scopeId);
     } else if (scope.type === 'book') {
@@ -503,13 +502,13 @@ function tableRefFilter(
       .where('pages.tenant_id', '=', tenantId)
       .where('pages.book_id', 'in', bookIdSub);
   switch (table) {
-    case 'organizations':
-      return scope.type === 'organization'
-        ? (s.selectFrom('organizations') as AnyQb).where('id', '=', scopeId)
+    case 'spaces':
+      return scope.type === 'space'
+        ? (s.selectFrom('spaces') as AnyQb).where('id', '=', scopeId)
         : null;
     case 'projects':
-      if (scope.type === 'organization') {
-        return (s.selectFrom('projects') as AnyQb).where('organization_id', '=', scopeId);
+      if (scope.type === 'space') {
+        return (s.selectFrom('projects') as AnyQb).where('space_id', '=', scopeId);
       }
       return scope.type === 'project'
         ? (s.selectFrom('projects') as AnyQb).where('id', '=', scopeId)
@@ -530,20 +529,20 @@ function tableRefFilter(
 
 function nodeGrantSubs(scope: ResolvedBackupScope, tenantId: string): ((eb: AnyEb) => AnyQb)[] {
   const subs: ((eb: AnyEb) => AnyQb)[] = [];
-  if (scope.type === 'organization') {
+  if (scope.type === 'space') {
     subs.push((eb) =>
       eb
-        .selectFrom('organizations')
-        .select('organizations.id')
-        .where('organizations.tenant_id', '=', tenantId)
-        .where('organizations.id', '=', scope.id),
+        .selectFrom('spaces')
+        .select('spaces.id')
+        .where('spaces.tenant_id', '=', tenantId)
+        .where('spaces.id', '=', scope.id),
     );
     subs.push((eb) =>
       eb
         .selectFrom('projects')
         .select('projects.id')
         .where('projects.tenant_id', '=', tenantId)
-        .where('projects.organization_id', '=', scopeIdOf(scope)),
+        .where('projects.space_id', '=', scopeIdOf(scope)),
     );
   }
   if (scope.type === 'project') {
@@ -557,10 +556,10 @@ function nodeGrantSubs(scope: ResolvedBackupScope, tenantId: string): ((eb: AnyE
   }
   subs.push((eb) => {
     let query = eb.selectFrom('books').select('books.id').where('books.tenant_id', '=', tenantId);
-    if (scope.type === 'organization') {
+    if (scope.type === 'space') {
       query = query
         .innerJoin('projects', 'projects.id', 'books.project_id')
-        .where('projects.organization_id', '=', scopeIdOf(scope));
+        .where('projects.space_id', '=', scopeIdOf(scope));
     } else if (scope.type === 'project') {
       query = query.where('books.project_id', '=', scopeIdOf(scope));
     } else if (scope.type === 'book') {

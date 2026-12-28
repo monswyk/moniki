@@ -7,7 +7,7 @@
  * rows, and every action re-checks the spec-11 section-6 gate server-side.
  *
  * The picker is deliberately a lightweight tree (spec 10): the current
- * tenant's organizations → projects → books, children loaded lazily on
+ * tenant's spaces → projects → books, children loaded lazily on
  * expand, rows selectable by a single mouse click. Instance admins get the
  * «Entire instance» row on top; the tenant row is selectable for tenant
  * admins; rows without the admin role are visible but inert.
@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, apiUpload } from '../api/client';
-import { useBackupAccess, useBooks, useOrganizations, useProjects } from '../api/queries';
+import { useBackupAccess, useBooks, useSpaces, useProjects } from '../api/queries';
 import type {
   BackupAccessResponse,
   BackupScopeType,
@@ -144,16 +144,16 @@ function TreeRow(props: TreeRowProps) {
   );
 }
 
-/** One organization row with lazily loaded projects and books. */
+/** One space row with lazily loaded projects and books. */
 function OrgRow({
-  orgId,
+  spaceId,
   orgName,
   level,
   access,
   selected,
   onPick,
 }: {
-  orgId: string;
+  spaceId: string;
   orgName: string;
   level: number;
   access: BackupAccessResponse;
@@ -161,8 +161,8 @@ function OrgRow({
   onPick: (scope: PickedScope) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const projects = useProjects(expanded ? orgId : undefined);
-  const selectable = useSelectable(access)('organization', orgId);
+  const projects = useProjects(expanded ? spaceId : undefined);
+  const selectable = useSelectable(access)('space', spaceId);
   return (
     <>
       <TreeRow
@@ -171,11 +171,9 @@ function OrgRow({
         hasChildren
         expanded={expanded}
         selectable={selectable}
-        selected={selected === `organization:${orgId}`}
+        selected={selected === `space:${spaceId}`}
         onToggle={() => setExpanded((open) => !open)}
-        onSelect={() =>
-          onPick({ type: 'organization', id: orgId, path: pickPrefix(access, orgName) })
-        }
+        onSelect={() => onPick({ type: 'space', id: spaceId, path: pickPrefix(access, orgName) })}
       />
       {expanded &&
         projects.data?.map((project) => (
@@ -266,7 +264,7 @@ function BookRow(props: {
 
 function ScopeTree({ access, selected, onPick }: ScopeTreeProps) {
   const { t } = useTranslation();
-  const organizations = useOrganizations();
+  const spaces = useSpaces();
   const tenantName = access.tenant_name ?? '';
   const tenantSelectable = useSelectable(access)('tenant', access.tenant_id);
   return (
@@ -297,11 +295,11 @@ function ScopeTree({ access, selected, onPick }: ScopeTreeProps) {
             onToggle={() => undefined}
             onSelect={() => onPick({ type: 'tenant', id: access.tenant_id, path: [tenantName] })}
           />
-          {organizations.isPending && <p className="backup-hint">{t('common:loading')}</p>}
-          {organizations.data?.map((org) => (
+          {spaces.isPending && <p className="backup-hint">{t('common:loading')}</p>}
+          {spaces.data?.map((org) => (
             <OrgRow
               key={org.id}
-              orgId={org.id}
+              spaceId={org.id}
               orgName={org.name}
               level={2}
               access={access}
@@ -412,7 +410,7 @@ function ExportPanel({ scope }: { scope: PickedScope }) {
 
 const JOB_POLL_MS = 1000;
 
-// i18n-keys: settings:backupExpand settings:backupCollapse settings:backupStage.starting settings:backupStage.validating settings:backupStage.backing_up settings:backupStage.replacing settings:backupStage.finalizing settings:backupStage.done settings:backupEntity.tenants settings:backupEntity.organizations settings:backupEntity.projects settings:backupEntity.books settings:backupEntity.chapters settings:backupEntity.pages settings:backupEntity.page_versions settings:backupEntity.comments settings:backupEntity.attachments settings:backupEntity.users settings:backupEntity.tenant_members settings:backupEntity.groups settings:backupEntity.group_members settings:backupEntity.permissions settings:backupEntity.users_created settings:backupEntity.groups_created
+// i18n-keys: settings:backupExpand settings:backupCollapse settings:backupStage.starting settings:backupStage.validating settings:backupStage.backing_up settings:backupStage.replacing settings:backupStage.finalizing settings:backupStage.done settings:backupEntity.tenants settings:backupEntity.spaces settings:backupEntity.projects settings:backupEntity.books settings:backupEntity.chapters settings:backupEntity.pages settings:backupEntity.page_versions settings:backupEntity.comments settings:backupEntity.attachments settings:backupEntity.users settings:backupEntity.tenant_members settings:backupEntity.groups settings:backupEntity.group_members settings:backupEntity.permissions settings:backupEntity.users_created settings:backupEntity.groups_created
 function entityLabel(key: string, t: (key: string) => string): string {
   return t(`settings:backupEntity.${key}`);
 }
@@ -533,8 +531,8 @@ function RestorePanel({ scope }: { scope: PickedScope }) {
           // content cache so open views refetch (spec 11 section 7 point 7).
           for (const key of [
             'tree',
-            'organizations',
-            'organization',
+            'spaces',
+            'space',
             'projects',
             'project',
             'books',

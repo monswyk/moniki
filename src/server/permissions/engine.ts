@@ -1,10 +1,10 @@
 /**
  * Permission engine (card 11). Resolves the effective role for an object in
- * the hierarchy organization > project > book > (chapter >) page from the
+ * the hierarchy space > project > book > (chapter >) page from the
  * `permissions` grants of the user and their groups, per
  * docs/spec/03-hierarchy-permissions.md:
  *
- * - the most specific level with any grant wins (book > project > organization);
+ * - the most specific level with any grant wins (book > project > space);
  * - among grants on the same level the highest role wins;
  * - `none` on a more specific level restricts;
  * - no grant anywhere → `none`;
@@ -25,8 +25,7 @@ import type { PermissionChecker } from '../services/invoke.js';
 /** Object types `effectiveRole` can resolve (spec 03 hierarchy). An
  * attachment resolves through the page it belongs to (card 21) — attachments
  * have no grants of their own, exactly like chapters and pages. */
-export type RoleObjectType =
-  'organization' | 'project' | 'book' | 'chapter' | 'page' | 'attachment';
+export type RoleObjectType = 'space' | 'project' | 'book' | 'chapter' | 'page' | 'attachment';
 
 /** Object a role is asked for. */
 export interface RoleTarget {
@@ -45,7 +44,7 @@ const ROLE_RANK: Record<ObjectRole, number> = { none: 0, reader: 1, editor: 2, a
 
 /** Specificity of a grant level; higher wins. Chapters and pages have no own
  * grants (spec 03) and never appear here. */
-const LEVEL: Record<PermissionObjectType, number> = { organization: 0, project: 1, book: 2 };
+const LEVEL: Record<PermissionObjectType, number> = { space: 0, project: 1, book: 2 };
 
 /** Minimum effective role required per object-scoped action (spec 03). */
 const MIN_ROLE: Partial<Record<PermissionAction, ObjectRole>> = {
@@ -61,7 +60,7 @@ function higher(a: ObjectRole, b: ObjectRole): ObjectRole {
 
 function isRoleObjectType(type: string): type is RoleObjectType {
   return (
-    type === 'organization' ||
+    type === 'space' ||
     type === 'project' ||
     type === 'book' ||
     type === 'chapter' ||
@@ -70,10 +69,10 @@ function isRoleObjectType(type: string): type is RoleObjectType {
   );
 }
 
-/** Ancestry chain of a target up to its organization, plus the book's public
+/** Ancestry chain of a target up to its space, plus the book's public
  * flag and whether the target or any ancestor is soft-deleted. */
 interface ObjectPath {
-  organizationId: string;
+  spaceId: string;
   projectId: string | null;
   bookId: string | null;
   publicBook: boolean;
@@ -84,7 +83,7 @@ interface ObjectPath {
 
 /** Chain from a book upwards, including the delete state of every level. */
 interface BookChain {
-  organizationId: string;
+  spaceId: string;
   projectId: string;
   bookId: string;
   publicBook: boolean;
@@ -93,7 +92,7 @@ interface BookChain {
 
 type ScopedDb = ReturnType<typeof scoped>;
 
-/** One query per level (target → book → project → organization),
+/** One query per level (target → book → project → space),
  * tenant-filtered through `scoped`. Anything the tenant cannot see — unknown
  * id, foreign tenant, missing tenant context — is `NotFoundError`, never a
  * quieter "none". */
@@ -105,7 +104,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
   }
   const db: ScopedDb = scoped(ctx.db, ctx.tenantId);
 
-  /** Book → project → organization, one query per level. */
+  /** Book → project → space, one query per level. */
   async function fromBook(bookId: string): Promise<BookChain> {
     const book = await db
       .selectFrom('books')
@@ -117,34 +116,34 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
     }
     const project = await db
       .selectFrom('projects')
-      .select(['id', 'organization_id', 'deleted_at'])
+      .select(['id', 'space_id', 'deleted_at'])
       .where('id', '=', book.project_id)
       .executeTakeFirst();
     if (project === undefined) {
       throw notFound();
     }
-    const organization = await db
-      .selectFrom('organizations')
+    const space = await db
+      .selectFrom('spaces')
       .select(['id', 'deleted_at'])
-      .where('id', '=', project.organization_id)
+      .where('id', '=', project.space_id)
       .executeTakeFirst();
-    if (organization === undefined) {
+    if (space === undefined) {
       throw notFound();
     }
     return {
-      organizationId: organization.id,
+      spaceId: space.id,
       projectId: project.id,
       bookId: book.id,
       publicBook: Boolean(book.is_public),
       chainDeleted:
-        book.deleted_at !== null || project.deleted_at !== null || organization.deleted_at !== null,
+        book.deleted_at !== null || project.deleted_at !== null || space.deleted_at !== null,
     };
   }
 
   switch (target.type) {
-    case 'organization': {
+    case 'space': {
       const row = await db
-        .selectFrom('organizations')
+        .selectFrom('spaces')
         .select(['id', 'deleted_at'])
         .where('id', '=', target.id)
         .executeTakeFirst();
@@ -152,7 +151,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         throw notFound();
       }
       return {
-        organizationId: row.id,
+        spaceId: row.id,
         projectId: null,
         bookId: null,
         publicBook: false,
@@ -162,32 +161,32 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
     case 'project': {
       const row = await db
         .selectFrom('projects')
-        .select(['id', 'organization_id', 'deleted_at'])
+        .select(['id', 'space_id', 'deleted_at'])
         .where('id', '=', target.id)
         .executeTakeFirst();
       if (row === undefined) {
         throw notFound();
       }
-      const organization = await db
-        .selectFrom('organizations')
+      const space = await db
+        .selectFrom('spaces')
         .select(['id', 'deleted_at'])
-        .where('id', '=', row.organization_id)
+        .where('id', '=', row.space_id)
         .executeTakeFirst();
-      if (organization === undefined) {
+      if (space === undefined) {
         throw notFound();
       }
       return {
-        organizationId: organization.id,
+        spaceId: space.id,
         projectId: row.id,
         bookId: null,
         publicBook: false,
-        deleted: row.deleted_at !== null || organization.deleted_at !== null,
+        deleted: row.deleted_at !== null || space.deleted_at !== null,
       };
     }
     case 'book': {
       const chain = await fromBook(target.id);
       return {
-        organizationId: chain.organizationId,
+        spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
         publicBook: chain.publicBook,
@@ -205,7 +204,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
       }
       const chain = await fromBook(row.book_id);
       return {
-        organizationId: chain.organizationId,
+        spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
         publicBook: chain.publicBook,
@@ -225,7 +224,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
       }
       const chain = await fromBook(row.book_id);
       return {
-        organizationId: chain.organizationId,
+        spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
         publicBook: chain.publicBook,
@@ -253,7 +252,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
       }
       const chain = await fromBook(page.book_id);
       return {
-        organizationId: chain.organizationId,
+        spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
         publicBook: chain.publicBook,
@@ -314,7 +313,7 @@ async function collectGrants(ctx: ServiceContext, path: ObjectPath): Promise<Gra
   }
   const groupIds = await groupIdsOf(ctx, ctx.user.id);
   const targets: { type: PermissionObjectType; id: string }[] = [
-    { type: 'organization', id: path.organizationId },
+    { type: 'space', id: path.spaceId },
   ];
   if (path.projectId !== null) {
     targets.push({ type: 'project', id: path.projectId });
@@ -424,8 +423,8 @@ export const engineChecker: PermissionChecker = {
  * All book ids of the request's tenant the caller may read (`none` anywhere
  * on the path excludes, public books include). Mirrors `effectiveRole`'s
  * delete semantics: deleted books and books under a deleted project or
- * organization never appear. For later search/tree filtering: a fixed set of
- * queries (books, projects, organizations, group ids, grants) regardless of
+ * space never appear. For later search/tree filtering: a fixed set of
+ * queries (books, projects, spaces, group ids, grants) regardless of
  * how many books exist — no N+1.
  */
 export async function listReadableBookIds(ctx: ServiceContext): Promise<string[]> {
@@ -442,18 +441,18 @@ export async function listReadableBookIds(ctx: ServiceContext): Promise<string[]
     return [];
   }
 
-  // FK guarantees every project's organization exists, so these two flat
+  // FK guarantees every project's space exists, so these two flat
   // reads complete every book's chain; soft-deleted ancestors make the book
   // invisible, same as in resolvePath.
-  const [projects, organizations] = await Promise.all([
-    db.selectFrom('projects').select(['id', 'organization_id', 'deleted_at']).execute(),
-    db.selectFrom('organizations').select(['id', 'deleted_at']).execute(),
+  const [projects, spaces] = await Promise.all([
+    db.selectFrom('projects').select(['id', 'space_id', 'deleted_at']).execute(),
+    db.selectFrom('spaces').select(['id', 'deleted_at']).execute(),
   ]);
-  const liveOrgs = new Set(organizations.filter((o) => o.deleted_at === null).map((o) => o.id));
+  const liveOrgs = new Set(spaces.filter((o) => o.deleted_at === null).map((o) => o.id));
   const liveProjectOrg = new Map(
     projects
-      .filter((p) => p.deleted_at === null && liveOrgs.has(p.organization_id))
-      .map((p) => [p.id, p.organization_id]),
+      .filter((p) => p.deleted_at === null && liveOrgs.has(p.space_id))
+      .map((p) => [p.id, p.space_id]),
   );
 
   // One grants query for all principals of this user; rows are keyed by
@@ -481,9 +480,9 @@ export async function listReadableBookIds(ctx: ServiceContext): Promise<string[]
 
   const readable: string[] = [];
   for (const book of books) {
-    const organizationId = liveProjectOrg.get(book.project_id);
-    if (organizationId === undefined) {
-      continue; // project or organization soft-deleted
+    const spaceId = liveProjectOrg.get(book.project_id);
+    if (spaceId === undefined) {
+      continue; // project or space soft-deleted
     }
     if (tenantAdmin || Boolean(book.is_public)) {
       readable.push(book.id);
@@ -492,7 +491,7 @@ export async function listReadableBookIds(ctx: ServiceContext): Promise<string[]
     const grants: Grant[] = [
       ...(grantsByKey.get(`book:${book.id}`) ?? []),
       ...(grantsByKey.get(`project:${book.project_id}`) ?? []),
-      ...(grantsByKey.get(`organization:${organizationId}`) ?? []),
+      ...(grantsByKey.get(`space:${spaceId}`) ?? []),
     ];
     if (scoreGrants(grants) !== 'none') {
       readable.push(book.id);

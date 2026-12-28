@@ -14,7 +14,7 @@ import { normaliseBpmnDoc } from '../diagrams/bpmn.js';
 import { defineService } from '../define.js';
 import type { ServiceContext } from '../define.js';
 import { NotFoundError, ValidationError } from '../errors.js';
-import { requireTenantContext } from '../hierarchy/organizations.js';
+import { requireTenantContext } from '../hierarchy/spaces.js';
 import { nextPosition } from '../hierarchy/position.js';
 
 /**
@@ -100,7 +100,7 @@ const objectRoleSchema = z.enum(['admin', 'editor', 'reader', 'none']);
 const crumbSchema = z.object({ id: z.string(), title: z.string() });
 
 const breadcrumbSchema = z.object({
-  organization: crumbSchema,
+  space: crumbSchema,
   project: crumbSchema,
   book: crumbSchema,
   chapter: crumbSchema.nullable(),
@@ -542,7 +542,7 @@ export async function publishPageCore(
 export const pagesGetService = defineService({
   name: 'pages.get',
   description:
-    "Reads one page: structure, published content, breadcrumb (organization, project, book, chapter, parent pages) and the caller's role. Drafts are visible to editors only — readers get 404 on them.",
+    "Reads one page: structure, published content, breadcrumb (space, project, book, chapter, parent pages) and the caller's role. Drafts are visible to editors only — readers get 404 on them.",
   input: z.object({ id: idSchema }),
   output: pageSchema.extend({
     contentJson: z.string().nullable(),
@@ -594,20 +594,20 @@ export const pagesGetService = defineService({
     }
     const project = await db
       .selectFrom('projects')
-      .select(['id', 'organization_id', 'name'])
+      .select(['id', 'space_id', 'name'])
       .where('id', '=', book.project_id)
       .where('deleted_at', 'is', null)
       .executeTakeFirst();
     if (project === undefined) {
       throw new NotFoundError();
     }
-    const organization = await db
-      .selectFrom('organizations')
+    const space = await db
+      .selectFrom('spaces')
       .select(['id', 'name'])
-      .where('id', '=', project.organization_id)
+      .where('id', '=', project.space_id)
       .where('deleted_at', 'is', null)
       .executeTakeFirst();
-    if (organization === undefined) {
+    if (space === undefined) {
       throw new NotFoundError();
     }
     let chapter: { id: string; title: string } | null = null;
@@ -680,7 +680,7 @@ export const pagesGetService = defineService({
       hasUnpublishedChanges,
       role,
       breadcrumb: {
-        organization: { id: organization.id, title: organization.name },
+        space: { id: space.id, title: space.name },
         project: { id: project.id, title: project.name },
         book: { id: book.id, title: book.name },
         chapter,

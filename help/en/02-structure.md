@@ -2,7 +2,7 @@
 
 ## The levels
 
-Moniki organises content in fixed levels: tenant, organisation, project, book, chapter, page and page-within-page. Books can also sit directly under a tenant. Every level appears in the navigation tree, so you always see the whole structure of your tenant.
+Moniki organises content in fixed levels: tenant, space, project, book, chapter, page and page-within-page. Books can also sit directly under a tenant. Every level appears in the navigation tree, so you always see the whole structure of your tenant.
 
 ## The navigation tree
 
@@ -10,7 +10,7 @@ The tree is visible on every page of your tenant. Rows expand and collapse, and 
 
 ## Creating something
 
-Hover a row and click the `+` that appears. When several types are allowed, a small popover offers them as icons. A new row appears in place with the name ready to edit: press Enter (or click away) to save, Esc to discard. The header of the tree has a `+` for a new organisation. Names are the only thing you enter; addresses are generated from them.
+Hover a row and click the `+` that appears. When several types are allowed, a small popover offers them as icons. A new row appears in place with the name ready to edit: press Enter (or click away) to save, Esc to discard. The header of the tree has a `+` for a new space. Names are the only thing you enter; addresses are generated from them.
 
 ## Renaming
 
@@ -31,4 +31,4 @@ Open the row menu (right-click or the `...` on the row), choose Delete and confi
 
 ## Overview pages
 
-Opening an organisation, project, book or chapter shows its contents as a list or tiles. These overviews are navigation only — you create and move things in the tree, not in the overview.
+Opening an space, project, book or chapter shows its contents as a list or tiles. These overviews are navigation only — you create and move things in the tree, not in the overview.

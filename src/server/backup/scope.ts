@@ -23,10 +23,8 @@ export interface ResolvedBackupScope {
   tenantId: string | null;
 }
 
-export function isNodeScopeType(
-  type: BackupScopeType,
-): type is 'organization' | 'project' | 'book' {
-  return type === 'organization' || type === 'project' || type === 'book';
+export function isNodeScopeType(type: BackupScopeType): type is 'space' | 'project' | 'book' {
+  return type === 'space' || type === 'project' || type === 'book';
 }
 
 /**
@@ -93,7 +91,7 @@ interface NodeRow {
   name: string;
   tenant_id: string;
   project_id?: string;
-  organization_id?: string;
+  space_id?: string;
 }
 
 /**
@@ -104,22 +102,22 @@ interface NodeRow {
  */
 async function loadNodeRow(
   ctx: ServiceContext,
-  type: 'organization' | 'project' | 'book',
+  type: 'space' | 'project' | 'book',
   scopeId: string,
   instanceAdmin: boolean,
 ): Promise<NodeRow | undefined> {
   if (ctx.tenantId === null && !instanceAdmin) {
     return undefined;
   }
-  if (type === 'organization') {
+  if (type === 'space') {
     return instanceAdmin
       ? await ctx.db
-          .selectFrom('organizations')
+          .selectFrom('spaces')
           .select(['id', 'name', 'tenant_id'])
           .where('id', '=', scopeId)
           .executeTakeFirst()
       : await scoped(ctx.db, ctx.tenantId!)
-          .selectFrom('organizations')
+          .selectFrom('spaces')
           .select(['id', 'name', 'tenant_id'])
           .where('id', '=', scopeId)
           .executeTakeFirst();
@@ -128,12 +126,12 @@ async function loadNodeRow(
     return instanceAdmin
       ? await ctx.db
           .selectFrom('projects')
-          .select(['id', 'name', 'tenant_id', 'organization_id'])
+          .select(['id', 'name', 'tenant_id', 'space_id'])
           .where('id', '=', scopeId)
           .executeTakeFirst()
       : await scoped(ctx.db, ctx.tenantId!)
           .selectFrom('projects')
-          .select(['id', 'name', 'tenant_id', 'organization_id'])
+          .select(['id', 'name', 'tenant_id', 'space_id'])
           .where('id', '=', scopeId)
           .executeTakeFirst();
   }
@@ -152,13 +150,13 @@ async function loadNodeRow(
 
 /**
  * Ancestors of the node from the root down to its parent (never the node
- * itself): organization -> [tenant], project -> [tenant, organization],
- * book -> [tenant, organization, project].
+ * itself): space -> [tenant], project -> [tenant, space],
+ * book -> [tenant, space, project].
  */
 async function buildScopePath(
   ctx: ServiceContext,
   tenantId: string,
-  type: 'organization' | 'project' | 'book',
+  type: 'space' | 'project' | 'book',
   node: NodeRow,
 ): Promise<BackupScopePathItem[]> {
   const tenant = await ctx.db
@@ -170,28 +168,28 @@ async function buildScopePath(
     throw new NotFoundError(`Tenant "${tenantId}" not found`);
   }
   const path: BackupScopePathItem[] = [{ type: 'tenant', id: tenant.id, name: tenant.name }];
-  if (type === 'organization') {
+  if (type === 'space') {
     return path;
   }
   const s = scoped(ctx.db, tenantId);
   const projectId = type === 'project' ? (node.id as string) : (node.project_id as string);
   const project = await s
     .selectFrom('projects')
-    .select(['id', 'name', 'organization_id'])
+    .select(['id', 'name', 'space_id'])
     .where('id', '=', projectId)
     .executeTakeFirst();
   if (project === undefined) {
     throw new NotFoundError(`Project "${projectId}" not found`);
   }
-  const organization = await s
-    .selectFrom('organizations')
+  const space = await s
+    .selectFrom('spaces')
     .select(['id', 'name'])
-    .where('id', '=', project.organization_id)
+    .where('id', '=', project.space_id)
     .executeTakeFirst();
-  if (organization === undefined) {
-    throw new NotFoundError(`Organization "${project.organization_id}" not found`);
+  if (space === undefined) {
+    throw new NotFoundError(`Space "${project.space_id}" not found`);
   }
-  path.push({ type: 'organization', id: organization.id, name: organization.name });
+  path.push({ type: 'space', id: space.id, name: space.name });
   if (type === 'book') {
     path.push({ type: 'project', id: project.id, name: project.name });
   }

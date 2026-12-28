@@ -30,7 +30,7 @@
       "type": ["string", "null"],
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     },
-    "organization_id": {
+    "space_id": {
       "type": "string",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     },
@@ -53,14 +53,5 @@
       "format": "date-time"
     }
   },
-  "required": [
-    "id",
-    "tenant_id",
-    "created_at",
-    "updated_at",
-    "organization_id",
-    "key",
-    "name",
-    "position"
-  ]
+  "required": ["id", "tenant_id", "created_at", "updated_at", "space_id", "key", "name", "position"]
 }

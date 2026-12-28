@@ -33,7 +33,7 @@ import { createBackupWorld, T0, type BackupWorld } from './fixtures.js';
 
 const FINGERPRINT_TABLES = [
   'tenants',
-  'organizations',
+  'spaces',
   'projects',
   'books',
   'chapters',

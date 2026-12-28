@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://moniki.example/schema/backup/organizations.schema.json",
-  "title": "Moniki backup entity line: organizations",
-  "description": "One NDJSON line of data/organizations.ndjson (table `organizations`, docs/spec/11-backup-restore.md). ",
+  "$id": "https://moniki.example/schema/backup/spaces.schema.json",
+  "title": "Moniki backup entity line: spaces",
+  "description": "One NDJSON line of data/spaces.ndjson (table `spaces`, docs/spec/11-backup-restore.md). ",
   "type": "object",
   "additionalProperties": false,
   "properties": {
