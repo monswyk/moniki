@@ -254,6 +254,9 @@ export const pageGetContentService = defineService({
       return { type: 'page', id: input.id };
     },
   },
+  // MCP-only variant without an HTTP binding: reads the page content and
+  // changes nothing, so it is explicitly classified read-only (card F4).
+  readOnly: true,
   mcp: { tool: 'get_page' },
   handler: async (ctx, { id }) => {
     const { tenantId } = requireTenantContext(ctx, 'Reading page content');

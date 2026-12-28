@@ -23,7 +23,7 @@ All tenant data tables: `id`, `tenant_id`, `created_at`, `updated_at`, `created_
 | `groups` | `name` |
 | `group_members` | `group_id`, `user_id` |
 | `permissions` | `object_type` (organization/project/book), `object_id`, `principal_type` (user/group), `principal_id`, `role` (admin/editor/reader/none) |
-| `api_tokens` | `user_id`, `name`, `token_hash`, `last_used_at`, `expires_at` |
+| `api_tokens` | `user_id`, `name`, `token_hash`, `last_used_at`, `expires_at`, `access` (read/full) |
 | `oauth_clients`, `oauth_codes`, `oauth_tokens` | MCP OAuth (phase 4) |
 | `organizations` | `key`, `name`, `description`, `position`, `deleted_at` |
 | `projects` | `organization_id`, `key`, `name`, `description`, `position`, `deleted_at` |

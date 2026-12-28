@@ -26,6 +26,6 @@ Valid move targets: organization → (none, reorder only); project → organizat
 
 ## Authentication
 - Local users, password hash Argon2id. Sessions stored in DB (`sessions`), cookie `moniki_session` (httpOnly, sameSite=lax, secure if BASE_URL is https).
-- API tokens for MCP/REST: random 32 bytes, shown once, stored as SHA-256 hash; bound to user and tenant.
+- API tokens for MCP/REST: random 32 bytes, shown once, stored as SHA-256 hash; bound to user and tenant. Each token carries an access level `read` | `full` (default `full`); a `read` token can never change data whatever the roles of its owner (06 "Token access").
 - OIDC: later, not in MVP.
 - Login rate limit: 10 failed attempts per IP and 15 minutes.

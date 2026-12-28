@@ -1,3 +1,4 @@
+import { requireWriteAccess } from './access.js';
 import type { PermissionAction, PermissionObjectRef, ServiceContext } from './define.js';
 import type { ServiceRegistry } from './registry.js';
 import {
@@ -64,6 +65,12 @@ export function createInvoker(registry: ServiceRegistry, deps: InvokeDeps = {}):
     if (!def) {
       throw new NotFoundError(`Unknown service "${name}"`);
     }
+
+    // Read tokens never change data (card F4): checked here, once, before
+    // validation, permissions and the handler — every transport that goes
+    // through the invoker (REST, MCP) inherits it whatever role the token's
+    // owner holds.
+    requireWriteAccess(ctx, def);
 
     const parsedInput = def.input.safeParse(rawInput);
     if (!parsedInput.success) {

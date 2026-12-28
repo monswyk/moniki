@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import { scoped } from '../db/repositories/scoped.js';
-import type { Database } from '../db/schema.js';
+import type { ApiTokenAccess, Database } from '../db/schema.js';
 import { newId, nowMs as currentNowMs } from '../db/util.js';
 
 /** Every API token starts with this prefix so leaks are recognisable. */
@@ -53,6 +53,8 @@ export interface ApiTokenRecord {
   /** Absolute epoch-ms expiry; null means the token never expires. */
   expiresAt: number | null;
   lastUsedAt: number | null;
+  /** Access level (card F4): a `read` token can never change data. */
+  access: ApiTokenAccess;
 }
 
 function toApiTokenRecord(row: {
@@ -62,6 +64,7 @@ function toApiTokenRecord(row: {
   name: string;
   expires_at: number | string | null;
   last_used_at: number | string | null;
+  access: string;
 }): ApiTokenRecord {
   return {
     id: row.id,
@@ -70,6 +73,7 @@ function toApiTokenRecord(row: {
     name: row.name,
     expiresAt: row.expires_at === null ? null : Number(row.expires_at),
     lastUsedAt: row.last_used_at === null ? null : Number(row.last_used_at),
+    access: row.access === 'read' ? 'read' : 'full',
   };
 }
 
@@ -81,6 +85,8 @@ export interface CreateApiTokenInput {
   name: string;
   /** Absolute epoch-ms expiry; null for a token without expiry. */
   expiresAt: number | null;
+  /** Access level; omitted means `full` (card F4: API compatibility). */
+  access?: ApiTokenAccess;
   nowMs?: number;
 }
 
@@ -100,6 +106,7 @@ export async function createApiToken(
       name: input.name,
       token_hash: hashApiToken(token),
       expires_at: input.expiresAt,
+      access: input.access ?? 'full',
       created_at: created,
       updated_at: created,
     })
@@ -118,7 +125,7 @@ export async function findApiTokenByHash(
 ): Promise<ApiTokenRecord | null> {
   const row = await db
     .selectFrom('api_tokens')
-    .select(['id', 'tenant_id', 'user_id', 'name', 'expires_at', 'last_used_at'])
+    .select(['id', 'tenant_id', 'user_id', 'name', 'expires_at', 'last_used_at', 'access'])
     .where('token_hash', '=', tokenHash)
     .executeTakeFirst();
   return row ? toApiTokenRecord(row) : null;

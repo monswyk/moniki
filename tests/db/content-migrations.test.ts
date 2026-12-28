@@ -274,6 +274,7 @@ describe('migration 0002_content up/down', () => {
       '0007_restore_jobs',
       '0008_instance_settings',
       '0009_user_locale_nullable',
+      '0010_api_token_access',
     ]);
     const tables = await tableNames(db);
     for (const table of CONTENT_TABLES) {
@@ -284,10 +285,11 @@ describe('migration 0002_content up/down', () => {
       expect(indexes).toContain(index);
     }
 
-    // Down 0009 through 0002: identity tables survive.
+    // Down 0010 through 0002: identity tables survive.
     const down = await createMigrator(db, handle.schemaName).migrateTo('0001_identity');
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.migrationName)).toEqual([
+      '0010_api_token_access',
       '0009_user_locale_nullable',
       '0008_instance_settings',
       '0007_restore_jobs',
@@ -315,6 +317,7 @@ describe('migration 0002_content up/down', () => {
       '0007_restore_jobs',
       '0008_instance_settings',
       '0009_user_locale_nullable',
+      '0010_api_token_access',
     ]);
     const afterUp = await tableNames(db);
     for (const table of CONTENT_TABLES) {

@@ -38,6 +38,7 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
     ip: '127.0.0.1',
     sessionId: null,
     tokenName: null,
+    tokenAccess: null,
     setCookie: null,
     runtime: {
       storage: {

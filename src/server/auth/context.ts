@@ -48,6 +48,7 @@ export function createAuthContextBuilder(db: Kysely<Database>): BuildContext {
       ip: request.ip,
       sessionId: null,
       tokenName: null,
+      tokenAccess: null,
       setCookie: null,
     };
 
@@ -195,6 +196,7 @@ async function tokenContext(
     ip: request.ip,
     sessionId: null,
     tokenName: token.name,
+    tokenAccess: token.access,
     setCookie: null,
   };
 }

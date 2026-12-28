@@ -582,4 +582,34 @@ describe('server-side live documents (card 23b)', () => {
       'Erste-Seite',
     );
   }, 60_000);
+
+  it('a read-only token gets a readOnly connection and cannot change the document (card F4)', async () => {
+    const world = await openWorld();
+    const response = await world.app.inject({
+      method: 'POST',
+      url: '/api/tokens',
+      payload: { name: 'ro', access: 'read' },
+      headers: { cookie: world.cookie },
+    });
+    expect(response.statusCode).toBe(200);
+    const readToken = (response.json() as { token: string }).token;
+
+    const readClient = connect(world.port, `page:${world.pageId}`, { token: readToken });
+    await synced(readClient.provider);
+    // The connection really joined the live document (authentication and
+    // sync worked) before the write attempt.
+    expect(fragmentText(readClient.document)).toContain('Start');
+
+    appendParagraph(readClient.document, 'Restricted');
+    // Give the server time to prove it accepted anything.
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+
+    // A fresh connection sees the untouched server state.
+    const fresh = connect(world.port, `page:${world.pageId}`, { token: world.token });
+    await synced(fresh.provider);
+    expect(fragmentText(fresh.document)).toContain('Start');
+    expect(fragmentText(fresh.document)).not.toContain('Restricted');
+
+    await world.handle.destroy();
+  }, 30_000);
 });

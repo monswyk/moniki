@@ -49,6 +49,8 @@ const tokenSummarySchema = z.object({
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime().nullable(),
   expiresAt: z.iso.datetime().nullable(),
+  /** Access level (card F4): `read` tokens can never change data. */
+  access: z.enum(['read', 'full']),
 });
 
 /** The raw token appears only in this one response; list and every other
@@ -60,18 +62,22 @@ export const tokenCreateService = defineService({
     name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
     /** Whole days of validity (1–3650); omitted means the token never expires. */
     expiresInDays: z.number().int().min(1).max(3650).optional(),
+    /** Access level (card F4); omitted means `full` so existing callers keep
+     * their unrestricted tokens. A `read` token can never change data. */
+    access: z.enum(['read', 'full']).optional(),
   }),
   output: z.object({
     id: z.string(),
     name: z.string(),
     token: z.string(),
     expiresAt: z.iso.datetime().nullable(),
+    access: z.enum(['read', 'full']),
   }),
   permission: { action: 'authenticated' },
   http: { method: 'POST', path: '/api/tokens' },
   mcp: false,
   mcpReason: 'tokens must not create tokens',
-  handler: async (ctx, { name, expiresInDays }) => {
+  handler: async (ctx, { name, expiresInDays, access }) => {
     const { userId, tenantId } = requireTenantUser(ctx);
     if (ctx.tokenName !== null) {
       // Escalation guard: a bearer token must never mint further tokens.
@@ -84,6 +90,7 @@ export const tokenCreateService = defineService({
       tenantId,
       name,
       expiresAt,
+      access: access ?? 'full',
       nowMs: created,
     });
     return {
@@ -91,6 +98,7 @@ export const tokenCreateService = defineService({
       name,
       token: result.token,
       expiresAt: isoOrNull(result.expiresAt),
+      access: access ?? 'full',
     };
   },
 });
@@ -122,6 +130,7 @@ export const tokenListService = defineService({
         'api_tokens.created_at',
         'api_tokens.last_used_at',
         'api_tokens.expires_at',
+        'api_tokens.access',
         'api_tokens.user_id as owner_id',
         'users.name as owner_name',
       ])
@@ -139,6 +148,7 @@ export const tokenListService = defineService({
         createdAt: isoOrNull(Number(row.created_at))!,
         lastUsedAt: isoOrNull(row.last_used_at === null ? null : Number(row.last_used_at)),
         expiresAt: isoOrNull(row.expires_at === null ? null : Number(row.expires_at)),
+        access: row.access === 'read' ? ('read' as const) : ('full' as const),
       })),
     };
   },

@@ -306,6 +306,9 @@ export const diagramsListService = defineService({
       return { type: 'page', id: input.page_id };
     },
   },
+  // MCP-only variant without an HTTP binding: reads diagram blocks and
+  // changes nothing, so it is explicitly classified read-only (card F4).
+  readOnly: true,
   mcp: { tool: 'list_diagrams' },
   handler: async (ctx, { page_id }) => {
     const { doc } = await readVisibleDoc(ctx, page_id);
@@ -334,6 +337,9 @@ export const diagramsGetService = defineService({
       return { type: 'page', id: input.page_id };
     },
   },
+  // MCP-only variant without an HTTP binding: reads diagram blocks and
+  // changes nothing, so it is explicitly classified read-only (card F4).
+  readOnly: true,
   mcp: { tool: 'get_diagram' },
   handler: async (ctx, { page_id, block_id }) => {
     const { doc, version } = await readVisibleDoc(ctx, page_id);

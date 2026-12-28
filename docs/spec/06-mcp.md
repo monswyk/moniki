@@ -13,8 +13,10 @@
 - OAuth 2.1 (phase 4) for Claude.ai custom connectors: authorization server metadata (RFC 8414), protected resource metadata (RFC 9728), dynamic client registration (RFC 7591), authorization code + PKCE (S256), consent page, access + refresh tokens. Static headers are not compatible with Claude connectors.
 
 ## Token access
-- Every API token carries an access level: `read` | `full`. The level is chosen when the token is created; existing tokens are `full`.
-- A `read` token can call only services that do not change data, and this applies the same way on REST, `/mcp` and `/collab`. A write attempt with a `read` token answers the same 403 as a missing permission; nothing is executed.
+- Every API token carries an access level: `read` | `full`. The level is chosen when the token is created (`access` field of `tokens.create`, omitted means `full` for API compatibility); existing tokens are `full`.
+- Whether a service changes data is classified centrally: HTTP GET reads, anything else — including services without an HTTP binding — changes. Services that only read although their method is not GET or they have no HTTP binding at all are marked read-only explicitly: `diagrams.validate`, `backup.validate_restore`, `speech.transcribe`, and the MCP-only readers `pages.getContent`, `diagrams.listOnPage`, `diagrams.getOnPage`; a GET that writes is a bug the registry audit reports.
+- A `read` token can invoke only services that do not change data — enforced once in the invoker, whatever roles the token's owner holds. A write attempt on REST or `/mcp` answers 403 with machine code `token_read_only` and nothing is executed. On `/collab` a connection made with a `read` token is always read-only on the server side.
+- `tools/list` shows a `read` token only the reading tools; a directly called changing tool still answers `token_read_only`.
 
 ## Settings page
 - The settings page "MCP and API" (screens `Mcp.dc.html` / `McpLight.dc.html`, approved 27.12.2026) replaces the former "API tokens" page; it shows the tenant switch, the tokens and the client connection.

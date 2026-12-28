@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { serviceChangesData } from '../services/access.js';
 import type { AnyServiceDefinition } from '../services/define.js';
 import type { ServiceRegistry } from '../services/registry.js';
 import { mcpFileInputAdapters, type McpFileInputAdapter } from './file-input.js';
@@ -21,6 +22,10 @@ export interface McpToolDefinition {
    * the call embeds the bytes as an MCP resource up to the size cap
    * (card D3 point 3). */
   stream: boolean;
+  /** Central classification (card F4): calling this tool changes data.
+   * `tools/list` hides such tools from a read token; a direct call still
+   * reaches the invoker, which answers `token_read_only`. */
+  changesData: boolean;
   /** Converts MCP file-input JSON into the service's multipart shape;
    * null when the service takes its file form natively (attachments and
    * fonts accept `contentBase64` in their own input schema). */
@@ -44,14 +49,15 @@ function inputJsonSchema(input: z.ZodType<unknown>): Tool['inputSchema'] {
 }
 
 /**
- * Tool annotations derived mechanically from the HTTP method (the action is
- * only a fallback for services without an HTTP binding): GET is read-only,
- * DELETE is destructive. Both hints are always set explicitly because the
- * MCP default for `destructiveHint` is `true` — omitting it would brand
- * every writing tool destructive.
+ * Tool annotations derived from the central data-change classification
+ * (card F4 — the same `serviceChangesData` that gates read tokens): a tool
+ * is read-only exactly when invoking it changes no data. DELETE is
+ * destructive. Both hints are always set explicitly because the MCP default
+ * for `destructiveHint` is `true` — omitting it would brand every writing
+ * tool destructive.
  */
 function toolAnnotations(def: AnyServiceDefinition): McpToolDefinition['annotations'] {
-  const readOnly = def.http ? def.http.method === 'GET' : def.permission.action === 'read';
+  const readOnly = !serviceChangesData(def);
   return { readOnlyHint: readOnly, destructiveHint: def.http?.method === 'DELETE' };
 }
 
@@ -74,6 +80,7 @@ export function buildToolDefinitions(registry: ServiceRegistry): McpToolDefiniti
       annotations: toolAnnotations(def),
       service: def.name,
       stream: def.http?.stream === true,
+      changesData: serviceChangesData(def),
       fileInput,
     });
   }

@@ -523,6 +523,7 @@ export async function createBackupWorld(db: Kysely<Database>): Promise<BackupWor
       token_hash: '0'.repeat(64),
       last_used_at: null,
       expires_at: null,
+      access: 'full',
       created_at: T0,
       updated_at: T0,
     })

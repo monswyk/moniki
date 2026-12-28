@@ -14,7 +14,9 @@
  * `token`), so sessions and tokens behave exactly like on the REST API.
  * Rights come from the permission engine (card 11): editor/admin get a
  * read-write connection, reader a `readOnly` one, everyone else is rejected
- * with the generic reason the protocol sends — never with details.
+ * with the generic reason the protocol sends — never with details. A
+ * connection authenticated with a `read` API token is always `readOnly`,
+ * whatever role its owner holds (card F4).
  *
  * Persistence is the `page_collab_state.ydoc` blob (card 05): the document
  * is loaded with `Y.applyUpdate` from that row, or seeded from
@@ -207,12 +209,14 @@ export function registerCollab<Logger extends FastifyBaseLogger>(
         throw reject('page not in tenant or deleted');
       }
       const role = await effectiveRole(ctx as ServiceContext, { type: 'page', id: pageId });
-      if (role === 'editor' || role === 'admin') {
-        // read-write connection, nothing to change
-      } else if (role === 'reader') {
-        payload.connectionConfig.readOnly = true;
-      } else {
+      if (role !== 'editor' && role !== 'admin' && role !== 'reader') {
         throw reject('no access to page');
+      }
+      // Read-only connections (card F4): the `reader` role per permission,
+      // and every connection authenticated with a `read` API token — on the
+      // server side, so no client can turn it into a writer.
+      if (role === 'reader' || ctx.tokenAccess === 'read') {
+        payload.connectionConfig.readOnly = true;
       }
       return { tenantId: ctx.tenantId, userId: ctx.user.id, pageId };
     },

@@ -56,8 +56,11 @@ is not accepted. Generic client configuration (`mcp.json`-style, Claude Desktop 
 ```
 
 The endpoint is stateless and answers JSON responses; only POST is served. Tool calls run with
-the permissions of the token's user and tenant — the same checks as the web UI applies.
-`MCP_ENABLED=false` switches the endpoint off entirely (every request answers 404). A single
+the permissions of the token's user and tenant — the same checks as the web UI applies. API
+tokens carry an access level (`read` | `full`): a read-only token can use only tools and
+endpoints that change nothing, changing attempts answer `token_read_only`, and changing tools
+are not even listed for it. `MCP_ENABLED=false` switches the endpoint off entirely (every
+request answers 404). A single
 tenant can additionally turn MCP off with the `mcpEnabled` setting (default true); while it is
 off, `/mcp` answers 403 for that tenant's tokens and a tenant admin re-enables it through the
 `update_tenant_settings` tool or the settings API.

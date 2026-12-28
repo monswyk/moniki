@@ -42,6 +42,9 @@ export const diagramsValidateService = defineService({
   // object participates.
   permission: { action: 'authenticated' },
   http: { method: 'POST', path: '/api/diagrams/validate' },
+  // Only reads (card F4): validates without storing anything, so a read
+  // token may call it despite the POST.
+  readOnly: true,
   mcp: { tool: 'validate_diagram' },
   handler: async (_ctx, { type, source }) => {
     const normalise = type === 'bpmn' ? normaliseBpmn : normaliseMermaid;

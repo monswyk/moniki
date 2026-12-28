@@ -115,6 +115,8 @@ describe('api token storage', () => {
       name: 'ci',
       expiresAt: null,
       lastUsedAt: null,
+      // Card F4: tokens minted without an explicit level are `full`.
+      access: 'full',
     });
     expect(await findApiTokenByHash(db, hashApiToken('mk_never-minted'))).toBeNull();
 

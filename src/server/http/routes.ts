@@ -83,6 +83,8 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('auth:invalidToken');
     case 'session_required':
       return t('auth:sessionRequired');
+    case 'token_read_only':
+      return t('errors:tokenReadOnly');
     case 'too_many_requests':
       return t('errors:tooManyAttempts');
     case 'password_mismatch':

@@ -376,12 +376,14 @@ describe('API tokens over HTTP', () => {
         ownerName: string;
         createdAt: string;
         lastUsedAt: string | null;
+        access: 'read' | 'full';
         expiresAt: string | null;
       }[];
     };
     expect(body.tokens.map((t) => t.name).sort()).toEqual(['busy', 'idle']);
     for (const item of body.tokens) {
       expect(Object.keys(item).sort()).toEqual([
+        'access',
         'createdAt',
         'expiresAt',
         'id',
@@ -390,6 +392,8 @@ describe('API tokens over HTTP', () => {
         'ownerId',
         'ownerName',
       ]);
+      // Card F4: every summary carries its access level.
+      expect(item.access).toBe('full');
       // Card E1: the join names the owner — here always the caller herself.
       expect(item.ownerId).toBe(userId);
       expect(item.ownerName).toBe('Test User');

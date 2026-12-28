@@ -89,6 +89,10 @@ export interface PermissionsTable extends CommonColumns {
   role: ObjectRole;
 }
 
+/** Access level of an API token (card F4): `read` tokens can never change
+ * data whatever the role of their owner; `full` tokens behave as before. */
+export type ApiTokenAccess = 'read' | 'full';
+
 export interface ApiTokensTable extends CommonColumns {
   user_id: string;
   name: string;
@@ -96,6 +100,7 @@ export interface ApiTokensTable extends CommonColumns {
   token_hash: string;
   last_used_at: Nullable<number>;
   expires_at: Nullable<number>;
+  access: ApiTokenAccess;
 }
 
 /** Publication state of a page (docs/spec/02-data-model.md). */

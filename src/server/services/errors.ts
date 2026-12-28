@@ -14,6 +14,7 @@ export type ServiceErrorCode =
   | 'invalid_credentials'
   | 'invalid_token'
   | 'session_required'
+  | 'token_read_only'
   | 'too_many_requests'
   | 'password_mismatch'
   | 'last_admin'
@@ -96,6 +97,15 @@ export class InvalidTokenError extends ServiceError {
 export class SessionRequiredError extends ServiceError {
   constructor(message = 'A signed-in session is required') {
     super(message, 403, 'session_required');
+  }
+}
+
+/** A `read` API token invoked a service that changes data (HTTP 403,
+ * card F4). The refusal is about the token's access level, not the caller's
+ * role — it fires whatever role the token's owner holds. */
+export class TokenReadOnlyError extends ServiceError {
+  constructor(message = 'This API token is read-only') {
+    super(message, 403, 'token_read_only');
   }
 }
 

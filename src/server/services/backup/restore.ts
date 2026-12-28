@@ -258,6 +258,9 @@ export const backupValidateRestoreService = defineService({
   output: validateOutput,
   permission: { action: 'authenticated' },
   http: { method: 'POST', path: '/api/backup/validate', multipart: true, multipartToTemp: true },
+  // Only reads (card F4): staging a temp upload changes no data — the code
+  // above documents it as strictly read-only — so a read token may call it.
+  readOnly: true,
   mcp: { tool: 'validate_restore' },
   handler: async (ctx, input) => {
     requireUser(ctx);

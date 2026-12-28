@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
 import type { StorageAdapter } from '../storage/types.js';
-import type { Database, ObjectRole, TenantRole } from '../db/schema.js';
+import type { Database, ApiTokenAccess, ObjectRole, TenantRole } from '../db/schema.js';
 
 /** Object a permission check is scoped to (spec 01, service layer example). */
 export interface PermissionObjectRef {
@@ -115,6 +115,10 @@ export interface ServiceContext {
    * for session-cookie and non-HTTP calls. Later cards derive the page
    * version source "mcp" from it. */
   tokenName: string | null;
+  /** Access level of the API token that authenticated this request (card F4);
+   * null for session-cookie and non-HTTP calls. A `read` token can never
+   * invoke a service that changes data — enforced centrally in the invoker. */
+  tokenAccess: ApiTokenAccess | null;
   /** Storage adapter, upload cap and public URL; injected by the transport
    * layer (HTTP routes today, the MCP server when it lands). */
   runtime: ServiceRuntime;
@@ -180,6 +184,14 @@ export interface ServiceDefinition<TInput = unknown, TOutput = unknown> {
   output: z.ZodType<TOutput>;
   permission: PermissionDef<TInput>;
   http?: HttpBinding;
+  /** Central data-change classification (card F4): does invoking this
+   * service change data? The default is derived — HTTP GET reads, anything
+   * else (including a service without an HTTP binding) changes. A service
+   * whose method is not GET but which only reads (validation, search) sets
+   * `readOnly: true` explicitly. `readOnly: false` on a GET service declares
+   * a GET that writes — legal to keep read tokens out, but the registry
+   * audit reports it as a bug. See `serviceChangesData`. */
+  readOnly?: boolean;
   /** `false` requires `mcpReason`; the MCP coverage test enforces the decision. */
   mcp: McpBinding | false;
   mcpReason?: string;
@@ -197,6 +209,7 @@ export interface ServiceSpec<I extends z.ZodType, O extends z.ZodType> {
   output: O;
   permission: PermissionDef<z.infer<I>>;
   http?: HttpBinding;
+  readOnly?: boolean;
   mcp: McpBinding | false;
   mcpReason?: string;
   handler: (ctx: ServiceContext, input: z.infer<I>) => z.infer<O> | Promise<z.infer<O>>;
@@ -226,6 +239,7 @@ export function defineService<I extends z.ZodType, O extends z.ZodType>(
     output: spec.output as unknown as z.ZodType<z.infer<O>>,
     permission: spec.permission,
     http: spec.http,
+    readOnly: spec.readOnly,
     mcp: spec.mcp,
     mcpReason: spec.mcpReason,
     handler: spec.handler,

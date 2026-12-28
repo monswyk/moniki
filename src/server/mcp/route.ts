@@ -111,14 +111,20 @@ function createRequestServer(
 
   registerResourceHandlers(server, ctx, invoke);
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: tool.inputSchema,
-      annotations: tool.annotations,
-    })),
-  }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    // A read token only sees the tools it can actually use (card F4):
+    // changing tools stay callable (they answer `token_read_only`) but the
+    // listing never advertises them.
+    const visible = ctx.tokenAccess === 'read' ? tools.filter((tool) => !tool.changesData) : tools;
+    return {
+      tools: visible.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        annotations: tool.annotations,
+      })),
+    };
+  });
 
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
     const tool = byTool.get(request.params.name);

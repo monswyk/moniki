@@ -225,6 +225,9 @@ const speechTranscribeService = defineService({
     multipartNamed: true,
     multipartMaxBytes: SPEECH_MAX_AUDIO_BYTES,
   },
+  // Only reads (card F4): returns the transcript and changes no Moniki data,
+  // so a read token may call it despite the POST.
+  readOnly: true,
   mcp: false,
   mcpReason: 'browser microphone input; agents write text directly',
   handler: async (ctx, input) => {
