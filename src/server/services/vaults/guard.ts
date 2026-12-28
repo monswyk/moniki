@@ -198,11 +198,13 @@ export async function ancestorIds(
   return ids;
 }
 
-/** True when `folderId` itself or any ancestor folder is protected
+/** True when the node/folder `folderId` itself or any ancestor is protected
  * (spec 13 §6: protection applies to the folder and its whole subtree).
- * A `folderId` of null is the vault root, which is never protected; a
- * broken chain reads as not-protected here, and the callers re-check the
- * chain's liveness through their other queries anyway. */
+ * Any live node id may be passed — a file carries `protected = false`, so
+ * its chain reduces to its ancestors' flags. A `folderId` of null is the
+ * vault root, which is never protected; a broken chain reads as
+ * not-protected here, and the callers re-check the chain's liveness
+ * through their other queries anyway. */
 export async function chainProtected(
   db: VaultDb,
   vaultId: string,

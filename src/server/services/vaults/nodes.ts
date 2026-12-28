@@ -519,9 +519,10 @@ export const vaultsWriteFileService = defineService({
 export const vaultsRenameNodeService = defineService({
   name: 'vaults.rename_node',
   description:
-    'Renames a folder or file inside its folder. Needs editor; renaming below a ' +
-    'protected folder is admin-only. Rewriting the vault links that point at the ' +
-    'node follows with card V3b (spec 13 §7).',
+    'Renames a folder or file inside its folder; a file keeps the .md extension ' +
+    '(spec 13 §2). Needs editor; renaming a protected folder itself or anything ' +
+    'inside its subtree is admin-only. Rewriting the vault links that point at ' +
+    'the node follows with card V3b (spec 13 §7).',
   input: z.object({ id: idSchema, nodeId: idSchema, name: nodeNameSchema }),
   output: nodeResultSchema,
   permission: {
@@ -544,10 +545,17 @@ export const vaultsRenameNodeService = defineService({
     if (node === undefined) {
       throw new NotFoundError();
     }
-    await requireVaultWrite(ctx, tenantId, vault.id, node.parent_id);
+    if (node.kind === 'file') {
+      assertMarkdownName(name);
+    }
+    // A rename is a write IN the node's own protected zone: spec 13 §6 covers
+    // the protected folder itself and its whole subtree, so the check walks
+    // the node's chain including the node (chainProtected(node.id) also
+    // covers every ancestor through node.parent_id).
+    await requireVaultWrite(ctx, tenantId, vault.id, node.id);
     return ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
-      await assertNotProtectedWrite(ctx, db, vault.id, node.parent_id);
+      await assertNotProtectedWrite(ctx, db, vault.id, node.id);
       const prefix = await folderPrefix(db, vault.id, node.parent_id);
       if (prefix === null) {
         throw new NotFoundError('Parent folder not found');
@@ -582,7 +590,8 @@ export const vaultsMoveNodeService = defineService({
   name: 'vaults.move_node',
   description:
     'Moves a folder or file to another folder (null moves to the vault root). ' +
-    'Needs editor; a protected destination folder is admin-only.',
+    'Needs editor; a move touches both the source chain and the destination ' +
+    'chain, so a protected folder on either side is admin-only.',
   input: z.object({ id: idSchema, nodeId: idSchema, targetParentId: parentIdSchema }),
   output: nodeResultSchema,
   permission: {
@@ -604,6 +613,12 @@ export const vaultsMoveNodeService = defineService({
     if (node === undefined) {
       throw new NotFoundError();
     }
+    // A move is a write on BOTH chains: removing a node from a protected
+    // subtree writes in that zone just as writing into it does, and moving
+    // the protected folder itself is a write in the zone too (spec 13 §6
+    // covers the folder and its whole subtree). Check the source chain
+    // including the node itself in addition to the target chain.
+    await requireVaultWrite(ctx, tenantId, vault.id, node.id);
     await requireVaultWrite(ctx, tenantId, vault.id, targetParentId);
     return ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
@@ -619,6 +634,7 @@ export const vaultsMoveNodeService = defineService({
           throw new InvalidMoveTargetError('A node cannot be moved into its own subtree');
         }
       }
+      await assertNotProtectedWrite(ctx, db, vault.id, node.id);
       await assertNotProtectedWrite(ctx, db, vault.id, targetParentId);
       const prefix = await folderPrefix(db, vault.id, targetParentId);
       if (prefix === null) {

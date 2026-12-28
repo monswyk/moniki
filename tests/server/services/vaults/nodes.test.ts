@@ -144,6 +144,35 @@ describe('vaults.rename_node / vaults.move_node / vaults.protect_node', () => {
     expect(errorCode(file)).toBe('validation_error');
     await done();
   });
+
+  it('rename keeps the .md invariant for files but not for folders', async () => {
+    const txt = await app.inject({
+      method: 'POST',
+      url: `/api/vaults/${world.vaultId}/nodes/${world.alphaId}/rename`,
+      headers: { cookie: cookies.editor },
+      payload: { name: 'alpha.txt' },
+    });
+    expect(txt.statusCode).toBe(400);
+    expect(errorCode(txt)).toBe('validation_error');
+    // uppercase extension is still .md (same case rule as create)
+    const upper = await app.inject({
+      method: 'POST',
+      url: `/api/vaults/${world.vaultId}/nodes/${world.alphaId}/rename`,
+      headers: { cookie: cookies.editor },
+      payload: { name: 'ALPHA.MD' },
+    });
+    expect(upper.statusCode).toBe(200);
+    expect(jsonOf<{ name: string }>(upper).name).toBe('ALPHA.MD');
+    // folders carry no extension rule
+    const folder = await app.inject({
+      method: 'POST',
+      url: `/api/vaults/${world.vaultId}/nodes/${world.notesId}/rename`,
+      headers: { cookie: cookies.editor },
+      payload: { name: 'notes.old' },
+    });
+    expect(folder.statusCode).toBe(200);
+    await done();
+  });
 });
 
 describe('protected folder matrix (spec 13 §6)', () => {
@@ -222,12 +251,42 @@ describe('protected folder matrix (spec 13 §6)', () => {
       status: 403,
     },
     {
+      label: 'editor renames the protected folder itself',
+      who: 'editor',
+      request: {
+        method: 'POST',
+        url: `/api/vaults/{vaultId}/nodes/{contractsId}/rename`,
+        payload: { name: 'agreements' },
+      },
+      status: 403,
+    },
+    {
       label: 'editor moves a node INTO the protected chain',
       who: 'editor',
       request: {
         method: 'POST',
         url: `/api/vaults/{vaultId}/nodes/{alphaId}/move`,
         payload: { targetParentId: 'contractsId' },
+      },
+      status: 403,
+    },
+    {
+      label: 'editor moves a file OUT of the protected chain',
+      who: 'editor',
+      request: {
+        method: 'POST',
+        url: `/api/vaults/{vaultId}/nodes/{keepId}/move`,
+        payload: { targetParentId: null },
+      },
+      status: 403,
+    },
+    {
+      label: 'editor moves the protected folder itself',
+      who: 'editor',
+      request: {
+        method: 'POST',
+        url: `/api/vaults/{vaultId}/nodes/{contractsId}/move`,
+        payload: { targetParentId: null },
       },
       status: 403,
     },
@@ -299,6 +358,26 @@ describe('protected folder matrix (spec 13 §6)', () => {
         method: 'POST',
         url: `/api/vaults/{vaultId}/files`,
         payload: { parentId: 'contractsId', name: 'top.md', content: 'ta\n' },
+      },
+      status: 200,
+    },
+    {
+      label: 'vault admin renames the protected folder itself',
+      who: 'vaultAdmin',
+      request: {
+        method: 'POST',
+        url: `/api/vaults/{vaultId}/nodes/{contractsId}/rename`,
+        payload: { name: 'agreements' },
+      },
+      status: 200,
+    },
+    {
+      label: 'vault admin moves a file out of the protected chain',
+      who: 'vaultAdmin',
+      request: {
+        method: 'POST',
+        url: `/api/vaults/{vaultId}/nodes/{keepId}/move`,
+        payload: { targetParentId: null },
       },
       status: 200,
     },
