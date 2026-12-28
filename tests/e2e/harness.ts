@@ -11,11 +11,20 @@
  * host default (/opt/hermes/tools) is read-only.
  */
 import { execFile } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, rmSync, statSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { Pool } from 'pg';
 import type { Browser, Locator, Page } from 'playwright';
@@ -381,11 +390,62 @@ export async function openE2eEnvironment(): Promise<E2eEnvironment> {
 }
 
 /**
+ * sha256 over every input of the web build: the source trees (the SPA
+ * entry `src/web/index.html` included), the locale packs, the add-on packs
+ * and the lockfile. Directories are walked in sorted
+ * order with the relative path hashed alongside the content, so the digest
+ * is stable across runs and reacts to renames.
+ */
+function webSourceFingerprint(root: string): string {
+  const hash = createHash('sha256');
+  const walk = (abs: string, rel: string): void => {
+    for (const entry of readdirSync(abs, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : 1,
+    )) {
+      const relChild = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(join(abs, entry.name), relChild);
+      } else if (entry.isFile()) {
+        hash
+          .update(relChild)
+          .update('\0')
+          .update(readFileSync(join(abs, entry.name)))
+          .update('\0');
+      }
+    }
+  };
+  for (const dir of ['src', 'locales', 'addons']) {
+    walk(join(root, dir), dir);
+  }
+  for (const file of ['vite.config.ts', 'package.json', 'package-lock.json']) {
+    const abs = join(root, file);
+    if (existsSync(abs)) {
+      hash.update(file).update('\0').update(readFileSync(abs)).update('\0');
+    }
+  }
+  return hash.digest('hex');
+}
+
+/**
  * Builds the real SPA bundle with vite into `outDir` (absolute). The e2e
  * tests drive the shipped client, never a dev server or a fixture bundle.
+ *
+ * Every e2e file builds the identical sources, and under the full-gate load
+ * each serialised build occupies the lock queue for a minute or more, which
+ * starves the timing-tight server tests in the same vitest run (observed on
+ * the 4-core development host from card F6 on). So the bundle is built once
+ * per source state into a shared cache directory and each caller's `outDir`
+ * becomes a symlink to it; the cross-process lock guarantees that only one
+ * vite build ever runs and that the stamp is written only after a complete
+ * build. The fingerprint covers every input of the web build (sources,
+ * locales, add-on packs, entry files, lockfile), so a changed tree always
+ * rebuilds — no suite can ever serve a stale bundle.
  */
 export async function buildWebBundle(outDir: string): Promise<void> {
   const root = process.cwd();
+  const common = join(root, 'node_modules', '.cache', 'moniki-e2e-web-common');
+  const stampFile = join(common, '.moniki-e2e-stamp');
+  const fingerprint = webSourceFingerprint(root);
   // Multiple e2e files build concurrently in one vitest run; two rollup
   // processes at once under the full-gate load get the build killed
   // (empty-stderr 'Command failed'), so one cross-process lock serialises
@@ -401,7 +461,17 @@ export async function buildWebBundle(outDir: string): Promise<void> {
       if ((error as { code?: string }).code !== 'EEXIST') {
         throw error;
       }
-      const ageMs = statSync(lock).mtimeMs > 0 ? Date.now() - statSync(lock).mtimeMs : 0;
+      // The holder may release (rmSync) between the failed mkdir and the
+      // age check; a vanished lock just means the next mkdir attempt wins.
+      let ageMs = 0;
+      try {
+        ageMs = statSync(lock).mtimeMs > 0 ? Date.now() - statSync(lock).mtimeMs : 0;
+      } catch (statError) {
+        if ((statError as { code?: string }).code === 'ENOENT') {
+          continue;
+        }
+        throw statError;
+      }
       if (ageMs > 180_000) {
         rmSync(lock, { recursive: true, force: true });
         continue;
@@ -413,20 +483,34 @@ export async function buildWebBundle(outDir: string): Promise<void> {
     }
   }
   try {
-    await execFileAsync(
-      process.execPath,
-      [
-        join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
-        'build',
-        '--outDir',
-        outDir,
-        '--emptyOutDir',
-      ],
-      { cwd: root, maxBuffer: 32 * 1024 * 1024 },
-    );
+    const fresh =
+      existsSync(join(common, 'index.html')) &&
+      existsSync(stampFile) &&
+      readFileSync(stampFile, 'utf8') === fingerprint;
+    if (!fresh) {
+      await execFileAsync(
+        process.execPath,
+        [
+          join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+          'build',
+          '--outDir',
+          common,
+          '--emptyOutDir',
+        ],
+        { cwd: root, maxBuffer: 32 * 1024 * 1024 },
+      );
+      writeFileSync(stampFile, fingerprint);
+    }
   } finally {
     rmSync(lock, { recursive: true, force: true });
   }
+  // Publish the shared build at the caller's path. Symlinking is safe even
+  // while another suite keeps serving an earlier outDir: within one vitest
+  // run the sources never change, so every symlink points at the one build
+  // made for this exact source state.
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(dirname(outDir), { recursive: true });
+  symlinkSync(common, outDir, 'dir');
 }
 
 // --- browser helpers --------------------------------------------------------

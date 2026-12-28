@@ -65,13 +65,17 @@ const TENANT_ENTRIES: MenuEntry[] = [
 
 const INSTANCE_ENTRIES: MenuEntry[] = [{ to: '/settings/tenants', key: 'tenants' }];
 
+/** Card F6: the MONIKI group is the last menu group and, unlike MANDANT and
+ * INSTANZ, is visible to every signed-in user (docs/spec/01 "About"). */
+const MONIKI_ENTRIES: MenuEntry[] = [{ to: '/settings/about', key: 'aboutNav' }];
+
 /** Card BR3 (spec 11 section 11): the «Backup» entry sits in the tenant
  * group but is gated by `backup.access`, not by the tenant role — it is
  * visible to anyone who is admin on at least one scope (a single book
  * counts). */
 const BACKUP_ENTRY: MenuEntry = { to: '/settings/backup', key: 'backup' };
 
-// i18n-keys: settings:accountNav settings:appearance settings:fonts settings:languageNav settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
+// i18n-keys: settings:accountNav settings:appearance settings:fonts settings:languageNav settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:aboutNav settings:groupMoniki settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
 function MenuLink({ entry }: { entry: MenuEntry }) {
   const { t } = useTranslation();
   return (
@@ -117,6 +121,10 @@ function SettingsMenu() {
           ))}
         </>
       )}
+      <p className="settings-nav__group">{t('settings:groupMoniki')}</p>
+      {MONIKI_ENTRIES.map((entry) => (
+        <MenuLink key={entry.key} entry={entry} />
+      ))}
     </nav>
   );
 }
@@ -135,11 +143,14 @@ export function SettingsLayout() {
   const me = useAuthMe();
   const isFontsPage = location.pathname === '/settings/fonts';
   const isUsersPage = location.pathname === '/settings/users';
+  const isAboutPage = location.pathname === '/settings/about';
   const mainModifier = isFontsPage
     ? ' settings-main--fonts'
     : isUsersPage
       ? ' settings-main--users'
-      : '';
+      : isAboutPage
+        ? ' settings-main--about'
+        : '';
   // Under RequireAuth `me.data` is present; the unlinked wordmark is only
   // the render-before-redirect fallback.
   const homeTarget = me.data !== undefined ? landingTarget(me.data, null) : null;

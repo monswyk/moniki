@@ -24,6 +24,7 @@ import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
 import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
 import { AccountPage } from './pages/settings-account';
+import { AboutPage } from './pages/settings-about';
 import { LanguagePage } from './pages/settings-language';
 import { TokensPage } from './pages/settings-tokens';
 import { BackupPage } from './pages/backup';
@@ -258,6 +259,7 @@ export function AppRoutes() {
           <Route path="appearance" element={<AppearancePage />} />
           <Route path="fonts" element={<FontsPage />} />
           <Route path="language" element={<LanguagePage />} />
+          <Route path="about" element={<AboutPage />} />
           <Route path="tokens" element={<TokensPage />} />
           <Route path="defaults" element={<TenantDefaultsPage />} />
           <Route path="users" element={<UsersPage />} />

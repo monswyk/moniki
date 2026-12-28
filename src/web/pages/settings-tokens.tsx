@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } fr
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
 import { useAuthMe } from '../auth';
+import { copyToClipboard } from '../clipboard';
 import { ErrorNote, LoadingNote } from './shared';
 import '../styles/settings-extra.css';
 
@@ -69,8 +70,9 @@ function expiryDays(value: string): number | null | undefined {
 }
 
 /** The once-shown secret card (card E1): focus lands on the close button,
- * Esc closes, the Copy button falls back to a hidden textarea when the
- * async clipboard API is unavailable (plain-http contexts, jsdom). */
+ * Esc closes, the Copy button uses the shared clipboard helper (card F6),
+ * which falls back to a hidden textarea when the async clipboard API is
+ * unavailable (plain-http contexts, jsdom). */
 function SecretCard({ created, onClose }: { created: TokenCreated; onClose: () => void }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -81,21 +83,7 @@ function SecretCard({ created, onClose }: { created: TokenCreated; onClose: () =
   }, []);
 
   const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(created.token);
-    } catch {
-      const area = document.createElement('textarea');
-      area.value = created.token;
-      area.setAttribute('readonly', '');
-      document.body.appendChild(area);
-      area.select();
-      try {
-        document.execCommand('copy');
-      } catch {
-        // No clipboard at all — the read-only field stays selectable.
-      }
-      area.remove();
-    }
+    await copyToClipboard(created.token);
     setCopied(true);
   };
 

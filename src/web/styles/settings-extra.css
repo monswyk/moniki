@@ -403,3 +403,189 @@
 .account-sessions__table .lang-badge {
   margin-left: 8px;
 }
+
+/* --- Card F6: Settings > About (About.dc.html / AboutLight.dc.html) ---- */
+
+/* Hero (screen): 64 px mark, title block, "Copy details" pushed right. */
+.about-hero {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.about-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.about-hero__text h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.about-hero__meta {
+  color: var(--muted);
+  font-size: 15px;
+  margin: 0;
+}
+
+/* Secondary button in the screen's geometry: transparent fill, 1 px hairline. */
+.about-copy {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0 14px;
+}
+
+.about-copy svg {
+  flex: none;
+  stroke: var(--muted);
+}
+
+.about-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Instance tiles (admins only): auto-fit grid of --card tiles. */
+.about-tiles {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.about-tile {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+}
+
+.about-tile__label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.about-tile__value {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.about-tile__foot {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Stack tables: two flowing columns (screen: flex 1 1 380 px each),
+   one column once they can no longer sit side by side. */
+.about-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px 24px;
+}
+
+.about-col {
+  display: flex;
+  flex: 1 1 380px;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.about-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.about-section h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.about-table {
+  border: 1px solid var(--border);
+  border-collapse: separate;
+  border-radius: 12px;
+  border-spacing: 0;
+  font-size: 14px;
+  overflow: clip;
+  width: 100%;
+}
+
+.about-table thead th {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 10px 16px;
+  text-align: left;
+}
+
+.about-table thead th:first-child {
+  width: 56%;
+}
+
+.about-table thead th:nth-child(2),
+.about-table thead th:nth-child(3) {
+  width: 22%;
+}
+
+.about-table tbody th {
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+  padding: 10px 16px;
+  text-align: left;
+}
+
+.about-table tbody td {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+}
+
+.about-table tbody tr:last-child td,
+.about-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.about-table__name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.about-table__purpose {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.about-table__version {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.about-table__license {
+  color: var(--muted);
+  font-size: 13px;
+}

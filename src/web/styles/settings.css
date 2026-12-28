@@ -283,6 +283,13 @@
   padding: 36px 48px 56px;
 }
 
+/* Card F6 (About.dc.html): same box as the Fonts screen, basis 560 px. */
+.settings-main--about {
+  flex: 999 1 560px;
+  gap: 28px;
+  padding: 36px 48px 56px;
+}
+
 .fonts-section {
   display: flex;
   flex-direction: column;
