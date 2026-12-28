@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Settings, Vaults</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&family=Julius+Sans+One&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#13223a}
+a{color:#6aa1ff;text-decoration:none}a:hover{color:#9cc0ff}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0 !important}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: Inter, system-ui, sans-serif; color: #f4f6fa; background: #13223a; display: flex; flex-direction: column">
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid #253a5c; background: #0f1b2d">
+    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="24" fill="#7AC943"></rect>
+        <path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path>
+        <path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path>
+      </svg>
+    <span style="font-family: 'Julius Sans One', sans-serif; font-size: 14px; letter-spacing: 0.12em">MONIKI</span>
+    <span style="color: #9fb0c8; font-size: 14px">/ Settings</span>
+  </header>
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <nav aria-label="Settings" style="flex: 0 1 240px; min-width: 0; padding: 20px 12px; box-sizing: border-box; background: #0f1b2d; border-right: 1px solid #253a5c; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">My account</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Appearance</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Fonts</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Language</a>
+      <a href="Mcp.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">MCP and API</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #9fb0c8">TENANT</p>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Users and groups</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Default theme and font</a>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Backup</a>
+      <a href="#" aria-current="page" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: #1f3352; color: #f4f6fa; font-weight: 600">Vaults</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #9fb0c8">INSTANCE</p>
+      <a href="#" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">Tenants</a>
+      <p style="margin: 18px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #9fb0c8">MONIKI</p>
+      <a href="About.dc.html" style="height: 34px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; color: #9fb0c8">About</a>
+    </nav>
+    <main style="flex: 999 1 560px; min-width: 0; padding: 36px 48px 56px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">Vaults</h1>
+        <p style="margin: 0; font-size: 15px; color: #9fb0c8">A separate area for AI agents. You read and edit normal pages, the agents work with Markdown files.</p>
+      </div>
+      <section style="border: 1px solid #253a5c; border-radius: 12px; background: #1a2c48; padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px">
+        <div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Use vaults in the tenant «Default»</h2>
+          <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #9fb0c8">Off by default. When you turn it off, vaults are hidden and agents lose access. All files are kept.</p>
+        </div>
+        <button type="button" role="switch" aria-checked="{{on}}" aria-label="Use vaults" onClick="{{toggle}}" style="height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: #f4f6fa; display: flex; align-items: center; gap: 10px">
+          <span style="{{track}}"><span style="width: 18px; height: 18px; border-radius: 50%; background: #0f1b2d"></span></span>{{state}}
+        </button>
+      </section>
+      <sc-if value="{{show}}" hint-placeholder-val="{{true}}">
+      <section style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><h2 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Vaults</h2><button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #253a5c; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: #f4f6fa">Import folder</button><button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #f4f6fa; font: inherit; font-size: 13px; font-weight: 600; color: #0b1526">New vault</button></div>
+        <div style="overflow-x: auto"><table class="t" style="width: 100%; border: 1px solid #253a5c; border-radius: 12px; min-width: 600px; font-size: 14px"><thead><tr><th scope="col" style="width: 30%; padding: 11px 16px; text-align: left; font-size: 13px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Name</th><th scope="col" style="width: 14%; padding: 11px 16px; text-align: left; font-size: 13px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Files</th><th scope="col" style="width: 32%; padding: 11px 16px; text-align: left; font-size: 13px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Agents with access</th><th scope="col" style="width: 24%; padding: 11px 16px; text-align: left; font-size: 13px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Last change</th></tr></thead><tbody><tr><th scope="row" style="padding: 11px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 500">Engineering</th><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">70</td><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">Research agent, Writing agent</td><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">Today, by Research agent</td></tr><tr><th scope="row" style="padding: 11px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 500">Infrastructure</th><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">24</td><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">Writing agent</td><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">Dec 22, 2026, by Writing agent</td></tr></tbody></table></div>
+      </section>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { on: true }; }
+renderVals() {
+const on = this.state.on;
+return { show: on, on: on ? 'true' : 'false', state: on ? 'Enabled' : 'Disabled', toggle: () => this.setState({ on: !on }),
+track: 'width: 40px; height: 24px; padding: 3px; box-sizing: border-box; border-radius: 999px; display: flex; justify-content: ' + (on ? 'flex-end' : 'flex-start') + '; background: ' + (on ? '#7AC943' : '#9fb0c8') };
+}
+}
+</script>
+</body>
+</html>

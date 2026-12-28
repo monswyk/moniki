@@ -18,7 +18,7 @@ This folder is the **binding visual reference** for every UI card. Build the UI 
 | `screens/Themes.dc.html` | Settings › Darstellung: 8 themes, follow system |
 | `screens/Fonts.dc.html` | Settings › Schriften: 10 font combinations, custom upload, Google Fonts import |
 | `screens/Tenants.dc.html` | Settings › Instanz › Mandanten: tenant list and "Mandant anlegen" dialog (instance admins only) |
-| `screens/VaultDoc.dc.html`, `VaultDrag.dc.html`, `VaultDrop.dc.html`, `VaultSettings.dc.html` | Vaults (approved 27.12.2026): document, dragging across the divider, copy or move, settings. Come into the repo with card V1 |
+| `screens/VaultDoc.dc.html`, `VaultDrag.dc.html`, `VaultDrop.dc.html`, `VaultSettings.dc.html` | Vaults (approved 27.12.2026, in the repo since card V1): document, dragging across the divider, copy or move, settings. Wording note: they label the upper tree area "WIKI" and carry "organization" samples; binding are "Spaces" (area) and "Space" (level) per 00/03, and the "+ Vaults" button is not built until spec 05 exists (13 §12) |
 | `png/*.png` | Rendered images of the screens of 27.12.2026 at 1440 px width (scale 1), for visual comparison. For exact measures and colours the `.dc.html` source wins |
 | `assets/logo-mark.svg` | Logo mark (app icon source, 512 px) |
 | `assets/favicon-32.svg`, `assets/favicon-16.svg` | Favicons (16 px is simplified on purpose) |

@@ -10,6 +10,7 @@
 - Space (formerly Organization): the level between tenant and project. The tenant already is the organization.
 Tenant > Space > Project > Book > (Chapter > Page > Sub-page …) or (Page directly in book > Sub-page …).
 Valid move targets: space → (none, reorder only); project → space; book → project; chapter → book; page → book (top level), chapter, or page (as sub-page, no cycles).
+- Vaults (spec 13) are a second top-level area under the tenant, shown in the tree below the spaces separated by a line: tenant > vault > folder/file/attachment.
 
 ## Roles
 | Level | Roles |
@@ -17,10 +18,12 @@ Valid move targets: space → (none, reorder only); project → space; book → 
 | Instance | instance admin |
 | Tenant | tenant admin, user |
 | Space / Project / Book | admin, editor, reader, none |
+| Vault (spec 13) | admin, editor, reader |
 
 - Roles are granted to users or groups on space, project or book. They inherit downwards; a lower level may restrict (`none`) or extend.
 - Effective role = most specific grant on the path (book > project > space); among grants on the same level the highest role wins.
 - Tenant admins have admin on everything in their tenant.
+- Vaults (spec 13): object type `vault`; a grant on the vault covers all its nodes, no tenant member has vault access automatically except tenant admins. A protected folder restricts writing below it to vault admins (13 §6).
 - Chapters and pages inherit from their book (no own grants).
 - `books.is_public`: readable without login.
 - Actions: `read` (reader+), `comment` (reader+), `edit` (editor+), `manage` (admin: permissions, delete, move across books).

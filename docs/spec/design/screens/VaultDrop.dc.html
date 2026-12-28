@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Moniki – Vault, Ablegen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Julius+Sans+One&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b1526}
+a{color:#6aa1ff;text-decoration:none}a:hover{color:#9cc0ff}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0 !important}
+</style>
+</helmet>
+<div style="min-height: 1000px; font-family: Inter, system-ui, sans-serif; color: #f4f6fa; background: #0b1526; display: flex; flex-direction: column">
+
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-bottom: 1px solid #253a5c; background: #0f1b2d">
+    <button type="button" aria-label="Navigation ein-/ausblenden" style="width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: #9fb0c8; display: flex; align-items: center; justify-content: center">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+    </button>
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="24" fill="#7AC943"></rect>
+        <path d="M19 30.5c0-3 2.6-5 5.4-4.3L46 32v44l-21.6-5.4C21.4 69.9 19 67.7 19 65z" fill="#0F1B2D"></path>
+        <path d="M81 30.5c0-3-2.6-5-5.4-4.3L54 32v44l21.6-5.4c3-.7 5.4-2.9 5.4-5.6z" fill="#0F1B2D" fill-opacity="0.62"></path>
+      </svg>
+      <span style="font-family: 'Julius Sans One', sans-serif; font-size: 14px; letter-spacing: 0.12em">MONIKI</span>
+    </div>
+    <label style="margin-left: auto; width: 320px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid #253a5c; border-radius: 8px; background: #13223a; color: #9fb0c8; font-size: 13px; box-sizing: border-box">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input type="search" placeholder="Search wiki" aria-label="Search" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: #f4f6fa; outline: none">
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 8px; border: 1px solid #253a5c; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; color: #9fb0c8; white-space: nowrap">+ Vaults</button><span style="font-size: 11px; padding: 2px 6px; border: 1px solid #253a5c; border-radius: 5px">⌘K</span>
+    </label>
+    <div style="position: relative">
+    <button type="button" aria-haspopup="menu" aria-expanded="{{menuOpen}}" onClick="{{toggleMenu}}" style="height: 34px; padding: 0 10px 0 6px; border: 1px solid #253a5c; border-radius: 8px; background: #13223a; font: inherit; font-size: 13px; font-weight: 500; color: #f4f6fa; display: flex; align-items: center; gap: 8px">
+      <span style="width: 22px; height: 22px; border-radius: 6px; background: #f4f6fa; color: #0b1526; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">D</span>Default
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9fb0c8" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+    </button>
+      <sc-if value="{{open}}" hint-placeholder-val="{{false}}">
+        <div role="menu" aria-label="Tenant" style="position: absolute; top: 42px; right: 0; z-index: 5; width: 248px; padding: 6px; box-sizing: border-box; border: 1px solid #253a5c; border-radius: 12px; background: #1a2c48; box-shadow: 0 12px 32px rgba(0,0,0,0.28); display: flex; flex-direction: column; gap: 2px">
+          <button type="button" role="menuitemradio" aria-checked="true" onClick="{{toggleMenu}}" style="height: 40px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: #1f3352; font: inherit; font-size: 14px; font-weight: 600; color: #f4f6fa; display: flex; align-items: center; gap: 10px; text-align: left">
+            <span style="width: 24px; height: 24px; flex: none; border-radius: 6px; background: #f4f6fa; color: #0b1526; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">D</span><span style="flex: 1">Default</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg></button>
+          <button type="button" role="menuitemradio" aria-checked="false" onClick="{{toggleMenu}}" style="height: 40px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 14px; font-weight: 400; color: #f4f6fa; display: flex; align-items: center; gap: 10px; text-align: left">
+            <span style="width: 24px; height: 24px; flex: none; border-radius: 6px; background: #253a5c; color: #f4f6fa; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">E</span><span style="flex: 1">Example</span></button>
+        </div>
+      </sc-if>
+    </div>
+    <button type="button" aria-label="Theme umschalten" style="width: 36px; height: 36px; flex: none; margin: 0 -4px; border: 0; border-radius: 8px; background: transparent; color: #9fb0c8; display: flex; align-items: center; justify-content: center">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"></path></svg>
+    </button>
+    <span style="width: 32px; height: 32px; border-radius: 50%; background: #1f3352; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">AE</span>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap">
+    <aside aria-label="Navigation" style="flex: 0 1 272px; min-width: 0; background: #0f1b2d; border-right: 1px solid #253a5c; padding: 18px 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; font-size: 14px; color: #9fb0c8; position: relative">
+      <div style="display: flex; align-items: center; gap: 6px; padding: 0 8px 8px">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; flex: 1">WIKI</span>
+        <button type="button" aria-label="New organization" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #9fb0c8; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg></button>
+      </div>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 8px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Example Ltd</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 24px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m9 6 6 6-6 6"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Marketing</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 24px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Engineering</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 40px; background: #1f3352; color: #f4f6fa; font-weight: 600; outline: 2px solid #4f7cff; outline-offset: -2px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Notes</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 74px; color: #9fb0c8;"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Checklist</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 8px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m9 6 6 6-6 6"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Private</span></a>
+      <div role="separator" style="height: 1px; background: #3a5480; margin: 16px 0 14px"></div>
+      <div style="display: flex; align-items: center; gap: 6px; padding: 0 8px 8px">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; flex: 1">VAULTS</span>
+        <button type="button" aria-label="New vault" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #9fb0c8; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg></button>
+      </div>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 8px; color: #f4f6fa; font-weight: 600;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 4h16v16H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9V7M12 17v-2M9 12H7M17 12h-2"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Engineering</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 24px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m9 6 6 6-6 6"></path></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">How-to</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 24px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Projects</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 40px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m9 6 6 6-6 6"></path></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">billing</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 40px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m6 9 6 6 6-6"></path></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">website</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 74px; background: #1f3352; color: #f4f6fa; font-weight: 600;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Concept</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 74px; color: #9fb0c8; opacity: 0.45;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Roadmap</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 56px; color: #9fb0c8;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m9 6 6 6-6 6"></path></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">design</span></a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 8px 0 8px; color: #f4f6fa; font-weight: 600;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m9 6 6 6-6 6"></path></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 4h16v16H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9V7M12 17v-2M9 12H7M17 12h-2"></path></svg><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Infrastructure</span></a>
+      <div role="dialog" aria-labelledby="dt" style="position: absolute; left: 250px; top: 132px; z-index: 6; width: 340px; padding: 18px; box-sizing: border-box; border: 1px solid #253a5c; border-radius: 14px; background: #1a2c48; box-shadow: 0 16px 40px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 12px; color: #f4f6fa">
+        <h2 id="dt" style="margin: 0; font-size: 16px; font-weight: 600">Add «Roadmap» to «Notes»</h2>
+        <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #9fb0c8">The file becomes a normal wiki page.</p>
+        <button type="button" style="width: 100%; padding: 11px 14px; border: 1px solid #f4f6fa; border-radius: 9px; background: #f4f6fa; font: inherit; text-align: left; color: #0b1526; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">Copy</span><span style="font-size: 13px; color: #4a5a72">The file stays in the vault for the agents.</span></button>
+        <button type="button" style="width: 100%; padding: 11px 14px; border: 1px solid #253a5c; border-radius: 9px; background: transparent; font: inherit; text-align: left; color: #f4f6fa; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">Move</span><span style="font-size: 13px; color: #9fb0c8">The file is removed from the vault.</span></button>
+        <button type="button" style="align-self: flex-end; height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: #9fb0c8">Cancel</button>
+      </div>
+    </aside>
+
+    <main style="flex: 999 1 560px; min-width: 0; background: #0b1526; display: flex; flex-direction: column">
+      <div style="min-height: 52px; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 24px; box-sizing: border-box; border-bottom: 1px solid #253a5c; background: #13223a">
+        <nav aria-label="Pfad" style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #9fb0c8; min-width: 0; flex-wrap: wrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a9dbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 4h16v16H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9V7M12 17v-2M9 12H7M17 12h-2"></path></svg><a href="#" style="color: #9fb0c8">Engineering</a><span aria-hidden="true">›</span><a href="#" style="color: #9fb0c8">Projects</a><span aria-hidden="true">›</span><a href="#" style="color: #9fb0c8">website</a><span aria-hidden="true">›</span><span style="color: #f4f6fa; font-weight: 500">Concept</span></nav>
+        <div style="margin-left: auto; display: flex; align-items: center; gap: 12px">
+          <span style="display: flex; align-items: center; gap: 7px; font-size: 13px; color: #9fb0c8"><span style="width: 7px; height: 7px; border-radius: 50%; background: #34D399"></span>Saved<span aria-hidden="true">·</span>Last changed today by Research agent</span>
+          <span style="width: 1px; height: 20px; background: #253a5c"></span>
+          <button type="button" style="height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: #f4f6fa; display: flex; align-items: center; gap: 7px">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9fb0c8" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5M12 7v5l3 2"></path></svg>Versions<span style="font-size: 12px; color: #9fb0c8">v14</span>
+          </button>
+          <button type="button" style="height: 32px; padding: 0 12px; border: 1px solid #253a5c; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: #f4f6fa">View Markdown</button>
+        </div>
+      </div>
+
+        <div role="toolbar" aria-label="Formatierung" style="flex: none; position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px 24px; border-bottom: 1px solid #253a5c; background: #13223a">
+          <button type="button" style="height: 34px; padding: 0 10px 0 12px; border: 0; border-radius: 8px; background: #1a2c48; font: inherit; font-size: 13px; font-weight: 500; color: #f4f6fa; display: flex; align-items: center; gap: 8px">Paragraph
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9fb0c8" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </button>
+          <sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+            <span style="width: 1px; height: 20px; background: #253a5c; margin: 0 6px"></span>
+            <sc-for list="{{g.tools}}" as="t" hint-placeholder-count="3">
+              <button type="button" aria-label="{{t.label}}" aria-pressed="{{t.on}}" style="{{t.style}}">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"></path></svg>
+              </button>
+            </sc-for>
+          </sc-for>
+        </div>
+
+      <div style="flex: 1; padding: 24px; display: flex; flex-direction: column">
+        <article style="flex: 1; width: 100%; padding: 56px 64px 80px; box-sizing: border-box; position: relative; background: #13223a; border: 1px solid #253a5c; border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,0.28)">
+          <h1 style="margin: 0 0 20px; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; color: #f4f6fa">Website – Concept</h1>
+          <section aria-label="Properties" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0 0 28px; padding: 12px 16px; border: 1px solid #253a5c; border-radius: 10px; background: #1a2c48; font-size: 13px; color: #9fb0c8">
+            <span style="display: flex; align-items: center; gap: 8px">Type <span style="padding: 2px 10px; border-radius: 999px; background: #1f3352; font-size: 13px; color: #e3e8f0">Concept</span></span><span style="display: flex; align-items: center; gap: 8px">Status <span style="padding: 2px 10px; border-radius: 999px; background: #1f3352; font-size: 13px; color: #e3e8f0">approved</span></span><span style="display: flex; align-items: center; gap: 8px">Tags <span style="padding: 2px 10px; border-radius: 999px; background: #1f3352; font-size: 13px; color: #e3e8f0">web</span><span style="padding: 2px 10px; border-radius: 999px; background: #1f3352; font-size: 13px; color: #e3e8f0">draft</span></span>
+          </section>
+          <p style="margin: 0; font-size: 16px; line-height: 1.7; color: #e3e8f0">This document describes the new website. The rules are in the <a href="#">Style guide</a>, the dates in the <a href="#">Roadmap</a>.</p>
+          <h2 style="margin: 32px 0 12px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: #f4f6fa">Decisions</h2>
+          <table class="t" style="width: 100%; border: 1px solid #253a5c; border-radius: 12px; font-size: 15px"><thead><tr><th scope="col" style="width: 22%; padding: 11px 16px; text-align: left; font-size: 13px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Topic</th><th scope="col" style="width: 34%; padding: 11px 16px; text-align: left; font-size: 13px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Choice</th><th scope="col" style="width: 44%; padding: 11px 16px; text-align: left; font-size: 13px; font-weight: 600; color: #9fb0c8; background: #1a2c48; border-bottom: 1px solid #253a5c">Reason</th></tr></thead><tbody><tr><th scope="row" style="padding: 11px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 500">Hosting</th><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">Own server</td><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">full control</td></tr><tr><th scope="row" style="padding: 11px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 500">Content</th><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">Two languages</td><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">readers in two regions</td></tr><tr><th scope="row" style="padding: 11px 16px; border-bottom: 1px solid #253a5c; text-align: left; font-weight: 500">Review</th><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">Two people</td><td style="padding: 11px 16px; border-bottom: 1px solid #253a5c; color: #e3e8f0">fewer mistakes</td></tr></tbody></table>
+          <h2 style="margin: 32px 0 12px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: #f4f6fa">Next steps</h2>
+          <div style="display: flex; flex-direction: column; gap: 6px"><label style="display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 1.7; color: #e3e8f0"><input type="checkbox" checked style="width: 16px; height: 16px; margin: 0; accent-color: #7AC943">Concept approved</label><label style="display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 1.7; color: #e3e8f0"><input type="checkbox" style="width: 16px; height: 16px; margin: 0; accent-color: #7AC943">Write the first pages</label><label style="display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 1.7; color: #e3e8f0"><input type="checkbox" style="width: 16px; height: 16px; margin: 0; accent-color: #7AC943">Collect the images</label></div>
+        </article>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tenantMenuOpen":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { open: null }; }
+renderVals() {
+const open = this.state.open ?? this.props.tenantMenuOpen ?? false;
+const base = 'width: 34px; height: 34px; border: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; ';
+const t = (label, d, on) => ({ label, d, on: on ? 'true' : 'false', style: base + (on ? 'background: #1f3352; color: #f4f6fa;' : 'background: transparent; color: #9fb0c8;') });
+const groups = [
+{ tools: [t('Fett', 'M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z'), t('Kursiv', 'M15 5h-5M14 19H9M14 5l-4 14'), t('Durchgestrichen', 'M5 12h14M16 7a4 3 0 0 0-8 0c0 4 8 2 8 6a4 3 0 0 1-8 0'), t('Link', 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1')] },
+{ tools: [t('Liste', 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'), t('Nummerierte Liste', 'M10 6h10M10 12h10M10 18h10M4 4v4M3 18h3l-3 3h3'), t('Aufgabe', 'M4 5h5v5H4zM13 7h7M4 14h5v5H4zM13 16h7')] },
+{ tools: [t('Tabelle', 'M3 5h18v14H3zM3 10h18M9 5v14'), t('Bild', 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01'), t('Codeblock', 'm9 8-5 4 5 4M15 8l5 4-5 4'), t('Diagramm', 'M4 4h6v6H4zM14 14h6v6h-6zM10 7h4v10')] },
+{ tools: [t('Diktieren', 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3')] }
+];
+const row = 'height: 32px; display: flex; align-items: center; gap: 6px; border-radius: 7px; ';
+const n = (label, depth, open, opts) => {
+const o = opts || {};
+const pad = 8 + depth * 16 + (open ? 0 : 18);
+return { label, open, draft: !!o.draft, style: row + 'padding: 0 8px 0 ' + pad + 'px; ' + (o.active ? 'background: #1f3352; color: #f4f6fa; font-weight: 600;' : (o.strong ? 'color: #f4f6fa; font-weight: 600;' : 'color: #9fb0c8;')) };
+};
+const tree = [];
+return { groups, tree, open, menuOpen: open ? 'true' : 'false', toggleMenu: () => this.setState({ open: !open }) };
+}
+}
+</script>
+</body>
+</html>

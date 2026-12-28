@@ -42,12 +42,15 @@
 | Links | insert_link, list_broken_links |
 | Diagrams | list_diagrams, get_diagram, create_diagram, update_diagram, validate_diagram |
 | Attachments | upload_attachment, list_attachments, get_attachment |
+| Vaults (card V4, spec 13) | list_vaults, list_vault_folder, get_vault_file, create_vault_file, write_vault_file, replace_vault_text, rename_vault_node, move_vault_node, delete_vault_node, restore_vault_node, search_vault |
 | Comments | add_comment, add_inline_comment, list_comments, resolve_comment |
 | Versions | restore_version, publish_page, unpublish_page |
 | Trash | delete, restore, purge |
 | Export/Import | export_markdown, import_markdown, import_confluence, import_wikijs, get_import_status |
 | Templates | list_templates, create_from_template |
 | Admin | list_users, invite_user, set_permission, list_groups, manage_group, list_languages, install_language |
+
+Vault tools (spec 13, card V4): while the tenant setting `vaultsEnabled` is off every vault tool answers `vaults_disabled` (403); every write names the content hash it is based on, a stale hash answers `version_conflict` (409); a `read` token never sees a changing vault tool. Semantics in 13-vaults.md.
 
 ## Desktop extension
 

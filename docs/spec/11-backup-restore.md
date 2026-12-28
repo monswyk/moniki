@@ -8,7 +8,9 @@ invitation links, which an app backup never contains.
 ## 1. Decisions (Torsten, 21.12.2026)
 
 - Backup and restore become part of the app.
-- Scope freely selectable: **instance, tenant, space, project, book**.
+- Scope freely selectable: **instance, tenant, space, project, book**. The `vault` scope
+  (card V11) covers one vault with its nodes, file versions, links and attachment data;
+  vault semantics in `13-vaults.md`.
 - Content: structure and pages (incl. drafts), versions, comments (incl. inline),
   attachments/images, users, groups, permission grants.
   **Never**: sessions, API tokens, invitation links, Yjs live state — the backup carries
@@ -28,7 +30,7 @@ moniki-backup-<scope>-<name>-<UTC timestamp>.zip
 moniki-backup-book-release-handbook-20261221T101500Z.zip
 ```
 
-- `<scope>`: `instance` | `tenant` | `space` | `project` | `book`
+- `<scope>`: `instance` | `tenant` | `vault` | `space` | `project` | `book`
 - `<name>`: slug of the scope node's name (ASCII lowercase, hyphens, max 40 chars;
   instance scope uses `instance`)
 - `<UTC timestamp>`: `YYYYMMDDTHHMMSSZ` (creation time)
@@ -111,6 +113,10 @@ attachments/<attachment-id>/<original filename>
 | `data/page_versions.ndjson` | `page_versions` | tenant and below (subtree) |
 | `data/comments.ndjson` | `comments` (page + inline) | tenant and below (subtree) |
 | `data/attachments.ndjson` | `attachments` | tenant and below (subtree) |
+| `data/vaults.ndjson` | `vaults` | tenant and below (subtree); vault scope (V11, 13) |
+| `data/vault_nodes.ndjson` | `vault_nodes` | tenant and below (subtree); vault scope (V11, 13) |
+| `data/vault_file_versions.ndjson` | `vault_file_versions` | tenant and below (subtree); vault scope (V11, 13) |
+| `data/vault_links.ndjson` | `vault_links` | tenant and below (subtree); vault scope (V11, 13) |
 | `data/users.ndjson` | `users` | section 5 |
 | `data/tenant_members.ndjson` | `tenant_members` | section 5 |
 | `data/groups.ndjson` | `groups` | section 5 |

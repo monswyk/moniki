@@ -47,5 +47,6 @@ Office document editing, free-form drawing and whiteboards (diagrams generated f
 | 10-lightweight-ux.md | lightweight mouse-first UX (binding, overrides design/ where they differ) |
 | 11-backup-restore.md | backup and restore in the app: scopes, ZIP format, REPLACE restore |
 | 12-diagrams-voice.md | diagrams from text (Mermaid, BPMN 2.0) via MCP, MCP write semantics, voice-to-text |
+| 13-vaults.md | Vaults (LLM wiki): area below the spaces, tenant switch, naming, versions, permissions, links, vault⇄space copy/move, folder mirror, MCP tools |
 | backup-schema/ | JSON Schemas for the backup format (spec 11) |
 | design/README.md | binding UI design (approved 14.12.2026): brand, themes, fonts, layout, screens, assets |

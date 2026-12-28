@@ -22,7 +22,7 @@ All tenant data tables: `id`, `tenant_id`, `created_at`, `updated_at`, `created_
 | `sessions` | `id`, `user_id`, `tenant_id`, `expires_at`, `data` |
 | `groups` | `name` |
 | `group_members` | `group_id`, `user_id` |
-| `permissions` | `object_type` (space/project/book), `object_id`, `principal_type` (user/group), `principal_id`, `role` (admin/editor/reader/none) |
+| `permissions` | `object_type` (space/project/book/vault), `object_id`, `principal_type` (user/group), `principal_id`, `role` (admin/editor/reader/none) |
 | `api_tokens` | `user_id`, `name`, `token_hash`, `last_used_at`, `expires_at`, `access` (read/full) |
 | `oauth_clients`, `oauth_codes`, `oauth_tokens` | MCP OAuth (phase 4) |
 | `spaces` | `key`, `name`, `description`, `position`, `deleted_at` |
@@ -38,6 +38,12 @@ All tenant data tables: `id`, `tenant_id`, `created_at`, `updated_at`, `created_
 | `templates` | `project_id` (null = tenant-wide), `name`, `content_json` |
 | `addons` | `type` (language), `code`, `version`, `enabled` – instance-wide |
 | `import_jobs` | `source` (markdown/confluence/wikijs), `target_type`, `target_id`, `status`, `log` |
+| `vaults` | `key` (unique per tenant; used in mirror paths), `name`, `position`, `deleted_at` |
+| `vault_nodes` | `vault_id`, `parent_id` (null = vault root), `kind` (folder/file/attachment), `name`, `content` (text; only kind file), `mime`, `size`, `storage_key`, `sha256` (only kind attachment), `version`, `protected` (folder flag), `position`, `deleted_at` |
+| `vault_file_versions` | `node_id`, `version`, `content`, `author_id`, `source` (ui/mcp/import), `token_name` (null) |
+| `vault_links` | `from_node_id`, `target_node_id` (null = unresolved), `anchor` (null) |
+
+Vault tables: naming, versioning, link and permission semantics are in `13-vaults.md`.
 
 ## Placement rules for pages
 - A page belongs to exactly one book (`book_id`).
