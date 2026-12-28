@@ -261,21 +261,6 @@
   flex-wrap: wrap;
 }
 
-.page-status {
-  margin-left: var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: 400;
-  color: var(--muted);
-  border: 1px solid var(--muted);
-  border-radius: var(--radius-full);
-  padding: 0 var(--space-2);
-  vertical-align: middle;
-}
-
-.page-status--draft {
-  color: var(--warning-text);
-}
-
 .error-text {
   color: var(--removed-text);
 }
@@ -925,33 +910,6 @@
 /* ---------------------------------------------------------------------------
  * Read view header (Page.dc.html <main>, card U6)
  * ------------------------------------------------------------------------ */
-
-/* Status pill: the screen shows «Freigegeben» as a 24 px filled chip; the
-   published teal pair is the screen's (token comment), draft reuses the
-   fixed warning pair from tokens.css. */
-.page-status {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-full);
-  color: var(--muted);
-  display: inline-flex;
-  font-size: 12px;
-  font-weight: 600;
-  gap: var(--space-1);
-  height: 24px;
-  padding: 0 10px;
-}
-
-.page-status--published {
-  background: var(--published-bg);
-  color: var(--published-ink);
-}
-
-.page-status--draft {
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
 
 /* The read-view header of Page.dc.html (card U6) is gone: card F3 moved
    badge, meta line and actions into the page bar; the title lives on the
