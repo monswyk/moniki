@@ -68,6 +68,9 @@ i18n.addResourceBundle(
       addressLabel: 'Address',
       headerLabel: 'Header',
       headerValue: 'Authorization: Bearer <token>',
+      desktopLabel: 'Claude Desktop',
+      desktopHint: 'Install the extension, then enter the address and a token.',
+      desktopDownload: 'Download extension',
       claudeCodeLabel: 'Claude Code',
       commandTemplate: 'claude mcp add --transport http moniki {{endpoint}} --header "{{header}}"',
       copyAddress: 'Copy address',
@@ -165,6 +168,18 @@ describe('MCP and API page (switch, lists, create, connect)', () => {
     expect(screen.getByText(`${window.location.origin}/mcp`)).toBeTruthy();
     expect(screen.getByText('Authorization: Bearer <token>')).toBeTruthy();
     expect(screen.getByText(DEFAULT_COMMAND)).toBeTruthy();
+  });
+
+  it('offers the Claude Desktop extension download (card F8)', async () => {
+    renderMcp('user', []);
+    await screen.findByRole('heading', { level: 2, name: 'Connect a client' });
+
+    expect(
+      screen.getByText('Install the extension, then enter the address and a token.'),
+    ).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Download extension' });
+    expect(link.getAttribute('href')).toBe('/downloads/moniki.mcpb');
+    expect(link.hasAttribute('download')).toBe(true);
   });
 
   it('copy chips copy the address, the header and the command', async () => {

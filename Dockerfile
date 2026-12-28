@@ -26,6 +26,9 @@ COPY public ./public
 # dist/server/stack-manifest.json — the only copy the runtime stage carries,
 # because it is the only stage that survives into the image.
 COPY scripts ./scripts
+# build:mcpb (card F8) bundles the Claude Desktop bridge and packs
+# dist/web/downloads/moniki.mcpb from this folder.
+COPY desktop-extension ./desktop-extension
 
 RUN npm run build
 

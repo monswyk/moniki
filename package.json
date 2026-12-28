@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.2.23",
+  "version": "0.2.24",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -14,7 +14,7 @@
     "build:server": "tsc -p tsconfig.server.json",
     "build:web": "vite build",
     "build:icons": "node scripts/build-icons.mjs",
-    "build": "npm run build:server && npm run build:stack && npm run build:web && npm run build:licenses",
+    "build": "npm run build:server && npm run build:stack && npm run build:web && npm run build:licenses && npm run build:mcpb",
     "test": "vitest run",
     "test:db": "vitest run tests/db",
     "lint": "oxlint",
@@ -23,9 +23,10 @@
     "build:licenses": "node scripts/build-licenses.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p desktop-extension/tsconfig.json",
     "gate": "npm run format:check && npm run lint && npm run check-i18n && npm run check-licenses && npm run typecheck && npm run test",
-    "build:stack": "node scripts/build-stack.mjs"
+    "build:stack": "node scripts/build-stack.mjs",
+    "build:mcpb": "node scripts/build-mcpb.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -104,11 +105,13 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^5.2.0",
     "ajv": "^8.20.0",
+    "esbuild": "^0.25.12",
     "fflate": "^0.8.4",
     "jsdom": "^31.3.0",
     "oxlint": "^1.35.0",
     "playwright": "^1.66.1",
     "prettier": "^3.6.2",
+    "selfsigned": "^2.4.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",

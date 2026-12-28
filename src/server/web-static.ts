@@ -56,6 +56,10 @@ export function registerWebStatic<Logger extends FastifyBaseLogger>(
         reply.header('cache-control', 'no-cache');
       } else if (relPath.startsWith('assets/')) {
         reply.header('cache-control', 'public, max-age=31536000, immutable');
+      } else if (relPath === 'downloads/moniki.mcpb') {
+        // Claude Desktop extension download (card F8): unknown extension, so
+        // the browser must save it under the exact file name.
+        reply.header('content-disposition', 'attachment; filename="moniki.mcpb"');
       }
     },
   });

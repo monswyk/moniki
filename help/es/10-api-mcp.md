@@ -17,3 +17,13 @@ botón de copiar; auténticate con tu token como token bearer. El cliente lee co
 tú; con un token de acceso completo también puede escribir. Un token actúa como tú: crea
 uno por herramienta, prefiere solo lectura y revócalo cuando la herramienta desaparezca. Para la
 API normal los tokens siguen funcionando aunque MCP esté apagado.
+
+## Conectar Claude Desktop
+
+Claude Desktop se conecta mediante una extensión de escritorio — sin Node.js ni dirección pública.
+En «MCP y API» pulsa «Descargar extensión» para obtener `moniki.mcpb`. En Claude Desktop abre
+Ajustes > Extensiones, añade el archivo e introduce la dirección de tu instancia (con o sin `/mcp`)
+junto con un token de la página. Si Moniki usa un certificado de una autoridad de certificación
+interna, señala en el ajuste opcional del certificado CA ese archivo. La extensión solo reenvía
+peticiones, así que las nuevas herramientas de Moniki aparecen sin nueva extensión; con un token de
+solo lectura Claude Desktop solo puede leer.

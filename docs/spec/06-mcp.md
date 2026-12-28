@@ -48,3 +48,10 @@
 | Export/Import | export_markdown, import_markdown, import_confluence, import_wikijs, get_import_status |
 | Templates | list_templates, create_from_template |
 | Admin | list_users, invite_user, set_permission, list_groups, manage_group, list_languages, install_language |
+
+## Desktop extension
+
+- `desktop-extension/` holds the Claude Desktop extension (MCPB: `*.mcpb` = zip with `manifest.json` at its root, the bundled bridge and a PNG icon). `manifest_version` 0.3, server type `node`; Claude Desktop runs the bridge with its own Node.js. The extension contains no Moniki logic.
+- The bridge is a transparent relay: every JSON-RPC message received over stdio is POSTed unchanged to `<address>/mcp` (Streamable HTTP, JSON responses) and the instance's answer goes back to stdout unchanged — `tools/list`, `tools/call`, `resources/templates/list`, `resources/read`, annotations and errors stay exactly as the instance serves them, and `serverInfo` comes from the instance. New Moniki tools appear without a new extension.
+- User configuration: address (required, with or without `/mcp`, http and https), token (required, `sensitive`), CA certificate file (optional, for internal certificates). Certificate checks are never switched off; the token never appears in logs or messages and stdout carries protocol only.
+- `npm run build` bundles the bridge (esbuild, one file, no `node_modules`) and packs `dist/web/downloads/moniki.mcpb` with the version of `package.json`; the static route serves it with `content-disposition: attachment; filename="moniki.mcpb"`.

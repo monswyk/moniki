@@ -615,6 +615,21 @@
   word-break: break-all;
 }
 
+/* The Claude Desktop row carries a sentence, not a mono value (screen F8). */
+.mcp-connect__text {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  min-width: 0;
+}
+
+a.token-chip {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  text-decoration: none;
+}
+
 /* While MCP is off the whole connect block is this one notice (point 6). */
 .mcp-off-notice {
   color: var(--muted);

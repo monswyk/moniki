@@ -1,0 +1,53 @@
+{
+  "manifest_version": "0.3",
+  "name": "moniki",
+  "display_name": "Moniki",
+  "version": "0.2.23",
+  "description": "Connect Claude Desktop to your Moniki wiki over MCP: browse and read pages, search, work with diagrams and comments.",
+  "author": {
+    "name": "Monswyk AG",
+    "url": "https://monswyk.com"
+  },
+  "homepage": "https://github.com/monswyk/moniki",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/monswyk/moniki.git"
+  },
+  "license": "AGPL-3.0-only",
+  "keywords": ["moniki", "wiki", "documentation", "knowledge-base", "mcp"],
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"],
+      "env": {
+        "MONIKI_ADDRESS": "${user_config.address}",
+        "MONIKI_TOKEN": "${user_config.token}",
+        "MONIKI_CA_CERT": "${user_config.ca_cert}"
+      }
+    }
+  },
+  "user_config": {
+    "address": {
+      "type": "string",
+      "title": "Moniki address",
+      "description": "Address of your Moniki instance, with or without /mcp — e.g. https://moniki.example.com. http and https both work.",
+      "required": true
+    },
+    "token": {
+      "type": "string",
+      "title": "API token",
+      "description": "A Moniki API token from Settings > MCP and API. A read-only token can only read.",
+      "sensitive": true,
+      "required": true
+    },
+    "ca_cert": {
+      "type": "file",
+      "title": "CA certificate file",
+      "description": "Optional: certificate file of the internal certificate authority that signed the instance certificate. Needed for internal certificates; certificate checks are never switched off.",
+      "required": false
+    }
+  }
+}

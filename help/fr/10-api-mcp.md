@@ -19,3 +19,13 @@ client lit le contenu comme toi ; avec un token d’accès complet il peut aussi
 agit en ton nom : crée-en un par outil, préfère la lecture seule et révoque-le quand
 l’outil disparaît. Pour l’API normale, les tokens restent utilisables même quand MCP est
 éteint.
+
+## Connecter Claude Desktop
+
+Claude Desktop se connecte via une extension de bureau — sans Node.js ni adresse publique. Sur la page
+« MCP et API », cliquez sur « Télécharger l’extension » pour obtenir `moniki.mcpb`. Dans Claude Desktop,
+ouvrez Paramètres > Extensions, ajoutez le fichier et saisissez l’adresse de votre instance (avec ou
+sans `/mcp`) ainsi qu’un jeton pris sur la page. Si Moniki utilise un certificat d’une autorité de
+certification interne, indiquez ce fichier dans le réglage facultatif du certificat CA. L’extension ne
+fait que relayer les requêtes : les nouveaux outils Moniki apparaissent sans nouvelle extension ; avec
+un jeton en lecture seule, Claude Desktop ne peut que lire.

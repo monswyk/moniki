@@ -18,3 +18,14 @@ Inhalte dann wie Du; mit einem Token für vollen Zugriff darf er auch schreiben 
 handelt als Du, darum erstelle eines pro Werkzeug, nimm möglichst nur lesen und widerrufe es,
 wenn das Werkzeug wegfällt. Für die normale API funktionieren Tokens auch, wenn MCP
 ausgeschaltet ist.
+
+## Claude Desktop verbinden
+
+Claude Desktop verbindet sich über eine Desktop-Erweiterung – ohne Node.js und ohne öffentliche
+Adresse. Öffne «MCP und API» in den Einstellungen und lade «Erweiterung herunterladen» (`moniki.mcpb`)
+herunter. In Claude Desktop öffnest du Einstellungen > Erweiterungen, fügst die Datei hinzu und
+trägst die Adresse deiner Instanz (mit oder ohne `/mcp`) sowie ein Token von der Seite ein. Läuft
+Moniki mit einem Zertifikat einer internen Zertifizierungsstelle, zeige in der optionalen
+CA-Zertifikats-Einstellung auf die Zertifikatsdatei. Die Erweiterung leitet Anfragen nur weiter –
+neue Moniki-Werkzeuge erscheinen ohne neue Erweiterung; mit einem Read-only-Token darf Claude
+Desktop nur lesen.

@@ -82,6 +82,23 @@ mermaid itself inside a dedicated worker thread that starts on first use and sto
 a minute idle — an idle server does not hold its ~100 MB. BPMN sources need no coordinates:
 the server computes the layout.
 
+### Claude Desktop extension
+
+The Claude Desktop extension (`desktop-extension/`, manifest_version 0.3) is built into
+`dist/web/downloads/moniki.mcpb` and served for download at `/downloads/moniki.mcpb`; the
+"MCP and API" settings page offers it as "Download extension". The packed bridge is a pure
+relay from stdio to `/mcp`, so administrators get no extra configuration — the user enters
+address and token in Claude Desktop under Settings > Extensions.
+
+#### Internal certificates
+
+If the instance serves HTTPS with a certificate from an internal certificate authority, the
+extension user must set the certificate file of that CA in the extension's optional
+"CA certificate file" field — without it Node.js does not trust the instance and the
+extension answers with a clear hint. Moniki never disables certificate verification and the
+extension offers no such option; ship the full chain (leaf certificate signed by the
+internal CA) and hand out the CA certificate file to the users.
+
 ## Docker Compose variables
 
 `compose.yaml` reads these variables from the same `.env` file (Compose interpolation). They

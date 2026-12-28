@@ -18,7 +18,7 @@ import '../styles/settings-extra.css';
  * only in this component's state and never outlives the secret card.
  */
 
-// i18n-keys: settings:tokens.title settings:tokens.subtitle settings:tokens.tenantTitle settings:tokens.tenantHint settings:tokens.switchAria settings:tokens.mcpOn settings:tokens.mcpOff settings:tokens.instanceOff settings:tokens.confirmOff settings:tokens.offNotice settings:tokens.yourTokens settings:tokens.otherTokens settings:tokens.colName settings:tokens.colAccess settings:tokens.colOwner settings:tokens.colCreated settings:tokens.colLastUsed settings:tokens.colExpires settings:tokens.colAction settings:tokens.accessRead settings:tokens.accessFull settings:tokens.empty settings:tokens.revoke settings:tokens.confirmRevoke settings:tokens.cancel settings:tokens.never settings:tokens.noExpiry settings:tokens.newToken settings:tokens.nameLabel settings:tokens.namePlaceholder settings:tokens.accessLabel settings:tokens.expiryLabel settings:tokens.create settings:tokens.secretTitle settings:tokens.secretAria settings:tokens.secretOnce settings:tokens.copy settings:tokens.copied settings:tokens.done settings:tokens.connectTitle settings:tokens.connectHint settings:tokens.addressLabel settings:tokens.headerLabel settings:tokens.headerValue settings:tokens.claudeCodeLabel settings:tokens.commandTemplate settings:tokens.copyAddress settings:tokens.copyHeader settings:tokens.copyCommand
+// i18n-keys: settings:tokens.title settings:tokens.subtitle settings:tokens.tenantTitle settings:tokens.tenantHint settings:tokens.switchAria settings:tokens.mcpOn settings:tokens.mcpOff settings:tokens.instanceOff settings:tokens.confirmOff settings:tokens.offNotice settings:tokens.yourTokens settings:tokens.otherTokens settings:tokens.colName settings:tokens.colAccess settings:tokens.colOwner settings:tokens.colCreated settings:tokens.colLastUsed settings:tokens.colExpires settings:tokens.colAction settings:tokens.accessRead settings:tokens.accessFull settings:tokens.empty settings:tokens.revoke settings:tokens.confirmRevoke settings:tokens.cancel settings:tokens.never settings:tokens.noExpiry settings:tokens.newToken settings:tokens.nameLabel settings:tokens.namePlaceholder settings:tokens.accessLabel settings:tokens.expiryLabel settings:tokens.create settings:tokens.secretTitle settings:tokens.secretAria settings:tokens.secretOnce settings:tokens.copy settings:tokens.copied settings:tokens.done settings:tokens.connectTitle settings:tokens.connectHint settings:tokens.addressLabel settings:tokens.headerLabel settings:tokens.headerValue settings:tokens.desktopLabel settings:tokens.desktopHint settings:tokens.desktopDownload settings:tokens.claudeCodeLabel settings:tokens.commandTemplate settings:tokens.copyAddress settings:tokens.copyHeader settings:tokens.copyCommand
 
 interface TokenRowData {
   id: string;
@@ -511,6 +511,13 @@ export function McpPage() {
               <span className="mcp-connect__label">{t('settings:tokens.headerLabel')}</span>
               <code className="mcp-connect__value">{headerLine}</code>
               <CopyChip text={headerLine} label={t('settings:tokens.copyHeader')} />
+            </div>
+            <div className="mcp-connect__row mcp-connect__row--divided">
+              <span className="mcp-connect__label">{t('settings:tokens.desktopLabel')}</span>
+              <span className="mcp-connect__text">{t('settings:tokens.desktopHint')}</span>
+              <a className="token-chip" href="/downloads/moniki.mcpb" download>
+                {t('settings:tokens.desktopDownload')}
+              </a>
             </div>
             <div className="mcp-connect__row mcp-connect__row--divided">
               <span className="mcp-connect__label">{t('settings:tokens.claudeCodeLabel')}</span>

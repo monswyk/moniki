@@ -17,3 +17,12 @@ each with a copy button — authenticate with your token as bearer token. The cl
 content the same way you can; with a full-access token it can also write. A token works as you, so
 create one per tool, prefer read-only and revoke it when the tool goes away. Tokens keep working
 for the plain API even when MCP is switched off.
+
+## Connect Claude Desktop
+
+Claude Desktop connects through a desktop extension — no Node.js and no public address needed. On the
+"MCP and API" page use "Download extension" to get `moniki.mcpb`. In Claude Desktop open Settings >
+Extensions, add the file and enter the address of your instance (with or without `/mcp`) together with
+a token from the page. If Moniki runs with a certificate from an internal certificate authority, point
+the optional CA certificate setting at that certificate file. The extension only forwards requests, so
+new Moniki tools appear without a new extension; with a read-only token Claude Desktop can only read.
