@@ -317,6 +317,10 @@ export function registerServiceRoutes<Logger extends FastifyBaseLogger>(
     enabledLanguages: [],
     // The footer link always shows a source (card L1, AGPL-3.0 section 13).
     sourceUrl: DEFAULT_SOURCE_URL,
+    // Route harness defaults: MCP reports its env default, and the injected
+    // test database is the PostgreSQL harness (tests/db/helpers.ts).
+    mcpEnabled: true,
+    databaseKind: 'postgres',
   };
   const registered: string[] = [];
 

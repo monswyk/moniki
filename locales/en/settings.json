@@ -272,5 +272,22 @@
   "usersSearchPlaceholder": "Name or email",
   "usersSub": "Members of the tenant {{name}} and their roles.",
   "usersTab": "Users",
-  "accountNav": "My account"
+  "accountNav": "My account",
+  "aboutStackPurposeHttpApi": "HTTP server and API",
+  "aboutStackPurposeDatabaseAccess": "Database access",
+  "aboutStackPurposePgDriver": "PostgreSQL driver",
+  "aboutStackPurposeLiveCollaboration": "Live collaboration",
+  "aboutStackPurposeAiAccess": "Access for AI assistants",
+  "aboutStackPurposeUserInterface": "User interface",
+  "aboutStackPurposeNavigation": "Navigation",
+  "aboutStackPurposeDataLoading": "Data loading",
+  "aboutStackPurposeDragDrop": "Drag and drop",
+  "aboutStackPurposeTranslations": "Translations",
+  "aboutStackPurposeTextEditor": "Text editor",
+  "aboutStackPurposeDocumentModel": "Document model",
+  "aboutStackPurposeSimultaneousEditing": "Simultaneous editing",
+  "aboutStackPurposeDiagramsUml": "Flowcharts and UML",
+  "aboutStackPurposeBpmnDiagrams": "BPMN diagrams",
+  "aboutStackPurposeLanguage": "Programming language",
+  "aboutStackPurposeBundler": "Web bundler"
 }

@@ -155,5 +155,22 @@
   "fontSpecimenRow2A": "Autre cellule",
   "fontSpecimenRow2B": "Reste compacte",
   "fontSpecimenCodeLine": "Le [[code]] en ligne garde la police à chasse fixe.",
-  "fontSpecimenCode": "note = true"
+  "fontSpecimenCode": "note = true",
+  "aboutStackPurposeHttpApi": "Serveur HTTP et API",
+  "aboutStackPurposeDatabaseAccess": "Accès à la base de données",
+  "aboutStackPurposePgDriver": "Pilote PostgreSQL",
+  "aboutStackPurposeLiveCollaboration": "Collaboration en direct",
+  "aboutStackPurposeAiAccess": "Accès pour assistants IA",
+  "aboutStackPurposeUserInterface": "Interface utilisateur",
+  "aboutStackPurposeNavigation": "Navigation",
+  "aboutStackPurposeDataLoading": "Chargement des données",
+  "aboutStackPurposeDragDrop": "Glisser-déposer",
+  "aboutStackPurposeTranslations": "Traductions",
+  "aboutStackPurposeTextEditor": "Éditeur de texte",
+  "aboutStackPurposeDocumentModel": "Modèle de document",
+  "aboutStackPurposeSimultaneousEditing": "Édition simultanée",
+  "aboutStackPurposeDiagramsUml": "Organigrammes et UML",
+  "aboutStackPurposeBpmnDiagrams": "Diagrammes BPMN",
+  "aboutStackPurposeLanguage": "Langage de programmation",
+  "aboutStackPurposeBundler": "Bundler web"
 }

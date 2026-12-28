@@ -155,5 +155,22 @@
   "fontSpecimenRow2A": "Weitere Zelle",
   "fontSpecimenRow2B": "Bleibt kompakt",
   "fontSpecimenCodeLine": "Inline-[[code]] bleibt in der Monospace-Schrift.",
-  "fontSpecimenCode": "note = true"
+  "fontSpecimenCode": "note = true",
+  "aboutStackPurposeHttpApi": "HTTP-Server und API",
+  "aboutStackPurposeDatabaseAccess": "Datenbankzugriff",
+  "aboutStackPurposePgDriver": "PostgreSQL-Treiber",
+  "aboutStackPurposeLiveCollaboration": "Live-Zusammenarbeit",
+  "aboutStackPurposeAiAccess": "Zugriff für KI-Assistenten",
+  "aboutStackPurposeUserInterface": "Benutzeroberfläche",
+  "aboutStackPurposeNavigation": "Navigation",
+  "aboutStackPurposeDataLoading": "Datenladen",
+  "aboutStackPurposeDragDrop": "Drag and drop",
+  "aboutStackPurposeTranslations": "Übersetzungen",
+  "aboutStackPurposeTextEditor": "Texteditor",
+  "aboutStackPurposeDocumentModel": "Dokumentmodell",
+  "aboutStackPurposeSimultaneousEditing": "Gleichzeitiges Bearbeiten",
+  "aboutStackPurposeDiagramsUml": "Flussdiagramme und UML",
+  "aboutStackPurposeBpmnDiagrams": "BPMN-Diagramme",
+  "aboutStackPurposeLanguage": "Programmiersprache",
+  "aboutStackPurposeBundler": "Web-Bundler"
 }

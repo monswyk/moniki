@@ -83,6 +83,13 @@ export interface ServiceRuntime {
   /** Source address behind the footer link of every page (SOURCE_URL,
    * card L1, AGPL-3.0 section 13). */
   sourceUrl: string;
+  /** Instance MCP switch (MCP_ENABLED, spec 06); reported by system.instance
+   * (card F5) — handlers never read the config themselves. */
+  mcpEnabled: boolean;
+  /** Dialect kind of DATABASE_URL (postgres|mysql|sqlite); system.instance
+   * maps it to a product name and version probe (card F5). Plain string so
+   * this module stays free of db imports. */
+  databaseKind: string;
 }
 
 /** The caller identity part of a ServiceContext. */

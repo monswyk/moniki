@@ -21,6 +21,11 @@ COPY src ./src
 COPY locales ./locales
 # Vite's publicDir (brand icons, see vite.config.ts) is copied into dist/web.
 COPY public ./public
+# Build scripts: build-icons, build-licenses and build-stack (About stack
+# manifest, card F5) run inside `npm run build`. The manifest lands in
+# dist/server/stack-manifest.json — the only copy the runtime stage carries,
+# because it is the only stage that survives into the image.
+COPY scripts ./scripts
 
 RUN npm run build
 

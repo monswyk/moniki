@@ -712,6 +712,9 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         enabledLanguages: [],
         // Footer source link default (card L1); tests do not assert it.
         sourceUrl: 'https://github.com/monswyk/moniki',
+        // About page probes (card F5): defaults matching the app wiring.
+        mcpEnabled: true,
+        databaseKind: 'postgres',
         speech: {
           enabled: false,
           maxSeconds: 120,
@@ -785,6 +788,9 @@ describe('attachments through the service pipeline (MCP shape)', () => {
         enabledLanguages: [],
         // Footer source link default (card L1); tests do not assert it.
         sourceUrl: 'https://github.com/monswyk/moniki',
+        // About page probes (card F5): defaults matching the app wiring.
+        mcpEnabled: true,
+        databaseKind: 'postgres',
         speech: {
           enabled: false,
           maxSeconds: 120,

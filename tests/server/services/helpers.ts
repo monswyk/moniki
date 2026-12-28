@@ -63,6 +63,9 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
       enabledLanguages: [],
       // Footer source link default (card L1); tests do not assert it.
       sourceUrl: 'https://github.com/monswyk/moniki',
+      // About page probes (card F5): defaults matching the app wiring.
+      mcpEnabled: true,
+      databaseKind: 'postgres',
       // Voice-to-text (card D9): off by default; speech tests override.
       speech: {
         enabled: false,

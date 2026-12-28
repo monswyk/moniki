@@ -171,6 +171,10 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     enabledLanguages: config.languages,
     // Footer source link (card L1): SOURCE_URL or the upstream default.
     sourceUrl: config.sourceUrl,
+    // About page (card F5): instance MCP switch and the dialect the app
+    // actually runs on.
+    mcpEnabled: config.mcpEnabled,
+    databaseKind: database.kind,
     speech: {
       enabled: config.speech !== null,
       maxSeconds: config.speechMaxSeconds,
