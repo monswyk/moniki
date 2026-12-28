@@ -4,6 +4,8 @@
 
 Moniki ordnet Inhalte in festen Ebenen: Mandant, Space, Projekt, Buch, Kapitel, Seite und Unterseite. Bücher können auch direkt unter einem Mandanten liegen. Jede Ebene erscheint im Navigationsbaum, so siehst Du stets die ganze Struktur Deines Mandanten.
 
+Spaces halten das Wiki für Menschen. Vaults (falls aktiviert) halten die Dateien für KI-Agenten.
+
 ## Der Navigationsbaum
 
 Der Baum ist auf jeder Seite Deines Mandanten sichtbar. Zeilen klappen auf und zu, und der Baum merkt sich, was Du geöffnet hattest. Die aktuelle Zeile ist hervorgehoben und wird sichtbar scrollt.

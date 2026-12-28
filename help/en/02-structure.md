@@ -2,7 +2,9 @@
 
 ## The levels
 
-Moniki organises content in fixed levels: tenant, space, project, book, chapter, page and page-within-page. Books can also sit directly under a tenant. Every level appears in the navigation tree, so you always see the whole structure of your tenant.
+Moniki structures content in fixed levels: tenant, space, project, book, chapter, page and page-within-page. Books can also sit directly under a tenant. Every level appears in the navigation tree, so you always see the whole structure of your tenant.
+
+Spaces hold the human wiki. Vaults (if enabled) hold the files for AI agents.
 
 ## The navigation tree
 

@@ -61,7 +61,7 @@ export type PagePlacement = { bookId: string } | { chapterId: string } | { paren
 /** The child kind an inline create draft or the "New" submenu produces. */
 export type CreateRequest =
   | { kind: 'space' }
-  | { kind: 'project'; spaceId: string; orgKey: string }
+  | { kind: 'project'; spaceId: string; spaceKey: string }
   | { kind: 'book'; projectId: string }
   | { kind: 'chapter'; bookId: string }
   | { kind: 'page'; placement: PagePlacement };
@@ -99,7 +99,7 @@ export interface NodeCtx {
    * the surface that started it — the same node can be a tree row and a
    * tile at once, and two autofocus editors would cancel each other. */
   host: 'row' | 'tile' | 'label';
-  orgKey?: string;
+  spaceKey?: string;
   projectKey?: string;
 }
 
@@ -154,7 +154,7 @@ export interface TileScope {
   parent: NodeRef | null;
   /** Book id when the overview sits inside one (book page tiles). */
   bookId?: string;
-  orgKey?: string;
+  spaceKey?: string;
   projectKey?: string;
 }
 
@@ -163,10 +163,11 @@ export interface TileScope {
  * response for the node landed there). */
 function cacheProbes(queryClient: QueryClient) {
   return {
-    orgKeyFor: (spaceId: string) =>
+    spaceKeyFor: (spaceId: string) =>
       queryClient.getQueryData<Space[]>(spacesKey)?.find((row) => row.id === spaceId)?.key ??
       spaceId,
-    orgRole: (spaceId: string) => queryClient.getQueryData<SpaceWithRole>(['space', spaceId])?.role,
+    spaceRole: (spaceId: string) =>
+      queryClient.getQueryData<SpaceWithRole>(['space', spaceId])?.role,
     projectRole: (projectId: string) =>
       queryClient.getQueryData<ProjectWithRole>(['project', projectId])?.role,
     bookRole: (bookId: string | undefined) =>
@@ -212,7 +213,7 @@ export function tileCtx(
           : undefined));
   const role =
     item.kind === 'space'
-      ? probes.orgRole(item.id)
+      ? probes.spaceRole(item.id)
       : item.kind === 'project'
         ? probes.projectRole(item.id)
         : probes.bookRole(bookId);
@@ -226,7 +227,7 @@ export function tileCtx(
     create: childCreateRequests(node, probes),
     isCurrent: false,
     host: 'tile',
-    orgKey: scope.orgKey,
+    spaceKey: scope.spaceKey,
     projectKey: scope.projectKey,
   };
 }
@@ -269,8 +270,8 @@ export function createRequestLabel(t: TFunction, request: CreateRequest): string
 export function childCreateRequests(
   node: Pick<TreeNode, 'type' | 'id'>,
   probes: {
-    orgKeyFor: (id: string) => string;
-    orgRole: (id: string) => ObjectRole | undefined;
+    spaceKeyFor: (id: string) => string;
+    spaceRole: (id: string) => ObjectRole | undefined;
     projectRole: (id: string) => ObjectRole | undefined;
     bookRole: (id: string | undefined) => ObjectRole | undefined;
     bookIdFor: (node: Pick<TreeNode, 'type' | 'id'>) => string | undefined;
@@ -279,8 +280,8 @@ export function childCreateRequests(
   const edit = (role: ObjectRole | undefined) => role === 'editor' || role === 'admin';
   switch (node.type) {
     case 'space':
-      return probes.orgRole(node.id) === 'admin'
-        ? [{ kind: 'project', spaceId: node.id, orgKey: probes.orgKeyFor(node.id) }]
+      return probes.spaceRole(node.id) === 'admin'
+        ? [{ kind: 'project', spaceId: node.id, spaceKey: probes.spaceKeyFor(node.id) }]
         : [];
     case 'project':
       return probes.projectRole(node.id) === 'admin' ? [{ kind: 'book', projectId: node.id }] : [];
@@ -949,7 +950,7 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
       const path =
         ctx.parent === null || tenantKey === undefined
           ? `/t/${tenantKey ?? ''}`
-          : nodeHref(tenantKey, ctx.parent, { orgKey: ctx.orgKey, projectKey: ctx.projectKey });
+          : nodeHref(tenantKey, ctx.parent, { spaceKey: ctx.spaceKey, projectKey: ctx.projectKey });
       navigate(path);
     }
   }, [deleteState, invalidate, navigate, t, tenantKey, toast]);

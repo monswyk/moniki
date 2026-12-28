@@ -7,6 +7,8 @@ that exposes every function to AI agents. Moniki speaks product-independent stan
 SQL (it is operated and tested with PostgreSQL) and runs as one small Node process —
 the target footprint is under 250 MB RSS.
 
+Spaces hold the human wiki. Vaults (if enabled) hold the files for AI agents.
+
 **Status: under active development.** Everything below marked _implemented_ is usable
 today; items marked _planned_ are specified in [`docs/spec/`](docs/spec/00-overview.md)
 and being built card by card.

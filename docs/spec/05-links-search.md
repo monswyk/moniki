@@ -8,7 +8,7 @@
 - On publish the server extracts all internal links into `links` (replace per `from_page_id`).
 - Backlinks: pages linking to a page or chapter ("Linked from"), right sidebar.
 - Broken links (target deleted or anchor missing): rendered struck-through with warning; admin list per tenant.
-- URLs: `/t/<tenant>/o/<orgKey>/p/<projectKey>/b/<bookId>/c/<chapterId>`, page `/t/<tenant>/page/<pageId>-<slug>`; old slugs redirect.
+- URLs: `/t/<tenant>/s/<spaceKey>/p/<projectKey>/b/<bookId>/c/<chapterId>`, page `/t/<tenant>/page/<pageId>-<slug>`; old slugs redirect.
 
 ## Search
 - Interface `SearchAdapter { index(doc), remove(id), query(q, filters, limit, offset) }` in `src/server/search/`.

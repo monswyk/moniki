@@ -2,7 +2,7 @@
 
 ## Eine Sicherung herunterladen
 
-Öffne die Einstellungen und dann Sicherung. Die Seite listet alle Bereiche, die Du sichern darfst – dazu brauchst Du Admin-Rechte auf mindestens einem Bereich. Wähle einen Bereich und lade sein Archiv herunter. Das Archiv enthält Struktur, Seiten, Versionen und Anhänge des Bereichs.
+Öffne die Einstellungen und dann Sicherung. Die Seite listet alle Spaces, die Du sichern darfst – dazu brauchst Du Admin-Rechte auf mindestens einem Space. Wähle einen Space und lade sein Archiv herunter. Das Archiv enthält Struktur, Seiten, Versionen und Anhänge des Space.
 
 ## Eine Sicherung einspielen
 

@@ -132,7 +132,7 @@ function routeStubs(extra: Record<string, any> = {}) {
         spaces: [
           {
             id: org1,
-            key: 'acme-org',
+            key: 'acme-space',
             name: 'Org',
             description: null,
             position: 1024,
@@ -144,7 +144,7 @@ function routeStubs(extra: Record<string, any> = {}) {
     [`GET /api/spaces/${org1}`]: {
       body: {
         id: org1,
-        key: 'acme-org',
+        key: 'acme-space',
         name: 'Org',
         description: null,
         position: 1024,
@@ -202,7 +202,7 @@ function routeStubs(extra: Record<string, any> = {}) {
     [`GET /api/tree?rootType=chapter&rootId=${ch1}&depth=2`]: { body: chapterTree },
     'POST /api/spaces': {
       status: 201,
-      body: { id: newOrg, key: 'my-org', name: 'My Org', description: null, position: 1024 },
+      body: { id: newOrg, key: 'my-space', name: 'My Org', description: null, position: 1024 },
     },
     [`POST /api/spaces/${org1}/projects`]: {
       status: 201,
@@ -297,18 +297,18 @@ function inputByLabel(name: string): HTMLInputElement {
 }
 
 describe('inline create in the tree (spec 10 §2)', () => {
-  it('creates an organization inline from the tree header', async () => {
+  it('creates a space inline from the tree header', async () => {
     const fetchMock = mockFetch(routeStubs());
     renderApp(`/t/acme/b/${book1}`);
     await treeReady();
 
-    fireEvent.click(screen.getByRole('button', { name: 'New organization' }));
-    const input = inputByLabel('New organization');
+    fireEvent.click(screen.getByRole('button', { name: 'New space' }));
+    const input = inputByLabel('New space');
     // Focused and prefilled with the i18n default name, text selected.
     expect(document.activeElement).toBe(input);
-    expect(input.value).toBe('New organization');
+    expect(input.value).toBe('New space');
     expect(input.selectionStart).toBe(0);
-    expect(input.selectionEnd).toBe('New organization'.length);
+    expect(input.selectionEnd).toBe('New space'.length);
 
     fireEvent.change(input, { target: { value: 'My Org' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -323,11 +323,11 @@ describe('inline create in the tree (spec 10 §2)', () => {
   it('creates a project inline from the space row', async () => {
     const fetchMock = mockFetch(routeStubs());
     // The space route fills the `get`-role cache the row gate reads.
-    renderApp(`/t/acme/o/acme-org`);
+    renderApp(`/t/acme/s/acme-space`);
     await treeReady();
 
-    await waitFor(() => expect(screen.queryAllByLabelText('New in organization')).toHaveLength(1));
-    fireEvent.click(screen.getByLabelText('New in organization'));
+    await waitFor(() => expect(screen.queryAllByLabelText('New in space')).toHaveLength(1));
+    fireEvent.click(screen.getByLabelText('New in space'));
     const projectInput = await waitFor(() => inputByLabel('New project'));
     fireEvent.blur(projectInput); // blur creates just like Enter
     await waitFor(() =>
@@ -340,7 +340,7 @@ describe('inline create in the tree (spec 10 §2)', () => {
 
   it('creates a book inline from the project row', async () => {
     const fetchMock = mockFetch(routeStubs());
-    renderApp(`/t/acme/o/acme-org/p/${prj1}`);
+    renderApp(`/t/acme/s/acme-space/p/${prj1}`);
     await treeReady();
 
     await waitFor(() => expect(screen.queryAllByLabelText('New in project')).toHaveLength(1));

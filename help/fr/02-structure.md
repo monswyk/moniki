@@ -2,7 +2,9 @@
 
 ## Les niveaux
 
-Moniki organise le contenu en niveaux fixes : tenant, space, projet, livre, chapitre, page et sous-page. Les livres peuvent aussi se trouver directement sous un tenant. Chaque niveau apparaît dans l'arbre de navigation, tu vois donc toujours toute la structure de ton tenant.
+Moniki structure le contenu en niveaux fixes : tenant, space, projet, livre, chapitre, page et sous-page. Les livres peuvent aussi se trouver directement sous un tenant. Chaque niveau apparaît dans l'arbre de navigation, tu vois donc toujours toute la structure de ton tenant.
+
+Les spaces contiennent le wiki humain. Les vaults (s'ils sont activés) contiennent les fichiers pour les agents IA.
 
 ## L'arbre de navigation
 

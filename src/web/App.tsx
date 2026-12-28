@@ -240,8 +240,8 @@ export function AppRoutes() {
           }
         >
           <Route index element={<TenantRootPage />} />
-          <Route path="o/:orgKey" element={<SpacePage />} />
-          <Route path="o/:orgKey/p/:projectKey" element={<ProjectPage />} />
+          <Route path="s/:spaceKey" element={<SpacePage />} />
+          <Route path="s/:spaceKey/p/:projectKey" element={<ProjectPage />} />
           <Route path="b/:bookId" element={<BookPage />} />
           <Route path="c/:chapterId" element={<ChapterPage />} />
           <Route path="page/:pageParam" element={<PageView />} />

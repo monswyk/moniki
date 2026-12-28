@@ -19,7 +19,7 @@ const pgId = '01927abf-0000-7000-8000-00000000000d';
 const subId = '01927abf-0000-7000-8000-00000000000e';
 const PAGE_ID = '01927abf-0000-7000-8000-000000000030';
 
-const org = {
+const space = {
   id: spaceId,
   key: 'acme-tools',
   name: 'Acme Tools',
@@ -76,14 +76,14 @@ function baseStubs(spaces: unknown[]) {
         ),
       },
     },
-    [`GET /api/spaces/${spaceId}`]: { body: { ...org, role: 'admin' } },
+    [`GET /api/spaces/${spaceId}`]: { body: { ...space, role: 'admin' } },
     [`GET /api/spaces/${spaceId}/projects`]: { body: { projects: [project] } },
     [`GET /api/projects/${prjId}`]: { body: { ...project, role: 'admin' } },
     [`GET /api/projects/${prjId}/books`]: { body: { books: [book] } },
     [`GET /api/tree?rootType=space&rootId=${spaceId}&depth=2`]: {
       body: {
         nodes: [
-          node('space', spaceId, org.name, {
+          node('space', spaceId, space.name, {
             hasChildren: true,
             children: [node('project', prjId, project.name)],
           }),
@@ -130,39 +130,39 @@ function expectNoCreateUi(): void {
 
 describe('overview pages are navigation only (card L5)', () => {
   it('tenant root with one space shows no create button', async () => {
-    mockFetch(baseStubs([org]));
+    mockFetch(baseStubs([space]));
     renderApp('/t/acme');
     expect(await screen.findByText('Acme Tools')).toBeTruthy();
     expectNoCreateUi();
-    expect(screen.queryByText('New organization')).toBeNull();
+    expect(screen.queryByText('New space')).toBeNull();
   });
 
   it('empty tenant shows the tree hint instead of a create button', async () => {
     mockFetch(baseStubs([]));
     renderApp('/t/acme');
-    expect(await screen.findByText('Use + in the tree to create an organization')).toBeTruthy();
-    expect(screen.queryByText('New organization')).toBeNull();
+    expect(await screen.findByText('Use + in the tree to create a space')).toBeTruthy();
+    expect(screen.queryByText('New space')).toBeNull();
     expectNoCreateUi();
   });
 
   it('space overview shows no "New project" button', async () => {
-    mockFetch(baseStubs([org]));
-    renderApp(`/t/acme/o/${org.key}`);
+    mockFetch(baseStubs([space]));
+    renderApp(`/t/acme/s/${space.key}`);
     expect(await screen.findByText('Ship-it')).toBeTruthy();
     expectNoCreateUi();
     expect(screen.queryByText('New project')).toBeNull();
   });
 
   it('project overview shows no "New book" button', async () => {
-    mockFetch(baseStubs([org]));
-    renderApp(`/t/acme/o/${org.key}/p/${project.key}`);
+    mockFetch(baseStubs([space]));
+    renderApp(`/t/acme/s/${space.key}/p/${project.key}`);
     expect(await screen.findByText('Manual')).toBeTruthy();
     expectNoCreateUi();
     expect(screen.queryByText('New book')).toBeNull();
   });
 
   it('book overview shows no "New page" or "New chapter" button', async () => {
-    mockFetch(baseStubs([org]));
+    mockFetch(baseStubs([space]));
     renderApp(`/t/acme/b/${bookId}`);
     expect(await screen.findByText('Chapter One')).toBeTruthy();
     expectNoCreateUi();
@@ -171,7 +171,7 @@ describe('overview pages are navigation only (card L5)', () => {
   });
 
   it('chapter overview shows no "New page" button', async () => {
-    mockFetch(baseStubs([org]));
+    mockFetch(baseStubs([space]));
     renderApp(`/t/acme/c/${chId}`);
     expect(await screen.findByRole('heading', { name: 'Chapter One' })).toBeTruthy();
     expectNoCreateUi();
@@ -181,14 +181,14 @@ describe('overview pages are navigation only (card L5)', () => {
   it('page view lists sub-pages without a "New sub-page" button', async () => {
     const content = { type: 'doc', content: [] };
     mockFetch({
-      ...baseStubs([org]),
+      ...baseStubs([space]),
       [`GET /api/pages/${PAGE_ID}`]: {
         body: {
           pageId: PAGE_ID,
           contentJson: JSON.stringify(content),
           role: 'editor',
           breadcrumb: {
-            space: { id: spaceId, title: org.name },
+            space: { id: spaceId, title: space.name },
             project: { id: prjId, title: project.name },
             book: { id: bookId, title: book.name },
             chapter: null,

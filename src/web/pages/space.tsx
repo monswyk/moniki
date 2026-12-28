@@ -21,7 +21,7 @@ import {
 
 /**
  * Space level of the tenant routes (card 17, spec 10 §4): the tenant
- * root is the space overview, `/o/:orgKey` shows the projects of one
+ * root is the space overview, `/s/:spaceKey` shows the projects of one
  * space as tiles or list — navigation only. There are no create
  * buttons and no create dialogs here (card L5); structure is created in the
  * tree, so an empty tenant points at its "+" instead.
@@ -30,15 +30,15 @@ import {
 export function TenantRootPage() {
   const { t } = useTranslation();
   const { tenantKey = '' } = useParams<{ tenantKey: string }>();
-  const orgs = useSpaces();
+  const spaces = useSpaces();
   const tenantCrumb = useTenantCrumb(tenantKey);
 
-  const items: OverviewItem[] = (orgs.data ?? []).map((org: Space) => ({
+  const items: OverviewItem[] = (spaces.data ?? []).map((space: Space) => ({
     kind: 'space',
-    id: org.id,
-    title: org.name,
-    description: org.description,
-    to: `/t/${tenantKey}/o/${org.key}`,
+    id: space.id,
+    title: space.name,
+    description: space.description,
+    to: `/t/${tenantKey}/s/${space.key}`,
   }));
 
   return (
@@ -50,10 +50,10 @@ export function TenantRootPage() {
         description={t('common:welcome')}
         actions={<ViewToggle />}
       />
-      {orgs.isPending ? (
+      {spaces.isPending ? (
         <LoadingNote />
-      ) : orgs.isError ? (
-        <ErrorNote error={orgs.error} />
+      ) : spaces.isError ? (
+        <ErrorNote error={spaces.error} />
       ) : items.length === 0 ? (
         <p className="overview__empty">{t('common:emptyTenantHint')}</p>
       ) : (
@@ -65,39 +65,39 @@ export function TenantRootPage() {
 
 export function SpacePage() {
   const { t } = useTranslation();
-  const { tenantKey = '', orgKey = '' } = useParams<{ tenantKey: string; orgKey: string }>();
+  const { tenantKey = '', spaceKey = '' } = useParams<{ tenantKey: string; spaceKey: string }>();
   const tenantCrumb = useTenantCrumb(tenantKey);
 
-  const orgs = useSpaces();
-  const spaceId = resolveSegment(orgKey, orgs.data);
-  const org = useSpace(spaceId);
+  const spaces = useSpaces();
+  const spaceId = resolveSegment(spaceKey, spaces.data);
+  const space = useSpace(spaceId);
   const projects = useProjects(spaceId);
   const tree = useTreeRoot('space', spaceId);
 
-  const resolvedKey = org.data?.key ?? orgKey;
+  const resolvedKey = space.data?.key ?? spaceKey;
   const items =
     tree.data !== undefined
       ? treeItems(
           rootChildren(tree.data, 'space') ?? [],
           tenantKey,
-          (node) => nodeHref(tenantKey, node, { orgKey: resolvedKey }),
+          (node) => nodeHref(tenantKey, node, { spaceKey: resolvedKey }),
           descriptionMap(projects.data),
         )
       : [];
 
   return (
     <ViewModeProvider>
-      <BreadcrumbTrail crumbs={[tenantCrumb, { label: org.data?.name ?? t('common:loading') }]} />
+      <BreadcrumbTrail crumbs={[tenantCrumb, { label: space.data?.name ?? t('common:loading') }]} />
       <SectionHeader
         className="app-page-header app-page-header--overview"
-        title={org.data?.name ?? t('common:loading')}
-        description={org.data?.description}
+        title={space.data?.name ?? t('common:loading')}
+        description={space.data?.description}
         actions={<ViewToggle />}
       />
-      {org.isPending ? (
+      {space.isPending ? (
         <LoadingNote />
-      ) : org.isError ? (
-        <ErrorNote error={org.error} />
+      ) : space.isError ? (
+        <ErrorNote error={space.error} />
       ) : tree.isPending ? (
         <LoadingNote />
       ) : tree.isError ? (
@@ -107,7 +107,7 @@ export function SpacePage() {
           items={items}
           scope={{
             parent: spaceId !== undefined ? { type: 'space', id: spaceId } : null,
-            orgKey: resolvedKey,
+            spaceKey: resolvedKey,
           }}
         />
       )}

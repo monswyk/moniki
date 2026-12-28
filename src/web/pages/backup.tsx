@@ -145,16 +145,16 @@ function TreeRow(props: TreeRowProps) {
 }
 
 /** One space row with lazily loaded projects and books. */
-function OrgRow({
+function SpaceRow({
   spaceId,
-  orgName,
+  spaceName,
   level,
   access,
   selected,
   onPick,
 }: {
   spaceId: string;
-  orgName: string;
+  spaceName: string;
   level: number;
   access: BackupAccessResponse;
   selected: string | null;
@@ -167,13 +167,13 @@ function OrgRow({
     <>
       <TreeRow
         level={level}
-        name={orgName}
+        name={spaceName}
         hasChildren
         expanded={expanded}
         selectable={selectable}
         selected={selected === `space:${spaceId}`}
         onToggle={() => setExpanded((open) => !open)}
-        onSelect={() => onPick({ type: 'space', id: spaceId, path: pickPrefix(access, orgName) })}
+        onSelect={() => onPick({ type: 'space', id: spaceId, path: pickPrefix(access, spaceName) })}
       />
       {expanded &&
         projects.data?.map((project) => (
@@ -181,7 +181,7 @@ function OrgRow({
             key={project.id}
             projectId={project.id}
             projectName={project.name}
-            orgName={orgName}
+            spaceName={spaceName}
             level={level + 1}
             access={access}
             selected={selected}
@@ -195,18 +195,18 @@ function OrgRow({
 function ProjectRow(props: {
   projectId: string;
   projectName: string;
-  orgName: string;
+  spaceName: string;
   level: number;
   access: BackupAccessResponse;
   selected: string | null;
   onPick: (scope: PickedScope) => void;
 }) {
-  const { projectId, projectName, orgName, level, access, selected, onPick } = props;
+  const { projectId, projectName, spaceName, level, access, selected, onPick } = props;
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const books = useBooks(expanded ? projectId : undefined);
   const selectable = useSelectable(access)('project', projectId);
-  const path = [...pickPrefix(access, orgName), projectName];
+  const path = [...pickPrefix(access, spaceName), projectName];
   return (
     <>
       <TreeRow
@@ -296,11 +296,11 @@ function ScopeTree({ access, selected, onPick }: ScopeTreeProps) {
             onSelect={() => onPick({ type: 'tenant', id: access.tenant_id, path: [tenantName] })}
           />
           {spaces.isPending && <p className="backup-hint">{t('common:loading')}</p>}
-          {spaces.data?.map((org) => (
-            <OrgRow
-              key={org.id}
-              spaceId={org.id}
-              orgName={org.name}
+          {spaces.data?.map((space) => (
+            <SpaceRow
+              key={space.id}
+              spaceId={space.id}
+              spaceName={space.name}
               level={2}
               access={access}
               selected={selected}

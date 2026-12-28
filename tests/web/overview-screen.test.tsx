@@ -23,7 +23,7 @@ const me = {
   tenants: [{ key: 'acme', name: 'Acme', role: 'admin' }],
 };
 
-const org = {
+const space = {
   id: spaceId,
   key: 'eng',
   name: 'Engineering',
@@ -81,8 +81,8 @@ const projectTree = {
 const stubs = {
   'GET /api/auth/me': { body: me },
   'GET /api/system/info': { body: { version: '0.0.0-test', commit: 'deadbee' } },
-  'GET /api/spaces': { body: { spaces: [org] } },
-  [`GET /api/spaces/${spaceId}`]: { body: { ...org, role: 'admin' } },
+  'GET /api/spaces': { body: { spaces: [space] } },
+  [`GET /api/spaces/${spaceId}`]: { body: { ...space, role: 'admin' } },
   [`GET /api/spaces/${spaceId}/projects`]: { body: { projects: [project] } },
   [`GET /api/projects/${prjId}`]: { body: project },
   [`GET /api/projects/${prjId}/books`]: { body: { books } },
@@ -97,7 +97,7 @@ function tileClasses(): string[] {
 describe('project overview (Overview.dc.html)', () => {
   it('renders one tinted tile per book with a deterministic tint class', async () => {
     mockFetch(stubs);
-    renderApp('/t/acme/o/eng/p/dev');
+    renderApp('/t/acme/s/eng/p/dev');
 
     await screen.findByText('Moniki');
     expect(tileClasses().length).toBe(2);
@@ -115,7 +115,7 @@ describe('project overview (Overview.dc.html)', () => {
 
   it('shows the project description under the title', async () => {
     mockFetch(stubs);
-    renderApp('/t/acme/o/eng/p/dev');
+    renderApp('/t/acme/s/eng/p/dev');
 
     await screen.findByText('Moniki');
     expect(document.querySelector('.app-page-header--overview h1')?.textContent).toBe(
@@ -130,7 +130,7 @@ describe('project overview (Overview.dc.html)', () => {
 
   it('switches between tiles and list and remembers the choice', async () => {
     mockFetch(stubs);
-    renderApp('/t/acme/o/eng/p/dev');
+    renderApp('/t/acme/s/eng/p/dev');
 
     await screen.findByText('Moniki');
     expect(document.querySelector('.tiles')).not.toBeNull();

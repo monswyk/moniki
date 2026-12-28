@@ -7,7 +7,7 @@
   "creating": "Creating…",
   "delete": "Delete",
   "emptyOverview": "No entries yet.",
-  "emptyTenantHint": "Use + in the tree to create an organization",
+  "emptyTenantHint": "Use + in the tree to create a space",
   "fieldName": "Name",
   "fieldRequired": "This field is required",
   "fieldTooLong": "At most {{max}} characters",

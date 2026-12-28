@@ -26,32 +26,32 @@ import {
   useTenantCrumb,
 } from './shared';
 
-/** `/o/:orgKey/p/:projectKey` — the books (and book-top pages) of a project
+/** `/s/:spaceKey/p/:projectKey` — the books (and book-top pages) of a project
  * as tiles or list, navigation only (spec 10 §4): no create button, no
  * create dialog (card L5); books are created with "+" in the tree. */
 export function ProjectPage() {
   const { t } = useTranslation();
   const {
     tenantKey = '',
-    orgKey = '',
+    spaceKey = '',
     projectKey = '',
   } = useParams<{
     tenantKey: string;
-    orgKey: string;
+    spaceKey: string;
     projectKey: string;
   }>();
   const tenantCrumb = useTenantCrumb(tenantKey);
 
-  const orgs = useSpaces();
-  const spaceId = resolveSegment(orgKey, orgs.data);
-  const org = useSpace(spaceId);
+  const spaces = useSpaces();
+  const spaceId = resolveSegment(spaceKey, spaces.data);
+  const space = useSpace(spaceId);
   const projects = useProjects(spaceId);
   const projectId = resolveSegment(projectKey, projects.data);
   const project = useProject(projectId);
   const books = useBooks(projectId);
   const tree = useTreeRoot('project', projectId);
 
-  const resolvedOrgKey = org.data?.key ?? orgKey;
+  const resolvedSpaceKey = space.data?.key ?? spaceKey;
   const resolvedProjectKey = project.data?.key ?? projectKey;
   const items: OverviewItem[] =
     tree.data !== undefined
@@ -59,7 +59,10 @@ export function ProjectPage() {
           rootChildren(tree.data, 'project') ?? [],
           tenantKey,
           (node) =>
-            nodeHref(tenantKey, node, { orgKey: resolvedOrgKey, projectKey: resolvedProjectKey }),
+            nodeHref(tenantKey, node, {
+              spaceKey: resolvedSpaceKey,
+              projectKey: resolvedProjectKey,
+            }),
           descriptionMap(books.data),
         )
       : [];
@@ -70,8 +73,8 @@ export function ProjectPage() {
         crumbs={[
           tenantCrumb,
           {
-            label: org.data?.name ?? t('common:loading'),
-            to: `/t/${tenantKey}/o/${resolvedOrgKey}`,
+            label: space.data?.name ?? t('common:loading'),
+            to: `/t/${tenantKey}/s/${resolvedSpaceKey}`,
           },
           { label: project.data?.name ?? t('common:loading') },
         ]}
@@ -95,7 +98,7 @@ export function ProjectPage() {
           items={items}
           scope={{
             parent: projectId !== undefined ? { type: 'project', id: projectId } : null,
-            orgKey: resolvedOrgKey,
+            spaceKey: resolvedSpaceKey,
             projectKey: resolvedProjectKey,
           }}
         />

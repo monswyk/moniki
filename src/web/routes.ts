@@ -2,7 +2,7 @@ import type { NodeType } from './api/types';
 
 /**
  * URL helpers for the tenant routes (docs/spec/05 line "URLs"):
- * `/t/<tenant>/o/<orgKey>/p/<projectKey>/b/<bookId>/c/<chapterId>`, page
+ * `/t/<tenant>/s/<spaceKey>/p/<projectKey>/b/<bookId>/c/<chapterId>`, page
  * `/t/<tenant>/page/<pageId>-<slug>`.
  */
 
@@ -44,13 +44,13 @@ export function parsePageParam(param: string): { pageId: string; slug?: string }
 export function nodeHref(
   tenantKey: string,
   node: { type: NodeType; id: string },
-  trail: { orgKey?: string; projectKey?: string } = {},
+  trail: { spaceKey?: string; projectKey?: string } = {},
 ): string {
   switch (node.type) {
     case 'space':
-      return `/t/${tenantKey}/o/${trail.orgKey ?? node.id}`;
+      return `/t/${tenantKey}/s/${trail.spaceKey ?? node.id}`;
     case 'project':
-      return `/t/${tenantKey}/o/${trail.orgKey ?? ''}/p/${trail.projectKey ?? node.id}`;
+      return `/t/${tenantKey}/s/${trail.spaceKey ?? ''}/p/${trail.projectKey ?? node.id}`;
     case 'book':
       return `/t/${tenantKey}/b/${node.id}`;
     case 'chapter':

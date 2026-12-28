@@ -45,13 +45,13 @@ function chainCrumbs(
     tenantCrumb,
     {
       label: chain.space.data?.name ?? t('common:loading'),
-      to: chain.space.data !== undefined ? `/t/${tenantKey}/o/${chain.space.data.key}` : undefined,
+      to: chain.space.data !== undefined ? `/t/${tenantKey}/s/${chain.space.data.key}` : undefined,
     },
     {
       label: chain.project.data?.name ?? t('common:loading'),
       to:
         chain.project.data !== undefined && chain.space.data !== undefined
-          ? `/t/${tenantKey}/o/${chain.space.data.key}/p/${chain.project.data.key}`
+          ? `/t/${tenantKey}/s/${chain.space.data.key}/p/${chain.project.data.key}`
           : undefined,
     },
     { label: bookLabel, to: `/t/${tenantKey}/b/${chain.book.data?.id ?? ''}` },

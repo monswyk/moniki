@@ -269,10 +269,10 @@ export function PageView() {
     const b = page.data.breadcrumb;
     return [
       tenantCrumb,
-      { label: b.space.title, to: `/t/${tenantKey}/o/${b.space.id}` },
+      { label: b.space.title, to: `/t/${tenantKey}/s/${b.space.id}` },
       {
         label: b.project.title,
-        to: `/t/${tenantKey}/o/${b.space.id}/p/${b.project.id}`,
+        to: `/t/${tenantKey}/s/${b.space.id}/p/${b.project.id}`,
       },
       { label: b.book.title, to: `/t/${tenantKey}/b/${b.book.id}` },
       ...(b.chapter !== null

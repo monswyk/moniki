@@ -6,6 +6,14 @@
 - Dates and numbers via `Intl` with the user locale.
 - User language: user setting, else browser `Accept-Language`, else English.
 
+## Product terms (binding, card S2, 28.12.2026)
+
+- "Space"/"Spaces" and "Vault"/"Vaults" are product terms. They are NOT translated
+  in any language (core `en` and all packs `de`, `es`, `fr`). Only the surrounding
+  sentence is translated: de "Neuer Space", "Space löschen"; es "Nuevo space";
+  fr "Nouveau space".
+- The tree headings "SPACES" and "VAULTS" appear in this exact form in every language.
+
 ## Language packs
 Layout of a pack:
 - `addons/lang-de/manifest.json`: `{"type":"language","code":"de","name":"Deutsch","version":"1.0.0","moniki":">=0.1.0"}`

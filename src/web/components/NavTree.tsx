@@ -114,7 +114,7 @@ import { useToast } from './toast';
 const HOVER_EXPAND_MS = 600;
 
 interface Trail {
-  orgKey?: string;
+  spaceKey?: string;
   projectKey?: string;
   bookId?: string;
 }
@@ -142,9 +142,9 @@ interface TreeActions {
   /** Roving focus: the row holding tabIndex 0 (first row when untouched). */
   focusId: string | undefined;
   firstRowId: string | undefined;
-  orgKeyFor: (spaceId: string) => string;
+  spaceKeyFor: (spaceId: string) => string;
   bookRole: (bookId: string | undefined) => ObjectRole | undefined;
-  orgRole: (spaceId: string) => ObjectRole | undefined;
+  spaceRole: (spaceId: string) => ObjectRole | undefined;
   projectRole: (projectId: string) => ObjectRole | undefined;
   /** FK lookup for chapter/page rows outside a book trail (root routes). */
   bookIdFor: (node: Pick<TreeNode, 'type' | 'id'>) => string | undefined;
@@ -188,13 +188,13 @@ function pathMatch(pathname: string, tenantKey: string) {
   if (book !== null && book[1] !== undefined) {
     return { section: 'book' as const, id: book[1] };
   }
-  const project = /^\/o\/([^/]+)\/p\/([^/]+)$/.exec(rest);
+  const project = /^\/s\/([^/]+)\/p\/([^/]+)$/.exec(rest);
   if (project !== null && project[1] !== undefined && project[2] !== undefined) {
-    return { section: 'project' as const, orgSeg: project[1], projectSeg: project[2] };
+    return { section: 'project' as const, spaceSeg: project[1], projectSeg: project[2] };
   }
-  const org = /^\/o\/([^/]+)$/.exec(rest);
-  if (org !== null && org[1] !== undefined) {
-    return { section: 'space' as const, orgSeg: org[1] };
+  const space = /^\/s\/([^/]+)$/.exec(rest);
+  if (space !== null && space[1] !== undefined) {
+    return { section: 'space' as const, spaceSeg: space[1] };
   }
   if (rest === '') {
     return { section: 'tenant' as const };
@@ -218,8 +218,8 @@ export function NavTree() {
   // project -> space) expose the id chain from the tenant root down
   // to the current row.
   const spaces = useSpaces();
-  const orgSeg = match !== null && 'orgSeg' in match ? match.orgSeg : undefined;
-  const spaceId = orgSeg !== undefined ? resolveSegment(orgSeg, spaces.data) : undefined;
+  const spaceSeg = match !== null && 'spaceSeg' in match ? match.spaceSeg : undefined;
+  const spaceId = spaceSeg !== undefined ? resolveSegment(spaceSeg, spaces.data) : undefined;
 
   const projects = useProjects(spaceId);
   const projectSeg = match !== null && 'projectSeg' in match ? match.projectSeg : undefined;
@@ -622,12 +622,12 @@ export function NavTree() {
     currentId,
     focusId: activeId,
     firstRowId: rootKids[0]?.id,
-    orgKeyFor: (id) => spaces.data?.find((row) => row.id === id)?.key ?? id,
+    spaceKeyFor: (id) => spaces.data?.find((row) => row.id === id)?.key ?? id,
     bookRole: (bookId) =>
       bookId === undefined
         ? undefined
         : queryClient.getQueryData<BookWithRole>(['book', bookId])?.role,
-    orgRole: (id) => queryClient.getQueryData<SpaceWithRole>(['space', id])?.role,
+    spaceRole: (id) => queryClient.getQueryData<SpaceWithRole>(['space', id])?.role,
     projectRole: (id) => queryClient.getQueryData<ProjectWithRole>(['project', id])?.role,
     bookIdFor: (row) =>
       row.type === 'chapter'
@@ -1037,9 +1037,9 @@ function TreeRow({
 
   const trailForChildren: Trail =
     node.type === 'space'
-      ? { orgKey: actions.orgKeyFor(node.id) }
+      ? { spaceKey: actions.spaceKeyFor(node.id) }
       : node.type === 'project'
-        ? { orgKey: trail.orgKey, projectKey: node.id }
+        ? { spaceKey: trail.spaceKey, projectKey: node.id }
         : node.type === 'book'
           ? { ...trail, bookId: node.id }
           : trail;
@@ -1049,7 +1049,7 @@ function TreeRow({
   // chapter/page rows inherit the book role through the trail.
   const role: ObjectRole | undefined =
     node.type === 'space'
-      ? actions.orgRole(node.id)
+      ? actions.spaceRole(node.id)
       : node.type === 'project'
         ? actions.projectRole(node.id)
         : node.type === 'book'
@@ -1064,15 +1064,15 @@ function TreeRow({
     role,
     tenantAdmin: actions.tenantAdmin,
     create: childCreateRequests(node, {
-      orgKeyFor: actions.orgKeyFor,
-      orgRole: actions.orgRole,
+      spaceKeyFor: actions.spaceKeyFor,
+      spaceRole: actions.spaceRole,
       projectRole: actions.projectRole,
       bookRole: actions.bookRole,
       bookIdFor: (row) => trail.bookId ?? actions.bookIdFor(row),
     }),
     isCurrent,
     host: 'row',
-    orgKey: trail.orgKey,
+    spaceKey: trail.spaceKey,
     projectKey: trail.projectKey,
   };
   useEffect(() => {
