@@ -36,8 +36,14 @@ import type { Database } from '../schema.js';
  *   (dropping or creating an index never touches row data) while the UNIQUE
  *   constraint LABELS stay as stored in the table DDL
  *   (`organizations_tenant_key_unique`, `projects_tenant_org_key_unique`).
- *   They are pure labels — the enforced columns are renamed — so behaviour
- *   is identical on every dialect.
+ *   This is a deliberate, documented dialect boundary (card S1 review
+ *   round 1): a safe rebuild via the 0009 pattern (`PRAGMA
+ *   foreign_keys=OFF`, copy, drop, rename, `foreign_key_check`) would be
+ *   technically possible, but rebuilding the two parent tables of the
+ *   whole hierarchy mid-migration only to change inert label strings —
+ *   no dialect, query or behaviour ever reads them; the enforced columns
+ *   ARE renamed — adds data-integrity risk for zero behavioural gain.
+ *   Behaviour stays identical on every dialect.
  */
 
 interface IndexRename {

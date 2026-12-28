@@ -10,9 +10,11 @@ import { streamZip, type ZipFileInput } from './zip-writer.js';
 /**
  * Card S1 renamed the hierarchy level `organization` to `space`. Backups
  * written before that rename carry the level under the old names (spec 11
- * section 2.1: `scope.type: "organization"`, entity key and file
- * `data/organizations.ndjson`, `projects.organization_id`,
- * `permissions.object_type: "organization"`). Restore keeps accepting them
+ * section 2.1: entity key and file `data/organizations.ndjson`,
+ * `projects.organization_id`, `permissions.object_type: "organization"`)
+ * in EVERY scope; only `scope.type: "organization"` is specific to
+ * space-scoped archives, tenant and instance archives kept their own scope
+ * type and still carried the old keys. Restore keeps accepting them all
  * (the card forbids breaking old archives; the writer never emits them
  * again and the code keeps no other old aliases).
  *
@@ -43,11 +45,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** True when the manifest text parses and is from before the Space rename. */
+/** True when the manifest text parses and is from before the Space rename.
+ *  The detection keys on the OLD entity/file names, not on the scope type:
+ *  every pre-rename scope (organization, tenant, instance) wrote
+ *  `entities.organizations` and `data/organizations.ndjson`, while only
+ *  space-scoped archives spelled `scope.type` as `'organization'`. */
 export function isLegacyOrganizationManifest(manifestText: string): boolean {
   try {
     const raw = JSON.parse(manifestText) as RawManifest;
-    return raw.scope?.type === OLD_LEVEL;
+    if (raw.scope?.type === OLD_LEVEL) {
+      return true;
+    }
+    if (isRecord(raw.entities) && OLD_ENTITY in raw.entities) {
+      return true;
+    }
+    return (
+      Array.isArray(raw.files) &&
+      raw.files.some((file) => file.path === `${DATA_PREFIX}${OLD_ENTITY}.ndjson`)
+    );
   } catch {
     return false;
   }
@@ -115,7 +130,9 @@ function rewrittenManifestText(
     ...raw,
     scope: {
       ...scope,
-      type: NEW_LEVEL,
+      // Only the space level was renamed: a 'tenant'/'instance' scope type
+      // survives the normalization untouched.
+      ...(scope.type === OLD_LEVEL ? { type: NEW_LEVEL } : {}),
       ...(Array.isArray(scope.path)
         ? {
             path: (scope.path as unknown[]).map((item) =>

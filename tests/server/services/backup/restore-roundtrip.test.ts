@@ -730,11 +730,14 @@ describe('inspect path changes nothing', () => {
 describe('restore of a pre-rename ("organization") archive', () => {
   /**
    * Converts a freshly written current-format archive back into the old
-   * format from before card S1 (scope type "organization", entity key and
-   * file "organizations", projects.organization_id,
-   * permissions.object_type "organization") with recomputed checksums —
-   * an independent mirror of src/server/backup/legacy.ts, so the fixture
-   * really exercises the accepted mapping instead of reproducing its bugs.
+   * format from before card S1 (entity key and file "organizations",
+   * projects.organization_id, permissions.object_type "organization") with
+   * recomputed checksums — an independent mirror of
+   * src/server/backup/legacy.ts, so the fixture really exercises the
+   * accepted mapping instead of reproducing its bugs. Only the space level
+   * was renamed, so a current "space" scope becomes the old "organization"
+   * scope while "tenant"/"instance" scopes keep their type — exactly what
+   * the pre-S1 writer emitted for every scope.
    */
   async function downgradeArchiveToLegacyFormat(archivePath: string): Promise<string> {
     const outPath = `${archivePath}.legacy.zip`;
@@ -751,7 +754,8 @@ describe('restore of a pre-rename ("organization") archive', () => {
       entities: Record<string, number>;
       files: Array<{ path: string; bytes: number; sha256: string; records: number | null }>;
     };
-    expect(raw.scope.type).toBe('space');
+    expect(['space', 'tenant', 'instance']).toContain(raw.scope.type);
+    const legacyScopeType = raw.scope.type === 'space' ? 'organization' : raw.scope.type;
 
     async function readEntry(name: string): Promise<Buffer | null> {
       if (!source.entries.has(name)) {
@@ -818,7 +822,7 @@ describe('restore of a pre-rename ("organization") archive', () => {
       ...raw,
       scope: {
         ...raw.scope,
-        type: 'organization',
+        type: legacyScopeType,
         ...(raw.scope.path
           ? {
               path: raw.scope.path.map((item) =>
@@ -900,6 +904,65 @@ describe('restore of a pre-rename ("organization") archive', () => {
       .executeTakeFirst();
     expect(stray).toBeUndefined();
     expectIdentical(baseline, await fingerprint({ includeUsers: false }));
+    await rm(legacy, { force: true });
+  });
+
+  it('normalizes an old-format tenant archive and keeps the tenant scope', async () => {
+    const archive = await exportArchive(adminCtx, 'tenant', world.t1);
+    const legacy = await downgradeArchiveToLegacyFormat(archive);
+    // The fixture really emitted the old keys WITH the tenant scope type —
+    // exactly the shape that used to run unnormalized into validation.
+    const source = await openZipArchive(legacy);
+    let manifestText = '';
+    await scanZipEntry(source, 'manifest.json', {
+      maxUncompressed: 4 * 1024 * 1024,
+      onChunk: (chunk) => {
+        manifestText += chunk.toString('utf8');
+      },
+    });
+    const raw = JSON.parse(manifestText) as {
+      scope: { type: string };
+      entities: Record<string, number>;
+    };
+    expect(raw.scope.type).toBe('tenant');
+    expect('organizations' in raw.entities).toBe(true);
+    expect('spaces' in raw.entities).toBe(false);
+
+    const manifest = await validateRestoreArchive(legacy, 2048 * 1024 * 1024);
+    expect(manifest.scope.type).toBe('tenant'); // not rewritten to 'space'
+    expect(manifest.entities.spaces).toBeGreaterThan(0);
+    expect(manifest.files.some((file) => file.path === 'data/spaces.ndjson')).toBe(true);
+    expect(manifest.files.some((file) => file.path === 'data/organizations.ndjson')).toBe(false);
+    await rm(legacy, { force: true });
+  });
+
+  it('restores an old-format tenant archive identically through the product flow', async () => {
+    const baseline = await fingerprint({ includeUsers: true });
+    const archive = await exportArchive(adminCtx, 'tenant', world.t1);
+    const legacy = await downgradeArchiveToLegacyFormat(archive);
+    const strayProject = newId();
+    await scoped(handle.db, world.t1)
+      .insertInto('projects', {
+        id: strayProject,
+        space_id: world.org1,
+        key: 'legacy-stray-tenant',
+        name: 'Legacy Stray Tenant',
+        position: 0,
+        created_at: T0 + 41_000,
+        updated_at: T0 + 41_000,
+        created_by: world.u1,
+      })
+      .execute();
+
+    const { job } = await restoreScope(adminCtx, legacy, 'tenant', world.t1, 'Acme');
+    expect(job.status).toBe('succeeded');
+    const stray = await handle.db
+      .selectFrom('projects')
+      .select('id')
+      .where('id', '=', strayProject)
+      .executeTakeFirst();
+    expect(stray).toBeUndefined();
+    expectIdentical(baseline, await fingerprint({ includeUsers: true }));
     await rm(legacy, { force: true });
   });
 });
