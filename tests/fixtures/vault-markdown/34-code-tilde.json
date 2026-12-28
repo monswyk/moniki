@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "codeText",
+   "block": 0,
+   "text": "plain code too",
+   "expect": "~~~\nplain code too\n~~~\n"
+  }
+ ]
+}

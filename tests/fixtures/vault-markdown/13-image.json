@@ -1,0 +1,14 @@
+{
+ "edits": [
+  {
+   "op": "imageAlt",
+   "block": 0,
+   "path": [
+    "content",
+    1
+   ],
+   "alt": "Other",
+   "expect": "Look ![Other](img/a.png) here\n"
+  }
+ ]
+}

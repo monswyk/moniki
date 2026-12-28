@@ -1,0 +1,18 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "items",
+    0,
+    "content",
+    0,
+    "content",
+    0
+   ],
+   "text": "!",
+   "expect": "3. c!\n4. d\n"
+  }
+ ]
+}

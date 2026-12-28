@@ -1,0 +1,17 @@
+{
+ "edits": [
+  {
+   "op": "toggleChecked",
+   "block": 0,
+   "path": [
+    "items",
+    0,
+    "content",
+    1,
+    "items",
+    0
+   ],
+   "expect": "- [x] A\n  - [x] B\n"
+  }
+ ]
+}

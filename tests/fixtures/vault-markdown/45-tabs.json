@@ -1,0 +1,18 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "items",
+    0,
+    "content",
+    0,
+    "content",
+    0
+   ],
+   "text": "X",
+   "expect": "- a oneX\n\t- b two\n\n\tindented code\n\tmore\n"
+  }
+ ]
+}

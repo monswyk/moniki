@@ -1,0 +1,15 @@
+{
+ "edits": [
+  {
+   "op": "setText",
+   "block": 0,
+   "path": [
+    "rows",
+    0,
+    1
+   ],
+   "text": "x",
+   "expect": "| a |  | c |\n| - | - | - |\n| 1 | x | 3 |\n"
+  }
+ ]
+}

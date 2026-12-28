@@ -1,0 +1,14 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "content",
+    2
+   ],
+   "text": "!",
+   "expect": "ref [[Note#Sec]] end!\n"
+  }
+ ]
+}

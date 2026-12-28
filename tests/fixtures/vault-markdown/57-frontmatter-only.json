@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "fmSet",
+   "key": "x",
+   "value": 2,
+   "expect": "---\nx: 2\n---\n"
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "edits": [
+  {
+   "op": "deleteBlock",
+   "block": 0,
+   "expect": "\n"
+  }
+ ]
+}

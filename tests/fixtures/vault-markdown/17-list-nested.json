@@ -1,0 +1,22 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "items",
+    0,
+    "content",
+    1,
+    "items",
+    1,
+    "content",
+    0,
+    "content",
+    0
+   ],
+   "text": "X",
+   "expect": "- a\n  - b\n  - cX\n- d\n"
+  }
+ ]
+}

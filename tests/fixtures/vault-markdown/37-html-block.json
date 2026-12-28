@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "rawAppend",
+   "block": 0,
+   "text": " more",
+   "expect": "<div>\n  <p>x</p>\n</div> more\n"
+  }
+ ]
+}

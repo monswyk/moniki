@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "rawAppend",
+   "block": 0,
+   "text": " X",
+   "expect": "Inline $x^2$ math here X\n"
+  }
+ ]
+}

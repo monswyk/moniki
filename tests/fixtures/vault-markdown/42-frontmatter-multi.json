@@ -1,0 +1,16 @@
+{
+ "edits": [
+  {
+   "op": "fmSet",
+   "key": "b",
+   "value": "three",
+   "expect": "---\na: 1\nb: three\nc: true\n---\n\nH\n"
+  },
+  {
+   "op": "fmSet",
+   "key": "a",
+   "value": 42,
+   "expect": "---\na: 42\nb: two\nc: true\n---\n\nH\n"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "fmSet",
+   "key": "title",
+   "value": "New",
+   "expect": "---\ntitle: \"New\" # keep\ndraft: true\nlist:\n  - a\n---\n\nBody\n"
+  }
+ ]
+}

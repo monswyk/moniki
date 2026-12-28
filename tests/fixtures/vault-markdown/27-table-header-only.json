@@ -1,0 +1,14 @@
+{
+ "edits": [
+  {
+   "op": "setText",
+   "block": 0,
+   "path": [
+    "header",
+    0
+   ],
+   "text": "AA",
+   "expect": "| AA | B |\n| - | - |\n"
+  }
+ ]
+}

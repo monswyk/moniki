@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "codeText",
+   "block": 0,
+   "text": "graph TD; A-->B; C-->D;",
+   "expect": "```mermaid\ngraph TD; A-->B; C-->D;\n```\n"
+  }
+ ]
+}

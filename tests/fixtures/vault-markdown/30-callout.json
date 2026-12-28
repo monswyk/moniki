@@ -1,0 +1,16 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "content",
+    0,
+    "content",
+    1
+   ],
+   "text": "!",
+   "expect": "> [!note] Title\n> body **x!**\n"
+  }
+ ]
+}

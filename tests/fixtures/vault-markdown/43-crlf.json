@@ -1,0 +1,14 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "content",
+    0
+   ],
+   "text": "!",
+   "expect": "# T!\r\n\r\n- [ ] a\r\n- [x] b\r\n"
+  }
+ ]
+}

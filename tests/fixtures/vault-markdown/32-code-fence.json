@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "codeText",
+   "block": 0,
+   "text": "const a = 2;",
+   "expect": "```js\nconst a = 2;\n```\n"
+  }
+ ]
+}

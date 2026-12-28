@@ -1,0 +1,14 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "content",
+    5
+   ],
+   "text": "X",
+   "expect": "a **b** *c* ~~dX~~ `e` f\n"
+  }
+ ]
+}

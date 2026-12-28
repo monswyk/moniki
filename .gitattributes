@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto eol=lf
+
+# vault-markdown fixtures must stay byte-exact (CRLF fixtures test line endings)
+tests/fixtures/vault-markdown/** -text

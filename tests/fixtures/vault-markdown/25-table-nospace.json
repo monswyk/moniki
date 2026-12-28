@@ -1,0 +1,15 @@
+{
+ "edits": [
+  {
+   "op": "setText",
+   "block": 0,
+   "path": [
+    "rows",
+    0,
+    0
+   ],
+   "text": "XY",
+   "expect": "|a|b|\n|-|-|\n|XY|2|\n"
+  }
+ ]
+}

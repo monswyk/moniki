@@ -1,0 +1,14 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 0,
+   "path": [
+    "content",
+    0
+   ],
+   "text": " X",
+   "expect": "First line here\nsecond line too X\n"
+  }
+ ]
+}

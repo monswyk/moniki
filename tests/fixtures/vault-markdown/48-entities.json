@@ -1,0 +1,14 @@
+{
+ "edits": [
+  {
+   "op": "appendText",
+   "block": 1,
+   "path": [
+    "content",
+    0
+   ],
+   "text": " X",
+   "expect": "AT&T and &amp; co here\n\nNext para line X\n"
+  }
+ ]
+}

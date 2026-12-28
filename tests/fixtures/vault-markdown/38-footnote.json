@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "rawAppend",
+   "block": 0,
+   "text": " end",
+   "expect": "Text[^1] here end\n\n[^1]: note text\n"
+  }
+ ]
+}

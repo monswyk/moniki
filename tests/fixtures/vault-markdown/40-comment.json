@@ -1,0 +1,10 @@
+{
+ "edits": [
+  {
+   "op": "rawAppend",
+   "block": 0,
+   "text": " X",
+   "expect": "A %% hidden %% B end X\n"
+  }
+ ]
+}
