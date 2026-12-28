@@ -5,7 +5,9 @@
  * The bridge contains no Moniki logic: every JSON-RPC message Claude Desktop
  * sends is forwarded to the instance unchanged and the instance's answer is
  * written back unchanged, so tools, resources and annotations always come
- * from the server. stdout carries protocol messages only; diagnostics go to
+ * from the server. The instance may answer as plain JSON or as
+ * text/event-stream (SSE data frames); both are unpacked to the JSON-RPC
+ * message inside. stdout carries protocol messages only; diagnostics go to
  * stderr and never contain the token.
  */
 import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -91,7 +93,23 @@ if (caCertPath !== '') {
 
 interface UpstreamAnswer {
   status: number;
+  contentType: string;
   body: string;
+}
+
+/** Collects the payloads of the `data:` frames of a text/event-stream body.
+ * Comment lines (":...") and frames without data are ignored; the caller
+ * skips payloads that are not JSON (e.g. keepalive pings). */
+function sseDataPayloads(body: string): string[] {
+  const payloads: string[] = [];
+  for (const block of body.split(/\r?\n\r?\n/)) {
+    const dataLines: string[] = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('data:')) dataLines.push(line.slice('data:'.length).replace(/^ /, ''));
+    }
+    if (dataLines.length > 0) payloads.push(dataLines.join('\n'));
+  }
+  return payloads;
 }
 
 /** POSTs one JSON-RPC message body to the instance over http(s). */
@@ -118,6 +136,7 @@ function postToInstance(body: string): Promise<UpstreamAnswer> {
         response.on('end', () =>
           resolve({
             status: response.statusCode ?? 0,
+            contentType: String(response.headers['content-type'] ?? '').toLowerCase(),
             body: Buffer.concat(chunks).toString('utf8'),
           }),
         );
@@ -221,9 +240,26 @@ async function relay(message: Record<string, unknown>): Promise<void> {
     return;
   }
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(answer.body);
-  } catch {
+  if (answer.contentType.includes('text/event-stream')) {
+    const frames = sseDataPayloads(answer.body)
+      .map((payload) => {
+        try {
+          return JSON.parse(payload) as Record<string, unknown>;
+        } catch {
+          return undefined; // keepalive comments and non-JSON frames are skipped
+        }
+      })
+      .filter((frame): frame is Record<string, unknown> => frame !== undefined);
+    parsed =
+      frames.find((frame) => frame['id'] === id) ?? (frames.length === 1 ? frames[0] : undefined);
+  } else {
+    try {
+      parsed = JSON.parse(answer.body);
+    } catch {
+      parsed = undefined;
+    }
+  }
+  if (parsed === undefined) {
     const text = `Moniki returned a non-JSON answer (HTTP ${answer.status}) — is ${endpoint.href} really a Moniki /mcp endpoint?`;
     log(text);
     if (isRequest) errorResponse(id, text);

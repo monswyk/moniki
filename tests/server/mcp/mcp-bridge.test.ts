@@ -312,6 +312,61 @@ describe('bridge against local test servers (card F8)', () => {
     }
   });
 
+  it('unpacks a JSON-RPC answer carried in SSE data frames', async () => {
+    // Streamable HTTP servers may answer a POST with text/event-stream.
+    // The stub mixes a keepalive comment and a notification frame in front
+    // of the response frame: only the frame whose id matches the request
+    // may be forwarded.
+    const { port, server } = await withHttpTestServer((req, res) => {
+      let body = '';
+      const incoming = req as import('node:http').IncomingMessage;
+      incoming.on('data', (chunk: Buffer) => {
+        body += chunk.toString('utf8');
+      });
+      incoming.on('end', () => {
+        const id = (JSON.parse(body) as { id?: number }).id ?? 0;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end(
+          ': keepalive\n\n' +
+            'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n' +
+            `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result: { tools: [] } })}\n\n`,
+        );
+      });
+    });
+    const bridge = startBridge({
+      MONIKI_ADDRESS: `http://127.0.0.1:${port}`,
+      MONIKI_TOKEN: 'mk_probe',
+    });
+    try {
+      const answer = await bridge.request('tools/list');
+      expect(answer['result']).toEqual({ tools: [] });
+      expect(answer['error']).toBeUndefined();
+      assertClean(bridge, 'mk_probe');
+    } finally {
+      await bridge.close();
+      server.close();
+    }
+  });
+
+  it('explains an SSE stream that carries no JSON-RPC message', async () => {
+    const { port, server } = await withHttpTestServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(': keepalive\n\n');
+    });
+    const bridge = startBridge({
+      MONIKI_ADDRESS: `http://127.0.0.1:${port}`,
+      MONIKI_TOKEN: 'mk_probe',
+    });
+    try {
+      const answer = await bridge.request('tools/list');
+      expect(errorMessage(answer)).toContain('non-JSON answer');
+      assertClean(bridge, 'mk_probe');
+    } finally {
+      await bridge.close();
+      server.close();
+    }
+  });
+
   it('answers protocol errors with -32700/-32600 without touching the network', async () => {
     const proc = spawn(process.execPath, [bridgeFile], {
       env: {
