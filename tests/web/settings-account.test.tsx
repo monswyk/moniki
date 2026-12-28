@@ -101,9 +101,9 @@ describe('AccountPage', () => {
     expect(screen.getAllByText('Demo')).toHaveLength(2);
     expect(screen.getAllByText('This device')).toHaveLength(1);
     expect(screen.getByText('Active sessions')).toBeTruthy();
-    // Link to the API tokens page is present.
-    expect(screen.getByRole('link', { name: 'API tokens' }).getAttribute('href')).toBe(
-      '/settings/tokens',
+    // Link to the MCP and API page is present.
+    expect(screen.getByRole('link', { name: 'MCP and API' }).getAttribute('href')).toBe(
+      '/settings/mcp',
     );
   });
 

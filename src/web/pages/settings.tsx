@@ -55,7 +55,7 @@ const PERSONAL_ENTRIES: MenuEntry[] = [
   { to: '/settings/appearance', key: 'appearance' },
   { to: '/settings/fonts', key: 'fonts' },
   { to: '/settings/language', key: 'languageNav' },
-  { to: '/settings/tokens', key: 'apiTokens' },
+  { to: '/settings/mcp', key: 'mcpAndApi' },
 ];
 
 const TENANT_ENTRIES: MenuEntry[] = [
@@ -75,7 +75,7 @@ const MONIKI_ENTRIES: MenuEntry[] = [{ to: '/settings/about', key: 'aboutNav' }]
  * counts). */
 const BACKUP_ENTRY: MenuEntry = { to: '/settings/backup', key: 'backup' };
 
-// i18n-keys: settings:accountNav settings:appearance settings:fonts settings:languageNav settings:apiTokens settings:users settings:tenantDefaults settings:tenants settings:backup settings:aboutNav settings:groupMoniki settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
+// i18n-keys: settings:accountNav settings:appearance settings:fonts settings:languageNav settings:mcpAndApi settings:users settings:tenantDefaults settings:tenants settings:backup settings:aboutNav settings:groupMoniki settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
 function MenuLink({ entry }: { entry: MenuEntry }) {
   const { t } = useTranslation();
   return (
@@ -144,11 +144,12 @@ export function SettingsLayout() {
   const isFontsPage = location.pathname === '/settings/fonts';
   const isUsersPage = location.pathname === '/settings/users';
   const isAboutPage = location.pathname === '/settings/about';
+  const isMcpPage = location.pathname === '/settings/mcp';
   const mainModifier = isFontsPage
     ? ' settings-main--fonts'
     : isUsersPage
       ? ' settings-main--users'
-      : isAboutPage
+      : isAboutPage || isMcpPage
         ? ' settings-main--about'
         : '';
   // Under RequireAuth `me.data` is present; the unlinked wordmark is only

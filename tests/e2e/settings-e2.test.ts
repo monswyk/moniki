@@ -131,7 +131,8 @@ describe('my account end to end (card E2)', () => {
     await page.waitForSelector('.account-sessions__table');
     expect(await page.getByText('This device').count()).toBe(1);
     // The sidebar also links there — count only the page's own link.
-    expect(await page.locator('.account-section a[href="/settings/tokens"]').count()).toBe(1);
+    // Card F7 renamed the page to /settings/mcp.
+    expect(await page.locator('.account-section a[href="/settings/mcp"]').count()).toBe(1);
     // Light screenshot of the filled page (instance default theme).
     await capture('account-light', 'monikihell');
   }, 120_000);

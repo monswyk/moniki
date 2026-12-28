@@ -26,7 +26,7 @@ import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from '.
 import { AccountPage } from './pages/settings-account';
 import { AboutPage } from './pages/settings-about';
 import { LanguagePage } from './pages/settings-language';
-import { TokensPage } from './pages/settings-tokens';
+import { McpPage } from './pages/settings-mcp';
 import { BackupPage } from './pages/backup';
 import { TenantsPage } from './pages/tenants';
 import { UsersPage } from './pages/users';
@@ -258,9 +258,12 @@ export function AppRoutes() {
           <Route path="account" element={<AccountPage />} />
           <Route path="appearance" element={<AppearancePage />} />
           <Route path="fonts" element={<FontsPage />} />
+          {/* Card F7: the tokens page became "MCP and API"; the old address
+              redirects so About's manage-access link and old bookmarks land. */}
+          <Route path="tokens" element={<Navigate to="/settings/mcp" replace />} />
+          <Route path="mcp" element={<McpPage />} />
           <Route path="language" element={<LanguagePage />} />
           <Route path="about" element={<AboutPage />} />
-          <Route path="tokens" element={<TokensPage />} />
           <Route path="defaults" element={<TenantDefaultsPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="tenants" element={<TenantsPage />} />

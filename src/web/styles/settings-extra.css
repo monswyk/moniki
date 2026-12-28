@@ -243,119 +243,383 @@
 }
 
 /* Create row (name + optional expiry + submit). */
+/* ── MCP and API page (card F7, Mcp.dc.html / McpLight.dc.html) ─────────
+ * The screens define their own geometry (40 px controls, 12 px cards,
+ * 34 px chips, rounded tables) — every value below is a token reference. */
+
+/* Tenant MCP switch: title block left, switch (track + state text) right. */
+.mcp-switch {
+  align-items: flex-start;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  padding: 18px 20px;
+}
+
+.mcp-switch__text {
+  min-width: 0;
+}
+
+.mcp-switch__title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.mcp-switch__hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+
+.mcp-switch__confirm {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.mcp-switch__button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  font-size: 13.5px;
+  gap: 10px;
+  padding: 2px;
+}
+
+.mcp-switch__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.mcp-switch__track {
+  background: var(--muted);
+  border-radius: 999px;
+  display: flex;
+  height: 24px;
+  padding: 3px;
+  transition: background-color 0.12s ease;
+  width: 40px;
+}
+
+.mcp-switch__track--on {
+  background: var(--brand-green);
+}
+
+.mcp-switch__knob {
+  background: var(--side);
+  border-radius: 50%;
+  height: 18px;
+  width: 18px;
+}
+
+.mcp-switch__button:focus-visible .mcp-switch__track {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Section headings on the page (sentence case, 15/600 per screen). */
+.token-section__label {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+/* Token lists: the screen rounds the table itself; point 8 lets it scroll
+ * inside its own box at 375 px instead of overflowing the page. */
+.mcp-table__scroll {
+  overflow-x: auto;
+}
+
+.mcp-table {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-collapse: separate;
+  border-radius: 12px;
+  border-spacing: 0;
+  font-size: 14px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.mcp-table th,
+.mcp-table td {
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+  padding: 10px 16px;
+  text-align: left;
+}
+
+.mcp-table thead th {
+  background: var(--card);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mcp-table tbody th {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.mcp-table th:last-child,
+.mcp-table td:last-child {
+  text-align: right;
+}
+
+.mcp-table tr:last-child th,
+.mcp-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.mcp-table__muted {
+  color: var(--muted);
+}
+
+/* Column widths per screen: own table (no Owner) then the admin table. */
+.mcp-table thead th:nth-child(1) {
+  width: 22%;
+}
+
+.mcp-table thead th:nth-child(2) {
+  width: 16%;
+}
+
+.mcp-table thead th:nth-child(3) {
+  width: 16%;
+}
+
+.mcp-table thead th:nth-child(4) {
+  width: 16%;
+}
+
+.mcp-table thead th:nth-child(5) {
+  width: 16%;
+}
+
+.mcp-table thead th:nth-child(6) {
+  width: 14%;
+}
+
+.mcp-table--other thead th:nth-child(1) {
+  width: 16%;
+}
+
+.mcp-table--other thead th:nth-child(2) {
+  width: 14%;
+}
+
+.mcp-table--other thead th:nth-child(3) {
+  width: 16%;
+}
+
+.mcp-table--other thead th:nth-child(4) {
+  width: 14%;
+}
+
+.mcp-table--other thead th:nth-child(5) {
+  width: 16%;
+}
+
+.mcp-table--other thead th:nth-child(6) {
+  width: 14%;
+}
+
+.mcp-table--other thead th:nth-child(7) {
+  width: 14%;
+}
+
+.mcp-table .token-row__actions {
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.mcp-table .token-chip,
+.mcp-table .token-danger,
+.token-secret .token-chip,
+.mcp-connect .token-chip,
+.mcp-switch__confirm .token-chip {
+  font-weight: 500;
+  height: 34px;
+}
+
+/* New token: one card with title, the form row and the once-shown secret. */
 .token-create {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.token-create__title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
 }
 
 .token-create__form {
   align-items: flex-end;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 18px 20px;
+  gap: 14px;
 }
 
 .token-field {
   display: flex;
   flex-direction: column;
-  flex: 1 1 180px;
   gap: 6px;
   min-width: 0;
 }
 
-.token-field__label {
-  color: var(--muted);
-  font-size: 13px;
+.token-field--name {
+  flex: 1 1 220px;
 }
 
-.token-field input {
-  background: var(--panel);
+.token-field--access {
+  flex: 0 1 170px;
+}
+
+.token-field--expiry {
+  flex: 0 1 170px;
+}
+
+.token-field__label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.token-field input,
+.token-field select {
+  background: var(--side);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 9px;
   color: var(--text);
   font: inherit;
   font-size: 14px;
-  height: 36px;
-  min-width: 0;
-  padding: 0 12px;
-}
-
-.token-field input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* The once-shown secret card (inline dialog). */
-.token-secret {
-  background: var(--card);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-}
-
-.token-secret__row {
-  align-items: center;
-  display: flex;
-  gap: 10px;
-}
-
-.token-secret__value {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text);
-  flex: 1 1 auto;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 13px;
   height: 40px;
   min-width: 0;
   padding: 0 12px;
 }
 
-.token-secret__note {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
+.token-field input:focus-visible,
+.token-field select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.token-secret__actions {
-  display: flex;
-  justify-content: flex-end;
+.token-create__submit {
+  background: var(--text);
+  border: 1px solid var(--text);
+  border-radius: 9px;
+  color: var(--bg);
+  cursor: pointer;
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  height: 40px;
+  padding: 0 16px;
 }
 
-/* MCP hint (muted card below the lists). */
-.token-hint {
-  background: var(--soft);
-  border-radius: 8px;
-  color: var(--muted);
+.token-create__submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* The once-shown secret card (green hairline per screen, inline dialog). */
+.token-secret {
+  background: var(--side);
+  border: 1px solid var(--brand-green);
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
-  font-size: 13px;
   gap: 10px;
-  padding: 16px 20px;
+  padding: 16px 18px;
 }
 
-.token-hint p {
+.token-secret__lead {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
   margin: 0;
 }
 
-.token-hint code {
-  align-self: flex-start;
-  background: var(--panel);
+.token-secret__row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.token-secret__value {
+  color: var(--text);
+  flex: 1 1 280px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  min-width: 0;
+  word-break: break-all;
+}
+
+/* "Connect a client": three address/header/command rows with copy chips. */
+.mcp-connect__hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: -4px 0 12px;
+}
+
+.mcp-connect__card {
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.mcp-connect__row {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 90px minmax(0, 1fr) auto;
+}
+
+.mcp-connect__row--divided {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.mcp-connect__label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mcp-connect__value {
   color: var(--text);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12.5px;
-  padding: 6px 10px;
+  min-width: 0;
+  word-break: break-all;
+}
+
+/* While MCP is off the whole connect block is this one notice (point 6). */
+.mcp-off-notice {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
 }
 
 /* Card E2 — «My account». Identity block: round initials avatar on the

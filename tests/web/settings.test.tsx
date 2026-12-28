@@ -101,7 +101,7 @@ describe('settings menu (role gating per Themes.dc.html/Tenants.dc.html)', () =>
     expect(screen.getByRole('link', { name: 'My account' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Fonts' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Language' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'API tokens' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'MCP and API' })).toBeTruthy();
     // MANDANT and INSTANZ are hidden entirely — labels and entries alike.
     expect(screen.queryByText('Tenant')).toBeNull();
     expect(screen.queryByText('Users and groups')).toBeNull();

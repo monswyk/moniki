@@ -26,7 +26,7 @@ declare global {
  * admin against the built bundle. The page shows the real version and the
  * real stack manifest (the numbers in the design screens are examples), the
  * admin tiles carry real instance facts, "Manage access" points at
- * /settings/tokens until card F7, and "Copy details" puts identity, stack
+ * /settings/mcp (the page card F7 renamed), and "Copy details" puts identity, stack
  * and instance values on the clipboard. Four screenshots (1440x1080 and
  * 375x800, each dark and light) land in SHOTS with their sha256 printed for
  * the audit; the narrow runs additionally assert the page never overflows
@@ -177,7 +177,7 @@ describe('About page in Chromium (card F6)', () => {
     expect(tileText[3]).toMatch(/\d+ (d|h|min|s)/);
     expect(tileText[4]).toMatch(/Enabled|Disabled/);
     expect(await page.getByRole('link', { name: 'Manage access' }).getAttribute('href')).toBe(
-      '/settings/tokens',
+      '/settings/mcp',
     );
 
     // "Copy details" writes the whole block and confirms with "Copied".

@@ -416,7 +416,7 @@ export function AccountPage() {
       <section className="account-section">
         <p className="account-section__hint">{t('settings:account.tokensHint')}</p>
         <div>
-          <Link className="token-chip" to="/settings/tokens">
+          <Link className="token-chip" to="/settings/mcp">
             {t('settings:account.tokensLink')}
           </Link>
         </div>

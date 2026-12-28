@@ -148,14 +148,22 @@ export const tenantSettingsGetService = defineService({
   name: 'tenantSettings.get',
   description: 'Reads the tenant default theme/follow-system/font set by tenant admins.',
   input: z.object({}),
-  output: z.object({ settings: tenantSettingsSchema }),
+  output: z.object({
+    settings: tenantSettingsSchema,
+    // The MCP page renders its switch knowing the instance layer (MCP_ENABLED)
+    // without the instance-admin-only system.instance service (card F7).
+    instanceMcpEnabled: z.boolean(),
+  }),
   permission: { action: 'authenticated' },
   http: { method: 'GET', path: '/api/tenant/settings' },
   mcp: { tool: 'get_tenant_settings' },
   handler: async (ctx) => {
     requireUser(ctx);
     requireTenantId(ctx);
-    return { settings: await readTenantSettings(ctx) };
+    return {
+      settings: await readTenantSettings(ctx),
+      instanceMcpEnabled: ctx.runtime?.mcpEnabled ?? false,
+    };
   },
 });
 
@@ -164,7 +172,12 @@ export const tenantSettingsUpdateService = defineService({
   description:
     'Tenant admin: updates the tenant default theme/follow-system/font and the tenant MCP switch (mcpEnabled, default true); given keys are merged over the stored ones.',
   input: tenantSettingsSchema,
-  output: z.object({ settings: tenantSettingsSchema }),
+  output: z.object({
+    settings: tenantSettingsSchema,
+    // The MCP page renders its switch knowing the instance layer (MCP_ENABLED)
+    // without the instance-admin-only system.instance service (card F7).
+    instanceMcpEnabled: z.boolean(),
+  }),
   permission: { action: 'tenantAdmin' },
   http: { method: 'PUT', path: '/api/tenant/settings' },
   mcp: { tool: 'update_tenant_settings' },
@@ -192,7 +205,7 @@ export const tenantSettingsUpdateService = defineService({
         .set({ settings, updated_at: ctx.now().getTime() })
         .execute();
     }
-    return { settings: merged };
+    return { settings: merged, instanceMcpEnabled: ctx.runtime?.mcpEnabled ?? false };
   },
 });
 

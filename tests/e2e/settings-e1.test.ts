@@ -50,7 +50,7 @@ interface ShotRecord {
   sha256: string;
 }
 
-describe('settings language + API tokens end to end (card E1)', () => {
+describe('settings language + MCP and API end to end (card E1/F7)', () => {
   let env: E2eEnvironment;
   let origin = '';
   let browser: Browser;
@@ -160,9 +160,12 @@ describe('settings language + API tokens end to end (card E1)', () => {
     await capture('language-dark', 'moniki');
   }, 120_000);
 
-  it('tokens page starts with the empty state', async () => {
+  it('tokens page starts with the empty state (old URL redirects, card F7)', async () => {
     await page.goto(`${origin}/settings/tokens`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('h1');
+    // Card F7: /settings/tokens now redirects to the renamed page.
+    expect(page.url()).toContain('/settings/mcp');
+    expect(await page.getByRole('heading', { level: 1, name: 'MCP and API' }).count()).toBe(1);
     expect(await page.getByRole('heading', { level: 2, name: 'Your tokens' }).count()).toBe(1);
     await page.waitForSelector('.token-empty');
     expect(await page.locator('.token-empty').first().innerText()).toContain('No tokens yet');
@@ -177,11 +180,12 @@ describe('settings language + API tokens end to end (card E1)', () => {
 
     const dialog = page.locator('[role="dialog"].token-secret');
     expect(await dialog.count()).toBe(1);
-    secret = await page.locator('.token-secret__value').inputValue();
+    secret = (await page.locator('.token-secret__value').textContent()) ?? '';
     expect(secret.startsWith('mk_')).toBe(true);
 
-    // The secret is visible exactly once: no text node carries it, exactly
-    // one input holds it as its value.
+    // The secret is visible exactly once (card F7: the value is a <code>
+    // node, never an input) — the only other carrier is the Claude Code
+    // command, which shows the fresh token while the card is open.
     const occurrence = await page.evaluate((value) => {
       let textHits = 0;
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -199,8 +203,9 @@ describe('settings language + API tokens end to end (card E1)', () => {
       ).length;
       return { textHits, inputHits };
     }, secret);
-    expect(occurrence.textHits).toBe(0);
-    expect(occurrence.inputHits).toBe(1);
+    // Secret card code + Claude command — nothing else, no input at all.
+    expect(occurrence.textHits).toBe(2);
+    expect(occurrence.inputHits).toBe(0);
 
     await page.getByRole('button', { name: 'Copy', exact: true }).click();
     await expect
@@ -219,15 +224,15 @@ describe('settings language + API tokens end to end (card E1)', () => {
   }, 120_000);
 
   it('token row appears; screenshot light+dark; the secret works over MCP', async () => {
-    const row = page.locator('.token-table tbody tr').filter({ hasText: TOKEN_NAME });
+    const row = page.locator('.mcp-table tbody tr').filter({ hasText: TOKEN_NAME });
     await expect.poll(() => row.count()).toBe(1);
 
     // Screenshot framing: created row AND the MCP hint block inside the
     // 1280x720 viewport, scrolled to top (compact page — normally both fit).
     const framing = await page.evaluate(() => {
       window.scrollTo(0, 0);
-      const row = document.querySelector('.token-table tbody tr')?.getBoundingClientRect();
-      const hint = document.querySelector('.token-hint')?.getBoundingClientRect();
+      const row = document.querySelector('.mcp-table tbody tr')?.getBoundingClientRect();
+      const hint = document.querySelector('.mcp-connect__card')?.getBoundingClientRect();
       return {
         viewport: window.innerHeight,
         rowTop: row?.top ?? -1,
@@ -239,13 +244,13 @@ describe('settings language + API tokens end to end (card E1)', () => {
     if (framing.hintBottom > framing.viewport) {
       // Defensive: keep the hint in frame if the layout ever grows.
       await page.evaluate(() =>
-        document.querySelector('.token-hint')?.scrollIntoView({ block: 'end' }),
+        document.querySelector('.mcp-connect__card')?.scrollIntoView({ block: 'end' }),
       );
     }
 
     await pickTheme('monikihell');
-    await page.goto(`${origin}/settings/tokens`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.token-table tbody tr');
+    await page.goto(`${origin}/settings/mcp`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.mcp-table tbody tr');
     await capture('tokens-light', 'monikihell');
 
     // The UI-created secret authenticates MCP: initialize + tools/list.
@@ -260,7 +265,7 @@ describe('settings language + API tokens end to end (card E1)', () => {
   }, 180_000);
 
   it('Revoke → Confirm removes the row', async () => {
-    const row = page.locator('.token-table tbody tr').filter({ hasText: TOKEN_NAME });
+    const row = page.locator('.mcp-table tbody tr').filter({ hasText: TOKEN_NAME });
     expect(await row.count()).toBe(1);
     await row.getByRole('button', { name: 'Revoke', exact: true }).click();
     await row.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -330,14 +335,14 @@ describe('settings language + API tokens end to end (card E1)', () => {
     const memberPage = await memberContext.newPage();
     try {
       await login(memberPage, origin, MEMBER_EMAIL);
-      await memberPage.goto(`${origin}/settings/tokens`, { waitUntil: 'domcontentloaded' });
+      await memberPage.goto(`${origin}/settings/mcp`, { waitUntil: 'domcontentloaded' });
       await memberPage.waitForSelector('.token-empty');
       // The admin's token never crosses over to the member's list …
       expect(await memberPage.getByText(ADMIN_TOKEN_NAME).count()).toBe(0);
       // … and the admin-only section is not even rendered for them.
       expect(
         await memberPage
-          .getByRole('heading', { level: 2, name: 'All tokens in this tenant', exact: true })
+          .getByRole('heading', { level: 2, name: 'Other tokens in this tenant', exact: true })
           .count(),
       ).toBe(0);
     } finally {

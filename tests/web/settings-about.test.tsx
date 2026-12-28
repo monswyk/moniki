@@ -187,8 +187,9 @@ describe('About page (card F6)', () => {
     expect(screen.getByText('Limit 512 MB').textContent).toBe('Limit 512 MB');
     expect(screen.getByText('3 d 4 h').textContent).toBe('3 d 4 h');
     expect(screen.getByText('Enabled').textContent).toBe('Enabled');
+    // Card F7 renamed the page: manage access now lives at /settings/mcp.
     expect(screen.getByRole('link', { name: 'Manage access' }).getAttribute('href')).toBe(
-      '/settings/tokens',
+      '/settings/mcp',
     );
   });
 

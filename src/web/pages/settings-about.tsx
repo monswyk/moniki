@@ -268,7 +268,7 @@ export function AboutPage() {
                   </span>
                   <span className="about-tile__foot">
                     {/* Until card F7 the MCP administration lives under /settings/tokens. */}
-                    <Link to="/settings/tokens">{t('settings:about.manageAccess')}</Link>
+                    <Link to="/settings/mcp">{t('settings:about.manageAccess')}</Link>
                   </span>
                 </div>
               </div>
