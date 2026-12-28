@@ -76,8 +76,9 @@ describe('Editor chrome (U7, Editor.dc.html)', () => {
     expect(editor.isEditable).toBe(true);
     const toolbar = await screen.findByRole('toolbar', { name: t('editor:toolbarLabel') });
     const buttons = Array.from(toolbar.querySelectorAll('.editor-topbar__button'));
-    // bold, italic, strike, bullet, ordered, task, table, image, code block.
-    expect(buttons).toHaveLength(9);
+    // bold, italic, strike, link, bullet, ordered, task, table, image,
+    // code block, diagram (link and diagram joined with card F3).
+    expect(buttons).toHaveLength(11);
     for (const button of buttons) {
       expect(button.getAttribute('aria-label')).toBeTruthy();
     }
@@ -86,12 +87,14 @@ describe('Editor chrome (U7, Editor.dc.html)', () => {
       t('editor:bold'),
       t('editor:italic'),
       t('editor:strike'),
+      t('editor:link'),
       t('editor:bulletList'),
       t('editor:orderedList'),
       t('editor:taskList'),
       t('editor:table'),
       t('editor:image'),
       t('editor:codeBlock'),
+      t('editor:mermaid'),
     ]);
     // The block-type picker is named as well.
     expect(screen.getByRole('combobox', { name: t('editor:blockTypeLabel') })).toBeTruthy();
@@ -101,7 +104,7 @@ describe('Editor chrome (U7, Editor.dc.html)', () => {
     const { editor } = await renderEditor();
     expect(editor.isEditable).toBe(true);
     const toolbar = await screen.findByRole('toolbar', { name: t('editor:toolbarLabel') });
-    expect(Array.from(toolbar.querySelectorAll('.editor-topbar__button'))).toHaveLength(8);
+    expect(Array.from(toolbar.querySelectorAll('.editor-topbar__button'))).toHaveLength(10);
     expect(screen.queryByRole('button', { name: t('editor:image') })).toBeNull();
   });
 

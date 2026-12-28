@@ -46,7 +46,6 @@ import { newId, nowMs } from '../../src/server/db/util.js';
 const VIEWER_EMAIL = 'vera@e2e.example';
 const EDITOR = '.page-editor .tiptap';
 const TOGGLE = '[data-testid="publish-toggle"]';
-const BADGE = '.page-editor-actions .page-status';
 
 interface Fixture {
   origin: string;
@@ -247,8 +246,6 @@ async function openDraftPage(fx: Fixture, text: string): Promise<string> {
 
 const toggleLabel = (fx: Fixture): Promise<string> => fx.page.locator(TOGGLE).innerText();
 
-const badgeLabel = (fx: Fixture): Promise<string> => fx.page.locator(BADGE).innerText();
-
 /** True when the page row is rendered in the viewer's tree. The tree lives
  * in the sidebar of the page view, so the viewer travels on a stable,
  * published home page (p1, published by the fixture) and expands the whole
@@ -303,17 +300,16 @@ describe('publish/unpublish toggle (e2e, card U1)', () => {
     const fx = (fixture ??= await freshFixture());
     const pageId = await openDraftPage(fx, 'TOGGLE-CONTENT');
 
-    // Draft: the toggle offers "Publish"; the viewer sees nothing anywhere.
-    await expect.poll(() => toggleLabel(fx), { timeout: 10_000 }).toBe('Publish');
-    await expect.poll(() => badgeLabel(fx), { timeout: 10_000 }).toBe('Draft');
+    // Draft: the F3 bar switch reads "Draft" (off); the viewer sees
+    // nothing anywhere.
+    await expect.poll(() => toggleLabel(fx), { timeout: 10_000 }).toBe('Draft');
     expect(await viewerTreeShows(fx, pageId)).toBe(false);
     expect(await viewerDirectUrl(fx, pageId)).toBe('not-found');
     expect(await versionRows(fx, pageId)).toBe(0);
 
-    // Publish: header follows immediately (badge + toggle).
+    // Publish: the switch follows immediately (on, label "Published").
     await fx.page.locator(TOGGLE).click();
-    await expect.poll(() => badgeLabel(fx), { timeout: 15_000 }).toBe('Published');
-    await expect.poll(() => toggleLabel(fx), { timeout: 10_000 }).toBe('Unpublish');
+    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Published');
     expect(await pageStatus(fx, pageId)).toBe('published');
     expect(await versionRows(fx, pageId)).toBe(1);
 
@@ -324,8 +320,7 @@ describe('publish/unpublish toggle (e2e, card U1)', () => {
 
     // Unpublish: back to draft — no second version was created.
     await fx.page.locator(TOGGLE).click();
-    await expect.poll(() => badgeLabel(fx), { timeout: 15_000 }).toBe('Draft');
-    await expect.poll(() => toggleLabel(fx), { timeout: 10_000 }).toBe('Publish');
+    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Draft');
     expect(await pageStatus(fx, pageId)).toBe('draft');
     expect(await versionRows(fx, pageId)).toBe(1);
 
@@ -335,7 +330,7 @@ describe('publish/unpublish toggle (e2e, card U1)', () => {
 
     // Republishing works and creates the NEXT version (spec 04).
     await fx.page.locator(TOGGLE).click();
-    await expect.poll(() => badgeLabel(fx), { timeout: 15_000 }).toBe('Published');
+    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Published');
     expect(await versionRows(fx, pageId)).toBe(2);
 
     expect(fx.consoleErrors).toEqual([]);
@@ -347,25 +342,23 @@ describe('publish/unpublish toggle (e2e, card U1)', () => {
 
     // Publish the untouched draft.
     await fx.page.locator(TOGGLE).click();
-    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Unpublish');
+    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Published');
 
     // Type into the editor. The dirty verdict is a server computation and
     // the client refetches debounced; the collab store is debounced too —
-    // so poll generously. "Unpublished changes" must also appear.
+    // so poll generously. F3: the switch turns into the primary button
+    // "Publish changes" (it is the pending-edit signal; the old chip is
+    // gone).
     await fx.page.locator(EDITOR).click();
     await fx.page.keyboard.press('End');
     await fx.page.keyboard.type(' + AFTER-EDIT');
-    await expect.poll(() => toggleLabel(fx), { timeout: 30_000, interval: 1_000 }).toBe('Publish');
     await expect
-      .poll(() => fx.page.locator('[data-testid="unpublished-chip"]').count(), { timeout: 15_000 })
-      .toBe(1);
+      .poll(() => toggleLabel(fx), { timeout: 30_000, interval: 1_000 })
+      .toBe('Publish changes');
 
     // Publishing the live state creates version 2 and earns "Unpublish".
     await fx.page.locator(TOGGLE).click();
-    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Unpublish');
-    await expect
-      .poll(() => fx.page.locator('[data-testid="unpublished-chip"]').count(), { timeout: 15_000 })
-      .toBe(0);
+    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Published');
     expect(await versionRows(fx, pageId)).toBe(2);
 
     // Durability check: the debounced collab store moves the persisted
@@ -375,7 +368,7 @@ describe('publish/unpublish toggle (e2e, card U1)', () => {
     await fx.page.waitForTimeout(4_000);
     await fx.page.reload({ waitUntil: 'domcontentloaded' });
     await fx.page.waitForSelector(EDITOR);
-    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Unpublish');
+    await expect.poll(() => toggleLabel(fx), { timeout: 15_000 }).toBe('Published');
     const body = await fx.page.locator(EDITOR).innerText();
     expect(body).toContain('AFTER-EDIT');
 

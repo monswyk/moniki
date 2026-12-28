@@ -1,0 +1,364 @@
+/* F3 — the page screen of the 27.12.2026 design (docs/spec/design README
+   §Page screen, Editor.dc.html): page bar below the app header, toolbar
+   docked below the bar, document as one rounded panel surface on `bg`.
+   All colors ride tokens so every theme follows. */
+
+/* The page screen bleeds through the .app-main padding (its gutter becomes
+   the 24 px inside the body) so the page bar sits flush below the header
+   and spans the full column. :has keeps every other page untouched. */
+.app-content:has(> .page-screen) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.page-screen {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin: calc(var(--space-5) * -1) calc(var(--space-6) * -1) calc(var(--space-8) * -1);
+  min-width: 0;
+}
+
+/* --- page bar (README: min 52 px, `panel`, bottom hairline, 24 px sides) -- */
+.page-bar {
+  align-items: center;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap; /* the right group wraps to a second row when space is short */
+  gap: 6px 16px;
+  min-height: 52px;
+  padding: 8px 24px;
+}
+
+.page-bar__crumbs {
+  color: var(--muted);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.page-bar__crumbs .breadcrumbs {
+  flex-wrap: wrap; /* long breadcrumb trails wrap instead of overflowing */
+}
+
+.page-bar__right {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-inline-start: auto;
+  min-width: 0;
+}
+
+/* "Saved · Last changed today by Alex" — one 13 px muted group (the
+   ConnectionIndicator brings the dot and contributes its label). */
+.page-bar__meta {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 13px;
+  gap: 7px;
+  min-width: 0;
+}
+
+.page-bar__meta .page-edit-status {
+  gap: 7px;
+  margin-right: 0; /* the bar's own flex does the placement now */
+}
+
+.page-bar__meta .page-edit-status__dot {
+  height: 7px;
+  width: 7px;
+}
+
+.page-bar__divider {
+  background: var(--border);
+  flex: none;
+  height: 20px;
+  width: 1px;
+}
+
+/* "Versions v3" — text button with clock glyph and version chip. */
+.page-bar__versions {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+}
+
+.page-bar__versions:hover {
+  background: var(--soft);
+}
+
+.page-bar__versions-icon {
+  color: var(--muted);
+  flex: none;
+}
+
+.page-bar__version-num {
+  background: var(--side);
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+}
+
+/* Publish role switch (card U1 behaviour, U7 switch geometry). */
+.publish-switch {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  height: 32px;
+  padding: 0 2px;
+}
+
+.publish-switch__track {
+  background: var(--border);
+  border-radius: 999px;
+  flex: none;
+  height: 20px;
+  position: relative;
+  transition: background 120ms ease;
+  width: 34px;
+}
+
+.publish-switch__knob {
+  background: var(--muted);
+  border-radius: 50%;
+  height: 14px;
+  left: 3px;
+  position: absolute;
+  top: 3px;
+  transition: transform 120ms ease;
+  width: 14px;
+}
+
+.publish-switch[aria-checked='true'] .publish-switch__track {
+  background: var(--saved-dot);
+}
+
+.publish-switch[aria-checked='true'] .publish-switch__knob {
+  background: var(--panel);
+  transform: translateX(14px);
+}
+
+.publish-switch:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* "Publish changes" — the inverted primary fill of the design (README:
+   primary buttons fill `text`, label `panel`). */
+.page-bar__publish-btn {
+  background: var(--text);
+  border: 0;
+  border-radius: 8px;
+  color: var(--on-primary);
+  cursor: pointer;
+  flex: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  height: 32px;
+  padding: 0 12px;
+}
+
+.page-bar__publish-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* --- docked toolbar ------------------------------------------------------
+   The host element carries the stickiness (a sticky child could not leave
+   the host's box). top rides the 56 px app header, which stays sticky. */
+.page-toolbar {
+  background: var(--panel);
+  position: sticky;
+  top: 56px;
+  z-index: 5;
+}
+
+/* README: the docked bar is `panel` with a bottom hairline and 6/24 px
+   padding; inline hosts (template editor) keep their old `side` styling. */
+.page-toolbar .editor-topbar {
+  background: var(--panel);
+  height: auto;
+  padding: 6px 24px;
+  position: static;
+}
+
+/* E3 heritage: the toolbar is UI chrome and stays Inter even though it no
+   longer lives inside .page-content on this screen. */
+.page-toolbar .editor-topbar,
+.page-toolbar .editor-topbar * {
+  font-family: var(--font-sans);
+}
+
+/* Dictation closes the bar as its own group; the separator is a `::before`
+   so an empty wrapper (voice off) leaves neither line nor gap. */
+.editor-topbar__voice {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+}
+
+.editor-topbar__voice:not(:empty)::before {
+  background: var(--border);
+  content: '';
+  height: 20px;
+  margin: 0 6px;
+  width: 1px;
+}
+
+/* --- body and document surface ------------------------------------------ */
+.page-body {
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 24px; /* the equal 24 px distance on all four sides */
+}
+
+.page-body .version-banner {
+  margin: 0 0 var(--space-4); /* the body padding replaces the old side margins */
+}
+
+/* One rounded panel per screen: radius 16, 1 px border, soft shadow, no
+   max width; `flex: 1` fills the height on short pages. */
+.page-surface {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  box-sizing: border-box;
+  flex: 1;
+  padding: 56px 64px 80px;
+  position: relative;
+  width: 100%;
+}
+
+.page-body .subpages {
+  margin-top: var(--space-5);
+}
+
+/* --- title (36/700 without a frame, long titles wrap) -------------------- */
+.page-screen .page-title-input {
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  display: block;
+  field-sizing: content;
+  font-family: var(--content-font-heading);
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin: 0 0 28px;
+  outline: none;
+  overflow: hidden;
+  padding: 0;
+  resize: none;
+  text-transform: var(--content-heading-transform);
+  width: 100%;
+}
+
+.page-screen .page-title {
+  color: var(--text);
+  font-family: var(--content-font-heading);
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin: 0 0 28px;
+  text-transform: var(--content-heading-transform);
+}
+
+/* Card body 16/1.7 (card text of F3; README carried 1.65). */
+.page-screen .page-content {
+  line-height: 1.7;
+}
+
+/* --- block hover row (inside the surface, never over the text) ----------- */
+.block-hover-bg {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 8px;
+  pointer-events: none;
+  position: fixed;
+  z-index: 0;
+}
+
+/* The text layer rides above the fixed hover background … */
+.page-editor .tiptap {
+  position: relative;
+  z-index: 1;
+}
+
+.block-add {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  display: none;
+  height: 22px;
+  justify-content: center;
+  padding: 0;
+  position: fixed;
+  user-select: none;
+  width: 22px;
+  z-index: 30;
+}
+
+.block-add:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
+/* --- 375 px (card task 9: distance 12, padding 24/16, toolbar scrolls) --- */
+@media (max-width: 767px) {
+  .page-bar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .page-toolbar .editor-topbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .page-body {
+    padding: 12px;
+  }
+
+  .page-surface {
+    padding: 24px 16px;
+  }
+
+  .page-screen .page-title-input,
+  .page-screen .page-title {
+    font-size: 28px;
+  }
+}

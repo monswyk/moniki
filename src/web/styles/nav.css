@@ -953,84 +953,9 @@
   color: var(--warning-text);
 }
 
-/* Card 24: published page whose live collaboration state moved ahead of
-   the last publish ("Unpublished changes" chip in the read view). */
-.page-status--unpublished {
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
-
-/* The article column of Page.dc.html starts with the action row, then the
-   36 px title, then the muted meta line — all in the 72ch reading column. */
-.page-read {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  margin-block-end: var(--space-5);
-}
-
-.page-read__top {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  justify-content: space-between;
-}
-
-/* With the badge absent (page still loading) the actions stay right-aligned. */
-.page-read__top .page-actions {
-  margin-inline-start: auto;
-}
-
-.page-read .btn {
-  align-items: center;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm); /* Page.dc.html buttons: 8 px */
-  color: var(--text);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 500;
-  height: 34px;
-  justify-content: center;
-  padding: 0 12px;
-}
-
-.page-read .btn:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-/* Primary «Bearbeiten»: inverted chip exactly as the screen button
-   (34 px, radius 8); overrides the overview's 36 px variant. */
-.page-read .btn--primary {
-  background: var(--text);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--on-primary);
-  font-weight: 600;
-  padding: 0 14px;
-}
-
-.page-read__title {
-  color: var(--text);
-  font-family: var(--content-font-heading);
-  font-size: var(--font-size-3xl);
-  font-weight: var(--content-heading-weight);
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  margin: 0;
-  text-transform: var(--content-heading-transform);
-}
-
-/* «Version n · zuletzt geändert … von …» — the screen pulls it 8 px toward
-   the title (margin -8 0 4 inside a 20 px flex gap). */
-.page-read__meta {
-  color: var(--muted);
-  font-size: var(--font-size-sm);
-  margin: calc(-1 * var(--space-2)) 0 var(--space-1);
-}
+/* The read-view header of Page.dc.html (card U6) is gone: card F3 moved
+   badge, meta line and actions into the page bar; the title lives on the
+   document surface now (styles/page-screen.css). */
 
 /* Sub-pages below the article: section label in the screen's small-caps
    style, the create action right-aligned next to it. */

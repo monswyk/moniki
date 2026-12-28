@@ -114,21 +114,32 @@ describe('card B2: way out of the settings, full-width content', () => {
       const editing = await measureColumn(page);
       expect(editing.contentMaxWidth).toBe('none');
       expect(Math.abs(editing.content - editing.columnInner)).toBeLessThanOrEqual(1);
-      const inner = await page.evaluate<{ editor: number; title: number }>(() => {
+      const inner = await page.evaluate<{ editor: number; title: number; surface: number }>(() => {
         const width = (selector: string): number => {
           const element = document.querySelector<HTMLElement>(selector);
           if (element === null) {
             throw new Error(`missing ${selector}`);
           }
-          return element.getBoundingClientRect().width;
+          const s = getComputedStyle(element);
+          const pad =
+            selector === '.page-surface'
+              ? parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + 2
+              : 0;
+          return element.getBoundingClientRect().width - pad;
         };
-        return { editor: width('.page-content.page-editor'), title: width('.page-title-input') };
+        return {
+          editor: width('.page-content.page-editor'),
+          title: width('.page-title-input'),
+          // F3: the editor fills the ROUNDED SURFACE (card F3 overrides the
+          // old bare-column layout); inside = border box minus 2x64 padding.
+          surface: width('.page-surface'),
+        };
       });
-      expect(Math.abs(inner.editor - editing.content)).toBeLessThanOrEqual(1);
-      expect(Math.abs(inner.title - editing.content)).toBeLessThanOrEqual(1);
+      expect(Math.abs(inner.editor - inner.surface)).toBeLessThanOrEqual(1);
+      expect(Math.abs(inner.title - inner.surface)).toBeLessThanOrEqual(1);
       // Wider than any plausible reading measure (~72ch is far below 900 px
       // at these font sizes) — the constraint is really gone.
-      expect(editing.content).toBeGreaterThan(900);
+      expect(inner.surface).toBeGreaterThan(900);
 
       // Book overview content in the same column (spec 10 §8).
       await page.goto(`${origin}/t/${env.world.tenantKey}/b/${env.world.bk1}`, {

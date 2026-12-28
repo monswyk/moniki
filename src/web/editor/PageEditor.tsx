@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import type { Editor, Extensions, JSONContent } from '@tiptap/core';
 import { Extension, InputRule } from '@tiptap/core';
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react';
@@ -157,7 +158,10 @@ export function pageEditorExtensions(
     taskShortcut,
     // Card 26: the block drag handle (docs/spec/04 "Block handle — move
     // block within the page") plus its keyboard alternative.
-    BlockDragHandle.configure({ label: t('editor:dragHandle') }),
+    BlockDragHandle.configure({
+      label: t('editor:dragHandle'),
+      addLabel: t('editor:slashMenuLabel'),
+    }),
     ...(media === undefined ? [] : [MediaUpload(t, media)]),
     // Card 27: every pasted HTML (external sources and internal copies
     // alike) is mapped onto the schema before ProseMirror parses it; the
@@ -187,6 +191,11 @@ export interface PageEditorProps {
   /** Called with the file name when an upload failed; the page turns it
    * into an error toast. */
   onUploadError?: (filename: string) => void;
+  /** F3 (page screen 27.12.2026): DOM node the format toolbar renders into
+   * (React portal) so it can dock below the page bar instead of scrolling
+   * with the document. Without a host the toolbar stays inline as before
+   * (template editor etc.). */
+  toolbarHost?: HTMLElement | null;
 }
 
 export function PageEditor({
@@ -197,6 +206,7 @@ export function PageEditor({
   onReady,
   pageId,
   onUploadError,
+  toolbarHost,
 }: PageEditorProps) {
   const { t } = useTranslation();
   // The onError callback may change identity on every render; the media
@@ -275,21 +285,28 @@ export function PageEditor({
   if (editor === null) {
     return null;
   }
+  const toolbar = (
+    <FormatToolbar
+      editor={editor}
+      onPickImage={
+        media === undefined
+          ? undefined
+          : () => {
+              mediaUploadApi(editor)?.openPicker('image');
+            }
+      }
+      afterTools={
+        pageId === undefined ? undefined : <VoiceInputButton editor={editor} pageId={pageId} />
+      }
+    />
+  );
   return (
     <div className="page-content page-editor" data-testid="page-editor">
-      <FormatToolbar
-        editor={editor}
-        onPickImage={
-          media === undefined
-            ? undefined
-            : () => {
-                mediaUploadApi(editor)?.openPicker('image');
-              }
-        }
-        afterTools={
-          pageId === undefined ? undefined : <VoiceInputButton editor={editor} pageId={pageId} />
-        }
-      />
+      {/* F3: on the page screen the toolbar docks into the host below the
+        page bar (sticky there); hosts without a dock keep it inline. */}
+      {toolbarHost !== undefined && toolbarHost !== null
+        ? createPortal(toolbar, toolbarHost)
+        : toolbar}
       <EditorContent editor={editor} />
       <BubbleMenu editor={editor} shouldShow={shouldShowToolbar}>
         <BubbleToolbar editor={editor} />

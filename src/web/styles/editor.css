@@ -357,66 +357,9 @@
   font-size: 0.75rem;
 }
 
-/* Inline title editing. */
-.page-edit-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.page-title-input {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--text);
-  font-family: var(--content-font-heading);
-  font-size: var(--font-size-2xl, 1.5rem);
-  font-weight: 600;
-  padding: var(--space-1) var(--space-2);
-  text-transform: var(--content-heading-transform);
-}
-
-.page-editor-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* Edit-header action buttons (Editor.dc.html Z. 35-36): the U6-approved
-   button recipe scoped to .page-editor-actions — .page-read is
-   deliberately not widened so dialogs keep their own buttons (see the
-   note at nav.css). Tokens only, no hex literals. */
-.page-editor-actions .btn {
-  align-items: center;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm); /* Editor.dc.html buttons: 8 px */
-  color: var(--text);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 500;
-  height: 34px;
-  justify-content: center;
-  padding: 0 12px;
-}
-
-.page-editor-actions .btn:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.page-editor-actions .btn--primary {
-  background: var(--text);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--on-primary);
-  font-weight: 600;
-  padding: 0 14px;
-}
+/* The inline title of card F3 renders frameless on the document surface;
+   its styles live in styles/page-screen.css (the old header row, input box
+   and action-button recipes of the pre-F3 header are gone). */
 
 /* Connection state of the edit header (Editor.dc.html): 8 px dot plus
    13 px muted text; green when synced, grey while connecting, red when

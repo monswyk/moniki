@@ -4,11 +4,14 @@
   "bpmnErrorLine": "Zeile {{line}}: {{message}}",
   "bpmnSource": "BPMN-Quelle",
   "hintBpmn": "Geschäftsprozess-Diagramm (BPMN 2.0)",
+  "placeholder": "Tippe / für Befehle …",
+  "publishChanges": "Änderungen veröffentlichen",
+  "stateConnected": "Gespeichert",
+  "voiceDenied": "Der Mikrofonzugriff wurde verweigert.",
+  "voiceEmpty": "Es wurde nichts verstanden.",
+  "voiceNoMic": "Es wurde kein Mikrofon gefunden.",
   "voiceStart": "Diktieren",
   "voiceStop": "Aufnahme stoppen",
   "voiceTranscribing": "Transkription läuft…",
-  "voiceDenied": "Der Mikrofonzugriff wurde verweigert.",
-  "voiceNoMic": "Es wurde kein Mikrofon gefunden.",
-  "voiceUnavailable": "Der Sprachdienst ist nicht verfügbar.",
-  "voiceEmpty": "Es wurde nichts verstanden."
+  "voiceUnavailable": "Der Sprachdienst ist nicht verfügbar."
 }

@@ -536,7 +536,7 @@ function cssRules(file: string): { selector: string; body: string }[] {
 }
 
 describe('content scope contract (card E3)', () => {
-  const CONTENT_SCOPES = ['.page-content', '.page-read__title', '.page-title-input'];
+  const CONTENT_SCOPES = ['.page-content', '.page-title', '.page-title-input'];
   const cssFiles = readdirSync(STYLES_DIR).filter((name) => name.endsWith('.css'));
 
   it('the --content-* variables are consumed only on the page content container', () => {

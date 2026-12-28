@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { installCleanup, mockFetch, renderApp } from './helpers';
 
 /**
- * The read-view header of card U6 (Page.dc.html): status badge and action
- * row above the 36 px title, then the muted meta line
- * "Version n · last changed <relative> von <name>". Card L6 (spec 10 §4):
- * this read rendering belongs to viewers now — editors open directly
- * editable and never see it on the live page.
+ * The viewer side of the page screen (card U6 header, restructured by card
+ * F3 to the 27.12.2026 layout): the page bar holds the breadcrumb and the
+ * meta "Last changed <when> by <name>" plus the Versions button; the
+ * document sits on the rounded surface. The status badge, actions row and
+ * the old meta line above the text are gone — viewers never get the
+ * publish switch. Card L6 (spec 10 §4): this read rendering belongs to
+ * viewers only; editors open directly editable.
  */
 
 installCleanup();
@@ -117,31 +119,36 @@ beforeEach(() => {
   fetchMock = mockFetch(stubs('reader', 'Ann'));
 });
 
-describe('Page read view (card U6, viewer side after card L6)', () => {
-  it('viewers get badge, actions row, title and meta line like the screen', async () => {
+describe('Page read view (card U6, viewer side after cards L6 and F3)', () => {
+  it('viewers get the page bar, title on the surface and the meta line', async () => {
     await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
     const title = await screen.findByRole('heading', { level: 1, name: 'Release Notes' });
-    expect(title.className).toBe('page-read__title');
-    // The status badge exists in the data model, so the screen chip shows.
-    expect(await screen.findByText('Published')).toBeDefined();
-    // The screen's right-aligned actions: Versions opens the history panel
-    // (card 29). Spec 10 §7 removed the Edit button for every role.
-    const versions = screen.getByRole('button', { name: 'Versions' });
+    expect(title.className).toBe('page-title');
+    // The title sits inside the rounded document surface on the bar screen.
+    expect(title.closest('.page-surface')).not.toBeNull();
+    // The bar carries the breadcrumb and the Versions button (card 29);
+    // Spec 10 §7 removed the Edit button for every role, F3 removed the
+    // status badge and the old actions row entirely.
+    expect(await screen.findByTestId('page-bar')).toBeDefined();
+    const versions = screen.getByRole('button', { name: /Versions/ });
     expect(versions.hasAttribute('disabled')).toBe(false);
+    expect(screen.getByTestId('version-num').textContent).toBe('v3');
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    // Meta line: version, relative day and updater in one muted line.
-    expect(await screen.findByText('Version 3 · last changed today by Ann')).toBeDefined();
+    expect(screen.queryByText('Published')).toBeNull();
+    // Meta line of the bar: relative day and updater; no switch for viewers.
+    expect(await screen.findByText('Last changed today by Ann')).toBeDefined();
+    expect(screen.queryByTestId('publish-toggle')).toBeNull();
   });
 
   it('drops the updater tail when the name is unknown', async () => {
     fetchMock = mockFetch(stubs('reader', null));
     await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
     await screen.findByRole('heading', { level: 1, name: 'Release Notes' });
-    expect(await screen.findByText('Version 3')).toBeDefined();
+    expect(await screen.findByText('Last changed today')).toBeDefined();
   });
 
-  it('editors replace the read header with the inline title field, no Edit/Done button', async () => {
+  it('editors replace the read title with the inline title field on the same surface', async () => {
     fetchMock = mockFetch(stubs('editor', 'Ann'));
     await renderApp(`/t/acme/page/${PAGE_ID}-release-notes`);
     // Class-scoped: the real editor chrome also carries label-like strings.
@@ -149,11 +156,12 @@ describe('Page read view (card U6, viewer side after card L6)', () => {
     expect(document.querySelector<HTMLInputElement>('.page-title-input')?.value).toBe(
       'Release Notes',
     );
+    expect(document.querySelector('.page-title-input')?.closest('.page-surface')).not.toBeNull();
     expect(screen.queryByRole('heading', { level: 1, name: 'Release Notes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    // Card U1: published and live-equal fixture -> the single toggle reads
-    // "Unpublish" for editors (viewers above never see it at all).
-    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeTruthy();
+    // Card U1 on F3's bar: published and live-equal fixture -> the switch
+    // reads "Unpublish" for editors (viewers above never see it at all).
+    expect(screen.getByRole('switch', { name: 'Published' })).toBeTruthy();
   });
 });

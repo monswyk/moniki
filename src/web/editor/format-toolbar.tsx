@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/core';
 import { useTranslation } from 'react-i18next';
+import { applyLinkPrompt } from './toolbar';
 
 /**
  * The persistent formatting toolbar of Editor.dc.html (U7): 48 px bar on
@@ -31,6 +32,10 @@ const ICON_PATHS: Record<string, string> = {
   table: 'M3 5h18v14H3zM3 10h18M9 5v14',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
   codeBlock: 'm9 8-5 4 5 4M15 8l5 4-5 4',
+  // F3: link and diagram joined the bar (Editor.dc.html toolbar); the
+  // geometry matches the bubble toolbar (link) and the slash menu (diagram).
+  link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
+  diagram: 'M4 4h6v6H4zM14 14h6v6h-6zM10 7h4v10',
 };
 
 interface ToolButton {
@@ -92,64 +97,88 @@ export function FormatToolbar({
     };
   }, [editor]);
 
-  const tools: ToolButton[] = [
-    {
-      key: 'bold',
-      label: t('editor:bold'),
-      active: () => editor.isActive('bold'),
-      run: () => editor.chain().focus().toggleBold().run(),
-    },
-    {
-      key: 'italic',
-      label: t('editor:italic'),
-      active: () => editor.isActive('italic'),
-      run: () => editor.chain().focus().toggleItalic().run(),
-    },
-    {
-      key: 'strike',
-      label: t('editor:strike'),
-      active: () => editor.isActive('strike'),
-      run: () => editor.chain().focus().toggleStrike().run(),
-    },
-    {
-      key: 'bulletList',
-      label: t('editor:bulletList'),
-      active: () => editor.isActive('bulletList'),
-      run: () => editor.chain().focus().toggleBulletList().run(),
-    },
-    {
-      key: 'orderedList',
-      label: t('editor:orderedList'),
-      active: () => editor.isActive('orderedList'),
-      run: () => editor.chain().focus().toggleOrderedList().run(),
-    },
-    {
-      key: 'taskList',
-      label: t('editor:taskList'),
-      active: () => editor.isActive('taskList'),
-      run: () => editor.chain().focus().toggleTaskList().run(),
-    },
-    {
-      key: 'table',
-      label: t('editor:table'),
-      active: () => editor.isActive('table'),
-      // Same starting table the slash menu inserts (card 22).
-      run: () =>
-        editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
-    },
-    {
-      key: 'image',
-      label: t('editor:image'),
-      active: () => false,
-      run: () => onPickImage?.(),
-      needsImage: true,
-    },
-    {
-      key: 'codeBlock',
-      label: t('editor:codeBlock'),
-      active: () => editor.isActive('codeBlock'),
-      run: () => editor.chain().focus().toggleCodeBlock().run(),
-    },
+  // F3 (Editor.dc.html): the buttons are grouped by separators — marks,
+  // lists, inserted blocks — followed by dictation (afterTools).
+  const toolGroups: ToolButton[][] = [
+    [
+      {
+        key: 'bold',
+        label: t('editor:bold'),
+        active: () => editor.isActive('bold'),
+        run: () => editor.chain().focus().toggleBold().run(),
+      },
+      {
+        key: 'italic',
+        label: t('editor:italic'),
+        active: () => editor.isActive('italic'),
+        run: () => editor.chain().focus().toggleItalic().run(),
+      },
+      {
+        key: 'strike',
+        label: t('editor:strike'),
+        active: () => editor.isActive('strike'),
+        run: () => editor.chain().focus().toggleStrike().run(),
+      },
+      {
+        key: 'link',
+        label: t('editor:link'),
+        active: () => editor.isActive('link'),
+        // Same prompt/unset behaviour as the selection bubble toolbar.
+        run: () => {
+          applyLinkPrompt(editor, t);
+        },
+      },
+    ],
+    [
+      {
+        key: 'bulletList',
+        label: t('editor:bulletList'),
+        active: () => editor.isActive('bulletList'),
+        run: () => editor.chain().focus().toggleBulletList().run(),
+      },
+      {
+        key: 'orderedList',
+        label: t('editor:orderedList'),
+        active: () => editor.isActive('orderedList'),
+        run: () => editor.chain().focus().toggleOrderedList().run(),
+      },
+      {
+        key: 'taskList',
+        label: t('editor:taskList'),
+        active: () => editor.isActive('taskList'),
+        run: () => editor.chain().focus().toggleTaskList().run(),
+      },
+    ],
+    [
+      {
+        key: 'table',
+        label: t('editor:table'),
+        active: () => editor.isActive('table'),
+        // Same starting table the slash menu inserts (card 22).
+        run: () =>
+          editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+      },
+      {
+        key: 'image',
+        label: t('editor:image'),
+        active: () => false,
+        run: () => onPickImage?.(),
+        needsImage: true,
+      },
+      {
+        key: 'codeBlock',
+        label: t('editor:codeBlock'),
+        active: () => editor.isActive('codeBlock'),
+        run: () => editor.chain().focus().toggleCodeBlock().run(),
+      },
+      {
+        key: 'diagram',
+        label: t('editor:mermaid'),
+        active: () => editor.isActive('mermaid'),
+        // Same block as the slash menu's Diagramm entry (card 26).
+        run: () => editor.chain().focus().insertContent({ type: 'mermaid' }).run(),
+      },
+    ],
   ];
 
   const setBlock = (option: BlockOption): void => {
@@ -302,36 +331,45 @@ export function FormatToolbar({
         </button>
         {picker}
       </span>
-      <span className="editor-topbar__separator" aria-hidden="true" />
-      {tools
-        .filter((tool) => !tool.needsImage || onPickImage !== undefined)
-        .map((tool) => (
-          <button
-            key={tool.key}
-            type="button"
-            className={tool.active() ? 'editor-topbar__button is-active' : 'editor-topbar__button'}
-            aria-label={tool.label}
-            aria-pressed={tool.active()}
-            onMouseDown={(event) => event.preventDefault() /* keep the selection */}
-            onClick={tool.run}
-          >
-            <svg
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d={ICON_PATHS[tool.key]} />
-            </svg>
-          </button>
-        ))}
-      {afterTools}
+      {toolGroups.map((group, groupIndex) => (
+        <Fragment key={`group-${String(groupIndex)}`}>
+          <span className="editor-topbar__separator" aria-hidden="true" />
+          {group
+            .filter((tool) => !tool.needsImage || onPickImage !== undefined)
+            .map((tool) => (
+              <button
+                key={tool.key}
+                type="button"
+                className={
+                  tool.active() ? 'editor-topbar__button is-active' : 'editor-topbar__button'
+                }
+                aria-label={tool.label}
+                aria-pressed={tool.active()}
+                onMouseDown={(event) => event.preventDefault() /* keep the selection */}
+                onClick={tool.run}
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d={ICON_PATHS[tool.key]} />
+                </svg>
+              </button>
+            ))}
+        </Fragment>
+      ))}
+      {/* Dictation closes the bar (card D10); its group separator is a
+        `::before` of this wrapper so nothing — not even the gap — remains
+        when the voice feature is off and the button renders nothing. */}
+      <span className="editor-topbar__voice">{afterTools}</span>
     </div>
   );
 }

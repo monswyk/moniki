@@ -4,11 +4,14 @@
   "bpmnErrorLine": "Línea {{line}}: {{message}}",
   "bpmnSource": "Fuente BPMN",
   "hintBpmn": "Diagrama de procesos de negocio (BPMN 2.0)",
+  "placeholder": "Escribe / para comandos …",
+  "publishChanges": "Publicar cambios",
+  "stateConnected": "Guardado",
+  "voiceDenied": "Se ha denegado el acceso al micrófono.",
+  "voiceEmpty": "No se ha entendido nada.",
+  "voiceNoMic": "No se ha encontrado ningún micrófono.",
   "voiceStart": "Dictar",
   "voiceStop": "Detener la grabación",
   "voiceTranscribing": "Transcribiendo…",
-  "voiceDenied": "Se ha denegado el acceso al micrófono.",
-  "voiceNoMic": "No se ha encontrado ningún micrófono.",
-  "voiceUnavailable": "El servicio de voz no está disponible.",
-  "voiceEmpty": "No se ha entendido nada."
+  "voiceUnavailable": "El servicio de voz no está disponible."
 }

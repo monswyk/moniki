@@ -4,11 +4,14 @@
   "bpmnErrorLine": "Ligne {{line}} : {{message}}",
   "bpmnSource": "Source BPMN",
   "hintBpmn": "Diagramme de processus métier (BPMN 2.0)",
+  "placeholder": "Tapez / pour les commandes …",
+  "publishChanges": "Publier les modifications",
+  "stateConnected": "Enregistré",
+  "voiceDenied": "L'accès au microphone a été refusé.",
+  "voiceEmpty": "Rien n'a été compris.",
+  "voiceNoMic": "Aucun microphone trouvé.",
   "voiceStart": "Dicter",
   "voiceStop": "Arrêter l'enregistrement",
   "voiceTranscribing": "Transcription…",
-  "voiceDenied": "L'accès au microphone a été refusé.",
-  "voiceNoMic": "Aucun microphone trouvé.",
-  "voiceUnavailable": "Le service vocal n'est pas disponible.",
-  "voiceEmpty": "Rien n'a été compris."
+  "voiceUnavailable": "Le service vocal n'est pas disponible."
 }

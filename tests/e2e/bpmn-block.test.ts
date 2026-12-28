@@ -347,7 +347,7 @@ describe('bpmn block in the browser (card D7)', () => {
     await fx.page.locator(TOGGLE).click();
     await expect
       .poll(() => fx.page.locator(TOGGLE).textContent(), { timeout: 30_000 })
-      .toContain('Unpublish');
+      .toContain('Published'); // F3: the switch label reads the state
     // The viewer opens the same URL and sees a DIAGRAM, not source code.
     await fx.viewerPage.goto(`${fx.origin}/t/${fx.env.world.tenantKey}/page/${pageId}`, {
       waitUntil: 'domcontentloaded',

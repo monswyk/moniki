@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -19,6 +19,7 @@ import { pageHref, parsePageParam } from '../routes';
 import { PageContent } from '../components/PageContent';
 import { DiffView } from '../components/DiffView';
 import { RestoreVersionDialog } from '../components/HistoryPanel';
+import { PageBar, PublishToggle, VersionsButton } from '../components/page-bar';
 import {
   hasUnpublishedChanges,
   parseVersionsView,
@@ -29,24 +30,30 @@ import { ConnectionIndicator, PresenceAvatars } from '../editor/presence';
 import { useCollab } from '../editor/use-collab';
 import { lastChangeLabel, OverviewList, type OverviewItem } from '../components/OverviewList';
 import { useToast } from '../components/toast';
-import { BreadcrumbTrail, ErrorNote, LoadingNote, useTenantCrumb } from './shared';
+import { ErrorNote, LoadingNote, useTenantCrumb } from './shared';
 
 /**
- * `/page/:pageId-:slug?` — the page view: title, breadcrumb, status.
+ * `/t/:tenantKey/p/:pageParam` — the page screen of the 27.12.2026 design
+ * (docs/spec/design README §Page screen, Editor.dc.html): a page bar
+ * directly below the app header (breadcrumb left; presence, connection
+ * state, "Last changed …", Versions and the publish switch right), the
+ * editor toolbar docked below it, and the document as one rounded panel
+ * surface on `bg`.
  *
  * Spec 10 §4: pages are always editable in place for editor/admin roles —
  * the TipTap editor with live collaboration is mounted as soon as the page
- * opens; there is no Edit/Done mode switch and no `E` shortcut. The title is
- * an inline field saved through `nodes.rename` on blur. The content lives in
- * the shared Yjs document that the collaboration server persists live, and
- * the Publish/Unpublish toggle (card U1) snapshots that live state into a
- * new version — or, when live and published content are equal, sets the
- * page back to draft.
+ * opens; there is no Edit/Done mode switch. The title is a borderless
+ * field on the surface saved through `nodes.rename` on blur. The content
+ * lives in the shared Yjs document that the collaboration server persists
+ * live, and the publish switch (card U1, now a role switch in the page
+ * bar) snapshots that live state into a new version — or, when live and
+ * published content are equal, sets the page back to draft.
  *
- * Viewers keep the read-only rendering: an empty document shows the i18n
- * hint "No content yet", real documents render through `PageContent`.
- * Sub-pages are listed under the content for every role. The version and
- * diff views stay read-only renderings for every role (card 29).
+ * Viewers keep the read-only rendering on the same page bar and surface —
+ * without toolbar, switch and hover controls; an empty document shows the
+ * i18n hint "No content yet". Sub-pages stay in the content area below the
+ * document. The version and diff views reuse bar and surface with the
+ * banner above the surface (card 29).
  */
 export function PageView() {
   const { t } = useTranslation();
@@ -90,9 +97,21 @@ export function PageView() {
 
   // Title editing stays a plain field: saved via `nodes.rename` on blur
   // (card 24). An empty field reverts to the stored title. While untouched
-  // (null) the input follows the stored title, so tree renames keep showing.
+  // (null) the field follows the stored title, so tree renames keep
+  // showing. The field is a textarea (F3): long titles wrap instead of
+  // being cut off, so it grows with its content.
   const [draftTitle, setDraftTitle] = useState<string | null>(null);
   const titleValue = draftTitle ?? page.data?.title ?? '';
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = titleRef.current;
+    // jsdom reports no layout (scrollHeight 0) — there the fixed height of
+    // the CSS remains, real browsers grow row by row with the wrapped text.
+    if (el !== null && el.scrollHeight > 0) {
+      el.style.height = 'auto';
+      el.style.height = `${String(el.scrollHeight)}px`;
+    }
+  }, [titleValue]);
 
   // One Yjs session while the live page is open for a user who can edit
   // (spec 04): the document is `page:<pageId>` on /collab, the server seeds
@@ -122,6 +141,10 @@ export function PageView() {
       setEditorBooted(true);
     }
   }, [collab.status]);
+
+  // F3: the toolbar of PageEditor docks into the bar below the page bar
+  // (portal host), so it stays on screen while the document scrolls.
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
 
   const renamePage = useMutation<void, Error, string>({
     mutationFn: async (title) => {
@@ -160,8 +183,8 @@ export function PageView() {
 
   // Publish keeps the card-24 mechanism: without contentJson (spec 04
   // "Publish and versions") the server snapshots the live collaboration
-  // state itself. Afterwards the status badge, the meta line (and the tree
-  // label after a rename) must refetch.
+  // state itself. Afterwards the publish switch (and the tree label after
+  // a rename) must refetch.
   const onPublish = (): void => {
     publish.mutate(
       { pageId },
@@ -173,31 +196,22 @@ export function PageView() {
       },
     );
   };
-  // Card U1: the header carries ONE toggle. It offers "Unpublish" exactly
-  // when the page is published AND the live state equals the published
-  // content — a published page with pending changes must be published
-  // first, then it can be unpublished (decided by Torsten for card U1).
-  // The equality verdict comes from the server (hasUnpublishedChanges: the
+  // Card U1: a published page with pending changes must be published
+  // first, then it can be unpublished (decided by Torsten for card U1) —
+  // the page bar shows the primary "Publish changes" button there. The
+  // equality verdict comes from the server (hasUnpublishedChanges: the
   // timestamp pre-filter refined by a content comparison, see pages.get).
-  const canUnpublish =
-    page.data !== undefined &&
-    page.data.status === 'published' &&
-    !hasUnpublishedChanges(page.data);
-  const onToggle = (): void => {
-    if (canUnpublish) {
-      unpublish.mutate({ pageId });
-    } else {
-      onPublish();
-    }
-  };
+  const published = page.data?.status === 'published';
+  const hasUnpublished =
+    page.data !== undefined && page.data.status === 'published' && hasUnpublishedChanges(page.data);
 
-  // Card U1: keep the header honest while the page is live. The badge and
-  // the toggle follow every change in the collaboration document: content
-  // changes make the server see unpublished changes (debounced refetch —
-  // the verdict is the server's, the client only asks again), and the
+  // Card U1: keep the page bar honest while the page is live. The switch
+  // follows every change in the collaboration document: content changes
+  // make the server see unpublished changes (debounced refetch — the
+  // verdict is the server's, the client only asks again), and the
   // status stamp that publish/unpublish leave on the document makes ALL
-  // connected clients refetch immediately, so the badge and the toggle
-  // flip for other editors within one round trip.
+  // connected clients refetch immediately, so the switch flips for other
+  // editors within one round trip.
   useEffect(() => {
     const ydoc = collab.session?.ydoc;
     if (ydoc === undefined || ydoc === null) {
@@ -218,7 +232,7 @@ export function PageView() {
     // A SECOND ask lands after the server's debounced collab store (~2 s,
     // docs/spec/04) has moved the persisted state — only then can the
     // server's comparison see the new content, so this is what flips the
-    // toggle to "Publish" while the user keeps typing.
+    // switch to "Publish changes" while the user keeps typing.
     const onContent = (): void => {
       refetchPage(800);
       if (storeTimer !== null) {
@@ -288,46 +302,19 @@ export function PageView() {
         }))
       : [];
 
-  const badge =
-    page.data === undefined ? undefined : (
-      <span className={`page-status page-status--${page.data.status}`}>
-        {page.data.status === 'draft' ? t('tree:draft') : t('tree:statusPublished')}
-      </span>
-    );
-
-  // Card 24 (spec 04 "Publish and versions"): a published page whose live
-  // collaboration state is newer than the last publish. Drafts have no
-  // published version to differ from, so the chip only applies to those.
-  const unpublishedChip =
-    page.data !== undefined &&
-    page.data.status === 'published' &&
-    hasUnpublishedChanges(page.data) ? (
-      <span className="page-status page-status--unpublished" data-testid="unpublished-chip">
-        {t('editor:unpublishedChanges')}
-      </span>
-    ) : null;
-
-  // Meta line of Page.dc.html: "Version n · last changed <relative> by
-  // <name>". It degrades to the bare version line when the updater is
-  // unknown (departed account) or an older response lacks the meta fields.
-  const metaText = (() => {
+  // Page bar meta: "Last changed <when> by <name>" — without a known
+  // author (departed account or an older response lacking the fields) the
+  // bar shows only the time.
+  const lastChangedText = (() => {
     const data = page.data;
-    if (data === undefined) {
-      return '';
+    if (data === undefined || typeof data.updatedAt !== 'number') {
+      return null;
     }
-    const versionOnly = t('tree:versionLine', { version: data.version });
-    if (
-      typeof data.updatedAt !== 'number' ||
-      data.updatedByName === null ||
-      data.updatedByName === ''
-    ) {
-      return versionOnly;
-    }
-    return t('tree:metaLine', {
-      version: data.version,
-      when: lastChangeLabel(data.updatedAt, t),
-      by: t('tree:byUser', { name: data.updatedByName }),
-    });
+    const when = lastChangeLabel(data.updatedAt, t);
+    const by = data.updatedByName;
+    return by === null || by === ''
+      ? t('tree:lastChanged', { when })
+      : t('tree:lastChangedBy', { when, name: by });
   })();
 
   // Banner line of the version view: "Viewing version n of <date>" — the
@@ -351,7 +338,7 @@ export function PageView() {
           : t('history:viewingVersionShort', { version: viewingVersion })
         : '';
 
-  // Navigation to direct sub-pages below the content (for every role);
+  // Navigation to direct sub-pages below the document (for every role);
   // creating happens in the tree only (spec 10 §2/§4).
   const subpagesSection =
     subpages.length > 0 ? (
@@ -369,87 +356,85 @@ export function PageView() {
       </section>
     ) : null;
 
+  const openHistory = (): void => {
+    navigate(`${location.pathname}?history=1`);
+  };
+
+  // The borderless title field of the surface (editors get the input,
+  // every read-only view the matching heading).
+  const titleInput = (
+    <textarea
+      ref={titleRef}
+      className="page-title-input"
+      data-testid="page-title"
+      rows={1}
+      value={titleValue}
+      aria-label={t('editor:titleLabel')}
+      onChange={(event) => setDraftTitle(event.target.value)}
+      onBlur={commitTitle}
+    />
+  );
+
   return (
-    <>
-      <BreadcrumbTrail crumbs={displayCrumbs} />
-      {view.kind === 'diff' ? null : editorOpen ? (
-        <>
-          <div className="page-edit-header">
-            <input
-              className="page-title-input"
-              value={titleValue}
-              aria-label={t('editor:titleLabel')}
-              onChange={(event) => setDraftTitle(event.target.value)}
-              onBlur={commitTitle}
-            />
-            <div className="page-editor-actions">
-              {/* Spec 10 §4 removed the mode switch, so the read-header
-                chips and the history entry point live in this row now;
-                the connection dot line and the avatar row of the other
-                editors keep their place (card 24). */}
-              {badge}
-              {unpublishedChip}
-              <ConnectionIndicator status={collab.status} />
-              <PresenceAvatars peers={collab.peers} />
-              <button
-                type="button"
-                className="btn"
-                onClick={() => navigate(`${location.pathname}?history=1`)}
-              >
-                {t('tree:versions')}
-              </button>
-              <button
-                type="button"
-                className="btn btn--primary"
-                data-testid="publish-toggle"
-                // Publishing before the document synced would snapshot an
-                // empty state — the button waits for the connection. The
-                // toggle keeps that gate for both directions: flipping the
-                // status from a view that is offline and possibly stale
-                // would undo (or repeat) an action the user cannot see
-                // anymore (card U1).
-                disabled={publish.isPending || unpublish.isPending || collab.status !== 'connected'}
-                onClick={onToggle}
-              >
-                {publish.isPending
-                  ? t('editor:publishing')
-                  : unpublish.isPending
-                    ? t('editor:unpublishing')
-                    : canUnpublish
-                      ? t('editor:unpublish')
-                      : t('editor:publish')}
-              </button>
-            </div>
-          </div>
-          {metaText === '' ? null : <p className="page-read__meta">{metaText}</p>}
-        </>
-      ) : (
-        <header className="page-read">
-          <div className="page-read__top">
-            {badge}
-            {unpublishedChip}
-            <div className="page-actions">
-              {/* Page.dc.html header actions: opens the history panel in the
-                  right column (card 29). */}
-              <button
-                type="button"
-                className="btn"
-                onClick={() => navigate(`${location.pathname}?history=1`)}
-              >
-                {t('tree:versions')}
-              </button>
-            </div>
-          </div>
-          <h1 className="page-read__title">{page.data?.title ?? t('common:loading')}</h1>
-          {metaText === '' ? null : <p className="page-read__meta">{metaText}</p>}
-        </header>
-      )}
+    <div className="page-screen" data-testid="page-screen">
+      <PageBar crumbs={displayCrumbs}>
+        {editorOpen && <PresenceAvatars peers={collab.peers} />}
+        {editorOpen ? (
+          <span className="page-bar__meta" data-testid="page-bar-meta">
+            <ConnectionIndicator status={collab.status} />
+            {lastChangedText !== null && (
+              <>
+                <span aria-hidden="true">·</span>
+                {lastChangedText}
+              </>
+            )}
+          </span>
+        ) : (
+          lastChangedText !== null && (
+            <span className="page-bar__meta" data-testid="page-bar-meta">
+              {lastChangedText}
+            </span>
+          )
+        )}
+        <span className="page-bar__divider" aria-hidden="true" />
+        <VersionsButton version={page.data?.version ?? null} onClick={openHistory} />
+        {editorOpen && page.data !== undefined && (
+          <PublishToggle
+            published={published}
+            hasUnpublished={hasUnpublished}
+            pending={publish.isPending ? 'publish' : unpublish.isPending ? 'unpublish' : null}
+            // Publishing before the document synced would snapshot an
+            // empty state — the switch waits for the connection. The gate
+            // covers both directions: flipping the status from a view that
+            // is offline and possibly stale would undo (or repeat) an
+            // action the user cannot see anymore (card U1).
+            disabled={collab.status !== 'connected'}
+            onPublish={onPublish}
+            // Card U1: the switch offers "unpublish" exactly when the page
+            // is published AND the live state equals the published
+            // content; with pending changes the button above publishes.
+            onUnpublish={() => unpublish.mutate({ pageId })}
+          />
+        )}
+      </PageBar>
       {view.kind === 'diff' ? (
-        <DiffView pageId={pageId} from={view.from} to={view.to} />
+        <div className="page-body">
+          <div className="page-surface" data-testid="page-surface">
+            <DiffView pageId={pageId} from={view.from} to={view.to} />
+          </div>
+        </div>
       ) : page.isPending ? (
-        <LoadingNote />
+        <div className="page-body">
+          <div className="page-surface" data-testid="page-surface">
+            <LoadingNote />
+          </div>
+        </div>
       ) : page.isError ? (
-        <ErrorNote error={page.error} />
+        <div className="page-body">
+          <div className="page-surface" data-testid="page-surface">
+            <ErrorNote error={page.error} />
+          </div>
+        </div>
       ) : view.kind === 'version' ? (
         <>
           <div className="version-banner" data-testid="version-banner">
@@ -478,21 +463,26 @@ export function PageView() {
               ) : null}
             </div>
           </div>
-          {viewingVersion === 'live' ? (
-            contentJson !== null && !isPageContentEmpty(contentJson) ? (
-              <PageContent contentJson={contentJson} />
-            ) : (
-              <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
-            )
-          ) : versionDetail.isPending ? (
-            <LoadingNote />
-          ) : versionDetail.isError ? (
-            <ErrorNote error={versionDetail.error} />
-          ) : isPageContentEmpty(versionDetail.data.contentJson) ? (
-            <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
-          ) : (
-            <PageContent contentJson={versionDetail.data.contentJson} />
-          )}
+          <div className="page-body">
+            <article className="page-surface" data-testid="page-surface">
+              <h1 className="page-title">{page.data?.title ?? t('common:loading')}</h1>
+              {viewingVersion === 'live' ? (
+                contentJson !== null && !isPageContentEmpty(contentJson) ? (
+                  <PageContent contentJson={contentJson} />
+                ) : (
+                  <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
+                )
+              ) : versionDetail.isPending ? (
+                <LoadingNote />
+              ) : versionDetail.isError ? (
+                <ErrorNote error={versionDetail.error} />
+              ) : isPageContentEmpty(versionDetail.data.contentJson) ? (
+                <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
+              ) : (
+                <PageContent contentJson={versionDetail.data.contentJson} />
+              )}
+            </article>
+          </div>
         </>
       ) : editorOpen ? (
         collab.session === null || !(editorBooted || collab.status === 'offline') ? (
@@ -501,36 +491,52 @@ export function PageView() {
           // would then be torn down and rebuilt with the Yjs bindings.
           // The second condition is the card-B3 ghost-block gate: the
           // editor only boots on the first synced doc (or when collab is
-          // definitively offline).
-          <LoadingNote />
+          // definitively offline). The toolbar host is only rendered once
+          // the editor itself mounts — an empty docked bar for one frame
+          // would flash a chrome the page never has.
+          <div className="page-body">
+            <div className="page-surface" data-testid="page-surface">
+              {titleInput}
+            </div>
+          </div>
         ) : (
           <>
-            {publish.isError && (
-              <p className="dialog__error" role="alert">
-                {publish.error instanceof Error ? publish.error.message : String(publish.error)}
-              </p>
-            )}
-            <PageEditor
-              key={pageId}
-              collab
-              pageId={pageId}
-              extensions={collab.session.extensions}
-              onUploadError={(filename) =>
-                pushToast({ text: t('editor:uploadFailed', { filename }) })
-              }
-            />
-            {subpagesSection}
+            <div className="page-toolbar" data-testid="page-toolbar" ref={setToolbarHost} />
+            <div className="page-body">
+              <article className="page-surface" data-testid="page-surface">
+                {titleInput}
+                {publish.isError && (
+                  <p className="dialog__error" role="alert">
+                    {publish.error instanceof Error ? publish.error.message : String(publish.error)}
+                  </p>
+                )}
+                <PageEditor
+                  key={pageId}
+                  collab
+                  pageId={pageId}
+                  extensions={collab.session.extensions}
+                  toolbarHost={toolbarHost}
+                  onUploadError={(filename) =>
+                    pushToast({ text: t('editor:uploadFailed', { filename }) })
+                  }
+                />
+              </article>
+              {subpagesSection}
+            </div>
           </>
         )
       ) : (
-        <>
-          {contentJson !== null && !isPageContentEmpty(contentJson) ? (
-            <PageContent contentJson={contentJson} />
-          ) : (
-            <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
-          )}
+        <div className="page-body">
+          <article className="page-surface" data-testid="page-surface">
+            <h1 className="page-title">{page.data?.title ?? t('common:loading')}</h1>
+            {contentJson !== null && !isPageContentEmpty(contentJson) ? (
+              <PageContent contentJson={contentJson} />
+            ) : (
+              <p data-testid="no-content-yet">{t('tree:noContentYet')}</p>
+            )}
+          </article>
           {subpagesSection}
-        </>
+        </div>
       )}
       {restoreTarget !== null && (
         <RestoreVersionDialog
@@ -543,6 +549,6 @@ export function PageView() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

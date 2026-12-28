@@ -169,7 +169,7 @@ function selectingInCodeBlock(view: EditorView, range: ObjectRange): boolean {
   return selection instanceof TextSelection && !selection.empty;
 }
 
-function createDragPlugin(label: string): Plugin {
+function createDragPlugin(label: string, addLabel: string): Plugin {
   return new Plugin<DragHandleState>({
     key: dragKey,
     state: {
@@ -202,6 +202,45 @@ function createDragPlugin(label: string): Plugin {
       grip.draggable = false;
       grip.style.display = 'none';
       (view.dom.parentElement ?? document.body).appendChild(grip);
+
+      // F3 (Editor.dc.html block hover): a "+" left of the grip opens the
+      // slash menu for a NEW block after the hovered one. It shares the
+      // grip's keep band (see inGripBand) so the hover survives the walk
+      // from the text across both buttons (card B6 heritage).
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'block-add';
+      addBtn.title = addLabel;
+      addBtn.setAttribute('aria-label', addLabel);
+      addBtn.setAttribute('tabindex', '-1');
+      addBtn.draggable = false;
+      addBtn.style.display = 'none';
+      // Plus glyph, stroke geometry of the Editor.dc.html hover row.
+      {
+        const ns = 'http://www.w3.org/2000/svg';
+        const plus = document.createElementNS(ns, 'svg');
+        plus.setAttribute('width', '15');
+        plus.setAttribute('height', '15');
+        plus.setAttribute('viewBox', '0 0 24 24');
+        plus.setAttribute('fill', 'none');
+        plus.setAttribute('stroke', 'currentColor');
+        plus.setAttribute('stroke-width', '2');
+        plus.setAttribute('stroke-linecap', 'round');
+        plus.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M12 5v14M5 12h14');
+        plus.appendChild(path);
+        addBtn.appendChild(plus);
+      }
+      (view.dom.parentElement ?? document.body).appendChild(addBtn);
+
+      // The soft row background of the hover (viewport geometry like the
+      // grip overlays, pointer-transparent, below the text layer).
+      const hoverBg = document.createElement('div');
+      hoverBg.className = 'block-hover-bg';
+      hoverBg.setAttribute('aria-hidden', 'true');
+      hoverBg.style.display = 'none';
+      (view.dom.parentElement ?? document.body).appendChild(hoverBg);
 
       /** The object the grip currently points at; kept while the pointer
        * is ON the grip — the heart of the card B3 grip bug fix. */
@@ -524,6 +563,36 @@ function createDragPlugin(label: string): Plugin {
       };
       grip.addEventListener('pointerdown', onGripPointerDown);
 
+      // "+" (F3, hover row of Editor.dc.html): insert an empty block after
+      // the hovered one and TYPE the "/" there — the exact trigger the
+      // slash menu's suggestion plugin reacts to when a user types it.
+      const onAddClick = (): void => {
+        if (session !== null || anchorRange === null || !view.editable) {
+          return;
+        }
+        const $pos = view.state.doc.resolve(anchorRange.from);
+        const topFrom = $pos.depth === 0 ? anchorRange.from : $pos.before(1);
+        const topNode = view.state.doc.nodeAt(topFrom);
+        const paraType = view.state.schema.nodes.paragraph;
+        if (topNode === null || paraType === undefined || paraType === null) {
+          return;
+        }
+        const insertAt = topFrom + topNode.nodeSize;
+        const fresh = paraType.createAndFill();
+        if (fresh === null) {
+          return;
+        }
+        let tr = view.state.tr.insert(insertAt, fresh);
+        tr = tr.insertText('/', insertAt + 1);
+        tr.setSelection(TextSelection.create(tr.doc, insertAt + 2));
+        view.dispatch(tr.scrollIntoView());
+        view.focus();
+      };
+      addBtn.addEventListener('pointerdown', (event) => {
+        event.preventDefault(); // the hover row never eats the selection
+      });
+      addBtn.addEventListener('click', onAddClick);
+
       // THE GRIP HOVER (cards B3 + B6): the grip lives OUTSIDE view.dom (in
       // its parent container, to the left of the block). B3 moved hover
       // tracking from view.dom onto the CONTAINER that spans block and grip.
@@ -553,8 +622,9 @@ function createDragPlugin(label: string): Plugin {
         }
         const e = el.getBoundingClientRect();
         const g = grip.getBoundingClientRect();
+        const a = addBtn.getBoundingClientRect();
         return (
-          x >= Math.min(g.left, e.left) - BAND_PAD &&
+          x >= Math.min(g.left, a.left, e.left) - BAND_PAD &&
           x <= Math.max(g.right, e.left) + BAND_PAD &&
           y >= Math.min(g.top, e.top) - BAND_PAD &&
           y <= Math.max(g.bottom, e.bottom) + BAND_PAD
@@ -602,72 +672,96 @@ function createDragPlugin(label: string): Plugin {
       container.addEventListener('mouseleave', onMouseLeave);
 
       view.dom.addEventListener('pointerdown', onPointerDown);
-      // The fixed grip would keep its coordinates while the text scrolls;
-      // hiding it on scroll is cheaper than tracking and never misleading.
-      const onScrollHide = (): void => {
-        hideGrip();
+      // The overlays are position: fixed — they follow VIEWPORT coordinates,
+      // so any scroll (the page scrolls in the window, spec 10 §8) must
+      // re-place them or they float over the wrong block.
+      const onScroll = (): void => {
+        placeOverlays();
       };
-      view.dom.addEventListener('scroll', onScrollHide);
+      view.dom.addEventListener('scroll', onScroll);
+      window.addEventListener('scroll', onScroll, true);
 
       const hideGrip = (): void => {
         grip.style.display = 'none';
         grip.style.pointerEvents = 'none'; // never eat presses while hidden
         grip.classList.remove('is-visible');
+        addBtn.style.display = 'none';
+        hoverBg.style.display = 'none';
       };
 
+      /** Place grip, "+" and the hover row at the hovered block (viewport
+       * coordinates — every overlay is position: fixed, see editor.css).
+       * The old code wrote container-relative numbers here, which pushed
+       * the grip off-screen (negative x) whenever the editor column had
+       * less than a handle of gutter — half of the deployed "grip shows
+       * but drags nothing" bug: the few clipped pixels were ungrabbable
+       * and the old hover tracking lost the target across the gap
+       * anyway (card B3). */
+      function placeOverlays(): void {
+        const state = dragKey.getState(view.state);
+        if (state === undefined) {
+          return;
+        }
+        if (state.fromPos !== null) {
+          hideGrip(); // a tile session owns the pointer
+          return;
+        }
+        if (state.hoverPos === null) {
+          hideGrip();
+          return;
+        }
+        const el = elementForPos(view, state.hoverPos);
+        if (el === null) {
+          hideGrip();
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        grip.style.display = '';
+        grip.style.pointerEvents = '';
+        grip.classList.add('is-visible');
+        grip.style.left = `${Math.max(6, rect.left - grip.offsetWidth - HANDLE_GAP)}px`;
+        grip.style.top = `${rect.top}px`;
+        addBtn.style.display = 'flex';
+        addBtn.style.left = `${Math.max(
+          2,
+          rect.left - grip.offsetWidth - HANDLE_GAP - addBtn.offsetWidth - 2,
+        )}px`;
+        addBtn.style.top = `${rect.top}px`;
+        hoverBg.style.display = '';
+        hoverBg.style.left = `${rect.left - 10}px`;
+        hoverBg.style.top = `${rect.top - 4}px`;
+        hoverBg.style.width = `${rect.width + 20}px`;
+        hoverBg.style.height = `${rect.height + 8}px`;
+      }
+
       return {
-        update(updatedView) {
-          const state = dragKey.getState(updatedView.state);
-          if (state === undefined) {
-            return;
-          }
-          if (state.fromPos !== null) {
-            hideGrip(); // a tile session owns the pointer
-            return;
-          }
-          if (state.hoverPos === null) {
-            hideGrip();
-            return;
-          }
-          const el = elementForPos(updatedView, state.hoverPos);
-          if (el === null) {
-            hideGrip();
-            return;
-          }
-          const rect = el.getBoundingClientRect();
-          // The handle is position: fixed (see styles/editor.css): its left/top
-          // are VIEWPORT coordinates. The old code wrote container-relative
-          // numbers here, which pushed the grip off-screen (negative x)
-          // whenever the editor column had less than a handle of gutter —
-          // half of the deployed "grip shows but drags nothing" bug: the few
-          // clipped pixels were ungrabbable and the old hover tracking lost
-          // the target across the gap anyway.
-          grip.style.display = '';
-          grip.style.pointerEvents = '';
-          grip.classList.add('is-visible');
-          grip.style.left = `${Math.max(6, rect.left - grip.offsetWidth - HANDLE_GAP)}px`;
-          grip.style.top = `${rect.top}px`;
+        update() {
+          placeOverlays();
         },
         destroy() {
           container.removeEventListener('mousemove', onMouseMove);
           container.removeEventListener('mouseleave', onMouseLeave);
           view.dom.removeEventListener('pointerdown', onPointerDown);
-          view.dom.removeEventListener('scroll', onScrollHide);
+          view.dom.removeEventListener('scroll', onScroll);
+          window.removeEventListener('scroll', onScroll, true);
           grip.removeEventListener('pointerdown', onGripPointerDown);
+          addBtn.removeEventListener('click', onAddClick);
           detachWindow();
           endSession();
           grip.remove();
+          addBtn.remove();
+          hoverBg.remove();
         },
       };
     },
   });
 }
 
-export const BlockDragHandle = Extension.create<{ label: string }>({
+export const BlockDragHandle = Extension.create<{ label: string; addLabel: string }>({
   name: 'blockDragHandle',
 
   addOptions() {
-    return { label: 'Move block' };
+    return { label: 'Move block', addLabel: 'Insert block' };
   },
 
   addKeyboardShortcuts() {
@@ -678,6 +772,6 @@ export const BlockDragHandle = Extension.create<{ label: string }>({
   },
 
   addProseMirrorPlugins() {
-    return [createDragPlugin(this.options.label)];
+    return [createDragPlugin(this.options.label, this.options.addLabel)];
   },
 });

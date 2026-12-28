@@ -11,6 +11,7 @@ import './styles/layout.css';
 import './styles/nav.css';
 import './styles/content.css';
 import './styles/editor.css';
+import './styles/page-screen.css';
 import './styles/settings.css';
 import './styles/help.css';
 import './styles/users.css';
