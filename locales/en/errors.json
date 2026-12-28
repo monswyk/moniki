@@ -13,6 +13,8 @@
   "restoreParentMissing": "The original location of the restored node no longer exists. Restore its parent first.",
   "restoreBusy": "Another restore is still running. Try again once it has finished.",
   "versionConflict": "The page changed since it was read. Re-read it and retry with the current version.",
+  "vaultsDisabled": "Vaults are switched off for this tenant.",
+  "nameTaken": "A folder or file with this name already exists in this folder.",
   "tokenReadOnly": "This API token is read-only; it cannot change data",
   "invalidDiagram": "The diagram source is invalid. Nothing was stored — see the details for the reason.",
   "speechUnavailable": "The speech service is not available. Try again later.",

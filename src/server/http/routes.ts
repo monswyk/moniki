@@ -111,6 +111,10 @@ function errorMessage(code: ServiceErrorCode, t: TFunction): string {
       return t('errors:restoreBusy');
     case 'version_conflict':
       return t('errors:versionConflict');
+    case 'vaults_disabled':
+      return t('errors:vaultsDisabled');
+    case 'name_taken':
+      return t('errors:nameTaken');
     case 'invalid_diagram':
       return t('errors:invalidDiagram');
     case 'speech_unavailable':

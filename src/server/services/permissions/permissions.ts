@@ -30,7 +30,7 @@ import {
 const ID_MAX = 64;
 
 /** Object types that carry grants (spec 03: chapters and pages inherit). */
-const objectTypeSchema = z.enum(['space', 'project', 'book']);
+const objectTypeSchema = z.enum(['space', 'project', 'book', 'vault']);
 const principalTypeSchema = z.enum(['user', 'group']);
 const objectRoleSchema = z.enum(['admin', 'editor', 'reader', 'none']);
 

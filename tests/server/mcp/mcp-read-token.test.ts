@@ -61,7 +61,9 @@ describe('MCP with a read-only token (card F4)', () => {
 
     await client.close();
     await world.app.close();
-  });
+    // openAdminTest builds and migrates a whole app; under the full parallel
+    // gate this sits past the 5 s default (repo convention: 30 s there).
+  }, 30_000);
 
   it('a full token lists the complete tool set (unchanged behaviour)', async () => {
     const world = await openAdminTest();

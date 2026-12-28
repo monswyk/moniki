@@ -20,7 +20,7 @@ interface CommonColumns {
 export type TenantRole = 'admin' | 'user';
 
 /** Object a permission grant can target. */
-export type PermissionObjectType = 'space' | 'project' | 'book';
+export type PermissionObjectType = 'space' | 'project' | 'book' | 'vault';
 
 /** Principal a permission grant can be given to. */
 export type PrincipalType = 'user' | 'group';
@@ -366,6 +366,66 @@ export interface InstanceSettingsTable {
   updated_at: number;
 }
 
+/** A vault of docs/spec/13 — top-level tenant area next to the spaces. */
+export interface VaultsTable extends CommonColumns, DeletedAtColumn {
+  /** Unique per tenant; names the folder-mirror directory (spec 13 §9). */
+  key: string;
+  name: string;
+  /** Sibling order with gaps (step 1024, docs/spec/02-data-model.md). */
+  position: number;
+}
+
+/** One node of a vault tree: folder, Markdown file or attachment (spec 13). */
+export interface VaultNodesTable extends CommonColumns, DeletedAtColumn {
+  vault_id: string;
+  /** Null for a node at the vault root. */
+  parent_id: Nullable<string>;
+  kind: 'folder' | 'file' | 'attachment';
+  /** Display name as written by the user or agent. */
+  name: string;
+  /** `name.toLowerCase()` written by the application; the case-insensitive
+   * per-folder uniqueness of spec 13 §2 is checked against this column. */
+  name_key: string;
+  /** Folder flag: below a protected folder only vault admins may write. */
+  protected: Generated<boolean>;
+  /** Markdown text (UTF-8, line endings kept); only kind `file`. */
+  content: Nullable<string>;
+  /** SHA-256 hex digest of `content`; only kind `file` (spec 13 §5). */
+  content_hash: Nullable<string>;
+  /** Current version number; every new version row bumps it by one. */
+  version: Generated<number>;
+  /** Attachment metadata (spec 02); NULL for folders and files. */
+  mime: Nullable<string>;
+  size: Nullable<number>;
+  storage_key: Nullable<string>;
+  sha256: Nullable<string>;
+  position: number;
+}
+
+/** One stored version of a vault file (spec 13 §4). `created_at` is the
+ * timestamp the 5-minute coalescing window is measured from. */
+export interface VaultFileVersionsTable extends CommonColumns {
+  node_id: string;
+  version: number;
+  content: string;
+  /** No FK: versions outlive their author's user row (page_versions doctrine). */
+  author_id: Nullable<string>;
+  source: PageVersionSource;
+  /** Name of the API token that wrote the version; null for sessions. */
+  token_name: Nullable<string>;
+}
+
+/** One `[[…]]` link of a vault file (spec 13 §7, rows arrive in V3b). */
+export interface VaultLinksTable extends CommonColumns {
+  from_node_id: string;
+  /** Link target exactly as written into the file (card V3). */
+  target_path: string;
+  /** Resolved node; null while the target does not resolve. */
+  target_node_id: Nullable<string>;
+  /** `#Heading` part of the link; null when the link has none. */
+  anchor: Nullable<string>;
+}
+
 /**
  * Kysely table map for the whole application.
  *
@@ -401,4 +461,8 @@ export interface Database {
   custom_fonts: CustomFontsTable;
   invitations: InvitationsTable;
   instance_settings: InstanceSettingsTable;
+  vaults: VaultsTable;
+  vault_nodes: VaultNodesTable;
+  vault_file_versions: VaultFileVersionsTable;
+  vault_links: VaultLinksTable;
 }

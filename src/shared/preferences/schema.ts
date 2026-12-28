@@ -89,6 +89,9 @@ export const tenantSettingsSchema = z.object({
    * this key exist simply miss it, so the reading side treats an absent
    * key as enabled — `mcpEnabledFor` encodes that default-on rule. */
   mcpEnabled: z.boolean().optional(),
+  /** Spec 13 §1 (card V3): the vault area is optional per tenant; the
+   * default is OFF, unlike mcpEnabled — only an explicit `true` enables. */
+  vaultsEnabled: z.boolean().optional(),
 });
 
 export type TenantSettings = z.infer<typeof tenantSettingsSchema>;
@@ -97,6 +100,12 @@ export type TenantSettings = z.infer<typeof tenantSettingsSchema>;
  * an explicit `false` disables; absent or corrupt stored settings enable. */
 export function mcpEnabledFor(settings: TenantSettings): boolean {
   return settings.mcpEnabled !== false;
+}
+
+/** The vaults tenant switch with its default-off rule (card V3, spec 13 §1):
+ * only an explicit `true` enables; absent or corrupt stored settings disable. */
+export function vaultsEnabledFor(settings: TenantSettings): boolean {
+  return settings.vaultsEnabled === true;
 }
 
 /** Fully resolved values: no key can be missing downstream. */

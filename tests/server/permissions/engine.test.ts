@@ -261,6 +261,10 @@ function idOf(type: RoleObjectType): string {
       // The engine world has no attachment fixture; attachment inheritance is
       // covered by the attachment service tests (card 21).
       throw new Error('this fixture has no attachment');
+    case 'vault':
+      // The engine world has no vault fixture; vault role resolution is
+      // covered by the vault service tests (card V3).
+      throw new Error('this fixture has no vault');
   }
 }
 

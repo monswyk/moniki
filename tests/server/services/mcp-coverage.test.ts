@@ -44,6 +44,21 @@ describe('MCP coverage', () => {
     // agents write text directly.
     'speech.status': 'browser microphone input',
     'speech.transcribe': 'browser microphone input',
+    // Card V3: the vault data model ships without MCP tools; the file tools
+    // of spec 13 §11 are card V4 and replace these opt-outs then.
+    'vaults.create': 'MCP tools follow in V4',
+    'vaults.list': 'MCP tools follow in V4',
+    'vaults.rename': 'MCP tools follow in V4',
+    'vaults.tree': 'MCP tools follow in V4',
+    'vaults.create_folder': 'MCP tools follow in V4',
+    'vaults.read_file': 'MCP tools follow in V4',
+    'vaults.write_file': 'MCP tools follow in V4',
+    'vaults.rename_node': 'MCP tools follow in V4',
+    'vaults.move_node': 'MCP tools follow in V4',
+    'vaults.protect_node': 'MCP tools follow in V4',
+    'vaults.list_versions': 'MCP tools follow in V4',
+    'vaults.get_version': 'MCP tools follow in V4',
+    'vaults.restore_version': 'MCP tools follow in V4',
   };
 
   it('registry audit sees every service buildApp registers', () => {

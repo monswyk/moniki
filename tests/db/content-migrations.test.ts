@@ -271,6 +271,7 @@ describe('migration 0002_content up/down', () => {
       '0009_user_locale_nullable',
       '0010_api_token_access',
       '0011_space_rename',
+      '0012_vaults',
     ]);
     const tables = await tableNames(db);
     for (const table of CONTENT_TABLES) {
@@ -285,6 +286,7 @@ describe('migration 0002_content up/down', () => {
     const down = await createMigrator(db, handle.schemaName).migrateTo('0001_identity');
     expect(down.error).toBeUndefined();
     expect(down.results?.map((result) => result.migrationName)).toEqual([
+      '0012_vaults',
       '0011_space_rename',
       '0010_api_token_access',
       '0009_user_locale_nullable',
@@ -316,6 +318,7 @@ describe('migration 0002_content up/down', () => {
       '0009_user_locale_nullable',
       '0010_api_token_access',
       '0011_space_rename',
+      '0012_vaults',
     ]);
     const afterUp = await tableNames(db);
     for (const table of CONTENT_TABLES) {

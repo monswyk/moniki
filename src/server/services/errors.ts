@@ -29,6 +29,8 @@ export type ServiceErrorCode =
   | 'restore_parent_missing'
   | 'restore_busy'
   | 'version_conflict'
+  | 'vaults_disabled'
+  | 'name_taken'
   | 'invalid_diagram'
   | 'speech_unavailable'
   | 'speech_rejected';
@@ -246,6 +248,22 @@ export class VersionConflictError extends ServiceError {
       'version_conflict',
       { current_version: currentVersion },
     );
+  }
+}
+
+/** The tenant switched its vaults off (docs/spec/13 §1, card V3): every
+ * vault endpoint answers this while `vaultsEnabled` is not `true` (HTTP 403). */
+export class VaultsDisabledError extends ServiceError {
+  constructor(message = 'Vaults are switched off for this tenant') {
+    super(message, 403, 'vaults_disabled');
+  }
+}
+
+/** A live folder or file already carries this name (case-insensitively) in
+ * the target folder (docs/spec/13 §2, card V3; HTTP 409). */
+export class NameTakenError extends ServiceError {
+  constructor(message = 'A node with this name already exists in this folder') {
+    super(message, 409, 'name_taken');
   }
 }
 

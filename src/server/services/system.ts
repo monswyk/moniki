@@ -32,6 +32,9 @@ import { languageServices } from './languages/languages.js';
 import { preferencesServices } from './preferences/preferences.js';
 import { spaceServices } from './hierarchy/spaces.js';
 import { nodeServices } from './hierarchy/nodes.js';
+import { vaultLevelServices } from './vaults/vaults.js';
+import { vaultNodeServices } from './vaults/nodes.js';
+import { vaultVersionServices } from './vaults/versions.js';
 import { projectServices } from './hierarchy/projects.js';
 import { permissionServices } from './permissions/permissions.js';
 import { tenantServices } from './tenants/tenants.js';
@@ -210,4 +213,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...invitationServices,
   ...tenantServices,
   ...languageServices,
+  ...vaultLevelServices,
+  ...vaultNodeServices,
+  ...vaultVersionServices,
 ];

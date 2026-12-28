@@ -14,6 +14,11 @@
  *   it included;
  * - soft-deleted objects are not found — except for `manage`, which the
  *   restore services will need later.
+ *
+ * Vaults (card V3, docs/spec/13 §6) are a parallel top-level area: the only
+ * grantable object of a vault is the vault itself — its nodes inherit the
+ * vault role, and the protected-folder rule is enforced by the vault
+ * services on top of the role resolved here.
  */
 import type { ExpressionBuilder } from 'kysely';
 import { scoped } from '../db/repositories/scoped.js';
@@ -25,7 +30,8 @@ import type { PermissionChecker } from '../services/invoke.js';
 /** Object types `effectiveRole` can resolve (spec 03 hierarchy). An
  * attachment resolves through the page it belongs to (card 21) — attachments
  * have no grants of their own, exactly like chapters and pages. */
-export type RoleObjectType = 'space' | 'project' | 'book' | 'chapter' | 'page' | 'attachment';
+export type RoleObjectType =
+  'space' | 'project' | 'book' | 'chapter' | 'page' | 'attachment' | 'vault';
 
 /** Object a role is asked for. */
 export interface RoleTarget {
@@ -43,8 +49,10 @@ export interface EffectiveRoleOptions {
 const ROLE_RANK: Record<ObjectRole, number> = { none: 0, reader: 1, editor: 2, admin: 3 };
 
 /** Specificity of a grant level; higher wins. Chapters and pages have no own
- * grants (spec 03) and never appear here. */
-const LEVEL: Record<PermissionObjectType, number> = { space: 0, project: 1, book: 2 };
+ * grants (spec 03) and never appear here. `vault` is the root of its own
+ * area (spec 13 §6: only the vault carries grants), so it never competes
+ * with the space levels on one path. */
+const LEVEL: Record<PermissionObjectType, number> = { space: 0, project: 1, book: 2, vault: 3 };
 
 /** Minimum effective role required per object-scoped action (spec 03). */
 const MIN_ROLE: Partial<Record<PermissionAction, ObjectRole>> = {
@@ -65,16 +73,19 @@ function isRoleObjectType(type: string): type is RoleObjectType {
     type === 'book' ||
     type === 'chapter' ||
     type === 'page' ||
-    type === 'attachment'
+    type === 'attachment' ||
+    type === 'vault'
   );
 }
 
 /** Ancestry chain of a target up to its space, plus the book's public
- * flag and whether the target or any ancestor is soft-deleted. */
+ * flag and whether the target or any ancestor is soft-deleted. A vault
+ * target fills only `vaultId`; the hierarchy levels are then null. */
 interface ObjectPath {
-  spaceId: string;
+  spaceId: string | null;
   projectId: string | null;
   bookId: string | null;
+  vaultId: string | null;
   publicBook: boolean;
   /** True when the target itself or any ancestor row carries `deleted_at`;
    * content under a soft-deleted parent is as gone as the parent. */
@@ -154,6 +165,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         spaceId: row.id,
         projectId: null,
         bookId: null,
+        vaultId: null,
         publicBook: false,
         deleted: row.deleted_at !== null,
       };
@@ -179,6 +191,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         spaceId: space.id,
         projectId: row.id,
         bookId: null,
+        vaultId: null,
         publicBook: false,
         deleted: row.deleted_at !== null || space.deleted_at !== null,
       };
@@ -189,6 +202,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
+        vaultId: null,
         publicBook: chain.publicBook,
         deleted: chain.chainDeleted,
       };
@@ -207,6 +221,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
+        vaultId: null,
         publicBook: chain.publicBook,
         deleted: row.deleted_at !== null || chain.chainDeleted,
       };
@@ -227,6 +242,7 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
+        vaultId: null,
         publicBook: chain.publicBook,
         deleted: row.deleted_at !== null || chain.chainDeleted,
       };
@@ -255,8 +271,29 @@ async function resolvePath(ctx: ServiceContext, target: RoleTarget): Promise<Obj
         spaceId: chain.spaceId,
         projectId: chain.projectId,
         bookId: chain.bookId,
+        vaultId: null,
         publicBook: chain.publicBook,
         deleted: page.deleted_at !== null || chain.chainDeleted,
+      };
+    }
+    case 'vault': {
+      // Vaults are a parallel top-level area (spec 13 §1): no space above,
+      // no public fallback, only the vault itself carries grants.
+      const row = await db
+        .selectFrom('vaults')
+        .select(['id', 'deleted_at'])
+        .where('id', '=', target.id)
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw notFound();
+      }
+      return {
+        spaceId: null,
+        projectId: null,
+        bookId: null,
+        vaultId: row.id,
+        publicBook: false,
+        deleted: row.deleted_at !== null,
       };
     }
   }
@@ -312,9 +349,13 @@ async function collectGrants(ctx: ServiceContext, path: ObjectPath): Promise<Gra
     return [];
   }
   const groupIds = await groupIdsOf(ctx, ctx.user.id);
-  const targets: { type: PermissionObjectType; id: string }[] = [
-    { type: 'space', id: path.spaceId },
-  ];
+  const targets: { type: PermissionObjectType; id: string }[] = [];
+  if (path.vaultId !== null) {
+    targets.push({ type: 'vault', id: path.vaultId });
+  }
+  if (path.spaceId !== null) {
+    targets.push({ type: 'space', id: path.spaceId });
+  }
   if (path.projectId !== null) {
     targets.push({ type: 'project', id: path.projectId });
   }
