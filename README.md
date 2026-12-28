@@ -1,4 +1,4 @@
-# Moniki – Lightweight Wiki System
+# Moniki – AI-centric Lightweight Wiki System
 
 Moniki is a self-hosted wiki that behaves like Confluence: a WYSIWYG editor for
 every page, a strict hierarchy (`tenant → organization → project → book → chapter → page`),
