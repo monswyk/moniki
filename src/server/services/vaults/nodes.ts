@@ -34,6 +34,7 @@ import {
   type VaultNodeRow,
 } from './guard.js';
 import { insertFileVersion, latestFileVersionRow, nodeSummary } from './versions-shared.js';
+import { applyLinkUpdates, reresolveVaultLinks, subtreeIds, syncFileLinks } from './links.js';
 
 /**
  * Node services inside a vault (card V3, docs/spec/13 §2/§5/§6): create
@@ -170,6 +171,15 @@ const nodeResultSchema = z.object({
   version: z.number().int(),
   contentHash: z.string().nullable(),
   updatedAt: z.number().int(),
+});
+
+/** One file whose link text a rename/move rewrote (or could not, because
+ * the actor may not write it) — card V3b, spec 13 §7. */
+const linkFileSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  path: z.string(),
+  version: z.number().int(),
 });
 
 // ---------------------------------------------------------------------------
@@ -416,6 +426,10 @@ export const vaultsWriteFileService = defineService({
           tokenName: ctx.tokenName,
           now,
         });
+        // links are tracked from every write (spec 13 §7); the reresolve
+        // also lets older files resolve to this new file (V3b)
+        await syncFileLinks(db, nodeId, content, { now, userId: authorId });
+        await reresolveVaultLinks(db, vault.id);
         return {
           id: nodeId,
           name,
@@ -499,6 +513,10 @@ export const vaultsWriteFileService = defineService({
           now,
         });
       }
+      // links are tracked from every write (spec 13 §7); the reresolve
+      // covers targets this write created, removed or left ambiguous (V3b)
+      await syncFileLinks(db, existing.id, content, { now, userId: authorId });
+      await reresolveVaultLinks(db, vault.id);
       return {
         id: existing.id,
         name: displayName,
@@ -521,10 +539,14 @@ export const vaultsRenameNodeService = defineService({
   description:
     'Renames a folder or file inside its folder; a file keeps the .md extension ' +
     '(spec 13 §2). Needs editor; renaming a protected folder itself or anything ' +
-    'inside its subtree is admin-only. Rewriting the vault links that point at ' +
-    'the node follows with card V3b (spec 13 §7).',
+    'inside its subtree is admin-only. Links pointing at the node are rewritten: ' +
+    'only their target text changes, and files the actor may not write are ' +
+    'listed untouched (spec 13 §7, card V3b).',
   input: z.object({ id: idSchema, nodeId: idSchema, name: nodeNameSchema }),
-  output: nodeResultSchema,
+  output: nodeResultSchema.extend({
+    linksUpdated: z.array(linkFileSchema),
+    linksSkipped: z.array(linkFileSchema),
+  }),
   permission: {
     action: 'edit',
     object: (input) => ({ type: 'vault', id: input.id }),
@@ -553,6 +575,7 @@ export const vaultsRenameNodeService = defineService({
     // the node's chain including the node (chainProtected(node.id) also
     // covers every ancestor through node.parent_id).
     await requireVaultWrite(ctx, tenantId, vault.id, node.id);
+    const role = await requireVaultRole(ctx, vault.id, 'editor');
     return ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       await assertNotProtectedWrite(ctx, db, vault.id, node.id);
@@ -577,7 +600,15 @@ export const vaultsRenameNodeService = defineService({
         .set({ name, name_key: nameKeyOf(name), updated_at: now, updated_by: ctx.user!.id })
         .where('id', '=', node.id)
         .execute();
-      return nodeSummary({ ...node, name }, newPath, now);
+      // spec 13 §7: links pointing at the renamed node (or its subtree)
+      // follow through the V2 library, only their target text changing
+      const affected = await subtreeIds(db, vault.id, node.id);
+      const links = await applyLinkUpdates(ctx, db, vault.id, affected, role, now);
+      return {
+        ...nodeSummary({ ...node, name }, newPath, now),
+        linksUpdated: links.updated,
+        linksSkipped: links.skipped,
+      };
     });
   },
 });
@@ -591,9 +622,14 @@ export const vaultsMoveNodeService = defineService({
   description:
     'Moves a folder or file to another folder (null moves to the vault root). ' +
     'Needs editor; a move touches both the source chain and the destination ' +
-    'chain, so a protected folder on either side is admin-only.',
+    'chain, so a protected folder on either side is admin-only. Links pointing ' +
+    'at the node are rewritten: only their target text changes, and files the ' +
+    'actor may not write are listed untouched (spec 13 §7, card V3b).',
   input: z.object({ id: idSchema, nodeId: idSchema, targetParentId: parentIdSchema }),
-  output: nodeResultSchema,
+  output: nodeResultSchema.extend({
+    linksUpdated: z.array(linkFileSchema),
+    linksSkipped: z.array(linkFileSchema),
+  }),
   permission: {
     action: 'edit',
     object: (input) => ({ type: 'vault', id: input.id }),
@@ -620,6 +656,7 @@ export const vaultsMoveNodeService = defineService({
     // including the node itself in addition to the target chain.
     await requireVaultWrite(ctx, tenantId, vault.id, node.id);
     await requireVaultWrite(ctx, tenantId, vault.id, targetParentId);
+    const role = await requireVaultRole(ctx, vault.id, 'editor');
     return ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       if (targetParentId !== null) {
@@ -661,7 +698,15 @@ export const vaultsMoveNodeService = defineService({
         .set({ parent_id: targetParentId, position, updated_at: now, updated_by: ctx.user!.id })
         .where('id', '=', node.id)
         .execute();
-      return nodeSummary(node, targetPath, now);
+      // spec 13 §7: links pointing at the moved node (or its subtree)
+      // follow through the V2 library, only their target text changing
+      const affected = await subtreeIds(db, vault.id, node.id);
+      const links = await applyLinkUpdates(ctx, db, vault.id, affected, role, now);
+      return {
+        ...nodeSummary(node, targetPath, now),
+        linksUpdated: links.updated,
+        linksSkipped: links.skipped,
+      };
     });
   },
 });

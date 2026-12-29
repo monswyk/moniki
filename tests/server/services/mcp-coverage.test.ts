@@ -59,6 +59,21 @@ describe('MCP coverage', () => {
     'vaults.list_versions': 'MCP tools follow in V4',
     'vaults.get_version': 'MCP tools follow in V4',
     'vaults.restore_version': 'MCP tools follow in V4',
+    // Card V3b: links, attachments and trash ship without MCP tools; the
+    // file tools of spec 13 §11 (card V4) replace these opt-outs then. The
+    // streaming `get_vault_attachment` is exempt from the opt-out because
+    // every stream service must be callable over MCP (card D3 point 3).
+    'vaults.backlinks': 'MCP tools follow in V4',
+    'vaults.broken_links': 'MCP tools follow in V4',
+    'vaults.upload_attachment': 'MCP tools follow in V4',
+    'vaults.list_attachments': 'MCP tools follow in V4',
+    'vaults.delete_node': 'MCP tools follow in V4',
+    'vaults.restore_node': 'MCP tools follow in V4',
+    'vaults.purge_node': 'MCP tools follow in V4',
+    'vaults.delete': 'MCP tools follow in V4',
+    'vaults.restore': 'MCP tools follow in V4',
+    'vaults.purge': 'MCP tools follow in V4',
+    'vaults.trash_list': 'MCP tools follow in V4',
   };
 
   it('registry audit sees every service buildApp registers', () => {
@@ -112,7 +127,7 @@ describe('MCP coverage', () => {
 
   it('every multipart service is callable over MCP via base64 or an adapter (card D3 point 4)', () => {
     const multipart = services.filter((service) => service.http?.multipart === true);
-    expect(multipart.length).toBe(4); // attachments.upload, fonts.upload, backup.validate_restore, speech.transcribe
+    expect(multipart.length).toBe(5); // attachments.upload, fonts.upload, backup.validate_restore, speech.transcribe, vaults.upload_attachment
     for (const service of multipart) {
       if (service.mcp === false) {
         // Card D9: speech.transcribe is multipart but deliberately not

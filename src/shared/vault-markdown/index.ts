@@ -28,4 +28,5 @@ export type {
   VaultSegments,
   VaultSourceDoc,
   VaultStyle,
+  VaultTextRun,
 } from './types.js';

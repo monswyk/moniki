@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Kysely } from 'kysely';
 import { buildApp } from '../../../../src/server/app.js';
 import { hashPassword } from '../../../../src/server/auth/password.js';
@@ -23,14 +26,17 @@ export const PASSWORD = 'correct-' + 'horse-22';
 export type TestApp = Awaited<ReturnType<typeof buildApp>>;
 
 /** Opens a migrated database plus an app over it; every test gets its own pair. */
-export async function openTest(): Promise<{
-  handle: DatabaseHandle;
-  db: Kysely<Database>;
-  app: TestApp;
-}> {
+export async function openTest(
+  extraEnv: Record<string, string> = {},
+): Promise<{ handle: DatabaseHandle; db: Kysely<Database>; app: TestApp; dataDir: string }> {
   const handle: DatabaseHandle = await testDb();
-  const app = buildApp(loadConfig(testEnv()), { db: handle, migrate: false });
-  return { handle, db: handle.db, app };
+  // a private DATA_DIR (card V3b): attachment tests inspect the stored bytes
+  const dataDir = await mkdtemp(join(tmpdir(), 'moniki-vaults-'));
+  const app = buildApp(loadConfig({ ...testEnv(), DATA_DIR: dataDir, ...extraEnv }), {
+    db: handle,
+    migrate: false,
+  });
+  return { handle, db: handle.db, app, dataDir };
 }
 
 export async function seedTenant(db: Kysely<Database>, key: string): Promise<string> {
