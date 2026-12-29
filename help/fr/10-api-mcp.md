@@ -30,6 +30,30 @@ certification interne, indiquez ce fichier dans le réglage facultatif du certif
 fait que relayer les requêtes : les nouveaux outils Moniki apparaissent sans nouvelle extension ; avec
 un jeton en lecture seule, Claude Desktop ne peut que lire.
 
+## Gérer les vaults
+
+Ouvrez les Paramètres et ouvrez Vaults, listé après Sauvegarde ; la page n’est visible que par les
+administrateurs du tenant. Activez « Utiliser les vaults dans le tenant <nom> » — c’est désactivé par
+défaut. Pour le désactiver, une courte confirmation prévient : les agents perdent l’accès, tous les
+fichiers sont conservés. Tant que l’interrupteur est éteint, la page n’affiche que l’interrupteur et
+son explication.
+
+Une fois les vaults activés, la page liste chaque vault avec son nom, le nombre de fichiers, les
+agents ayant accès et la dernière modification avec l’heure et l’auteur. Les agents ayant accès sont
+les utilisateurs portant un rôle sur le vault, administrateurs du tenant exclus ; au-delà de trois,
+ils s’affichent en `+n`. Par vault : Renommer, Gérer l’accès, Exporter et Supprimer — Supprimer
+confirme et déplace le vault dans la corbeille des vaults, où vous pouvez le restaurer ou le purger.
+
+« Nouveau vault » demande seulement un nom. « Gérer l’accès » donne aux utilisateurs et aux groupes
+le rôle admin, editor ou reader, puis ajoute, modifie et retire ces droits. Comme l’indique
+l’astuce de la page : donnez à chaque agent son propre utilisateur et son propre jeton dans
+Paramètres > MCP et API.
+
+« Importer un dossier » accepte un fichier ZIP ou un dossier choisi dans le navigateur, que le
+navigateur emballe en ZIP. La cible est un vault nouveau ou existant ; une vérification s’exécute
+d’abord, puis vous choisissez le sort des fichiers existants : ignorer, remplacer ou garder les deux.
+L’importation affiche la progression et se termine par un rapport.
+
 ## Agents et vaults
 
 Lorsque les vaults sont activés pour le tenant, un agent travaille dans un vault comme dans un

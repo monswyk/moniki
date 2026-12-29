@@ -47,6 +47,11 @@ Implemented:
   list, read, write, exact-text edit, append, mkdir, move, delete/restore, search, backlinks
   and versions (`docs/spec/13-vaults.md` §11); every write names the content hash it is based
   on and files are also readable as `moniki://vault/<vault id>/<path>`.
+- Vaults in Settings (`Settings > Vaults`, tenant admins only): a switch turns vaults on and off
+  for the tenant — off keeps all files and only takes away agent access. While on: create and
+  rename vaults, grant users and groups admin, editor or reader per vault, import a ZIP or a
+  browser-picked folder through a check pass with skip/replace/keep-both choice, export a vault
+  as ZIP, and restore or purge from the vault trash.
 - Delivery: Docker image, [`compose.yaml`](compose.yaml), Unraid template, admin docs.
 
 Planned (specified, not implemented yet):

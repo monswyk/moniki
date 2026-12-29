@@ -75,7 +75,12 @@ const MONIKI_ENTRIES: MenuEntry[] = [{ to: '/settings/about', key: 'aboutNav' }]
  * counts). */
 const BACKUP_ENTRY: MenuEntry = { to: '/settings/backup', key: 'backup' };
 
-// i18n-keys: settings:accountNav settings:appearance settings:fonts settings:languageNav settings:mcpAndApi settings:users settings:tenantDefaults settings:tenants settings:backup settings:aboutNav settings:groupMoniki settings:groupDark settings:groupLight settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
+/** Card V6 (spec 13): «Vaults» closes the tenant group after Backup and, unlike
+ * Backup, is gated by the tenant role alone — the page manages the tenant's
+ * vaults, which only a tenant admin may do. */
+const VAULTS_ENTRY: MenuEntry = { to: '/settings/vaults', key: 'vaultsNav' };
+
+// i18n-keys: settings:accountNav settings:appearance settings:fonts settings:languageNav settings:mcpAndApi settings:users settings:tenantDefaults settings:tenants settings:backup settings:aboutNav settings:groupMoniki settings:groupDark settings:groupLight settings:vaultsNav settings:themeName.moniki settings:themeName.fjord settings:themeName.mitternacht settings:themeName.kupfer settings:themeName.monikihell settings:themeName.salbei settings:themeName.sand settings:themeName.lavendel settings:fontName.moniki settings:fontName.klassisch settings:fontName.editorial settings:fontName.source settings:fontName.buch settings:fontName.zeitung settings:fontName.kraeftig settings:fontName.plakativ settings:fontName.feierlich settings:fontName.technisch settings:fontLabel.moniki settings:fontLabel.klassisch settings:fontLabel.editorial settings:fontLabel.source settings:fontLabel.buch settings:fontLabel.zeitung settings:fontLabel.kraeftig settings:fontLabel.plakativ settings:fontLabel.feierlich settings:fontLabel.technisch
 function MenuLink({ entry }: { entry: MenuEntry }) {
   const { t } = useTranslation();
   return (
@@ -111,6 +116,7 @@ function SettingsMenu() {
           {isTenantAdmin &&
             TENANT_ENTRIES.map((entry) => <MenuLink key={entry.key} entry={entry} />)}
           {canBackup && <MenuLink entry={BACKUP_ENTRY} />}
+          {isTenantAdmin && <MenuLink entry={VAULTS_ENTRY} />}
         </>
       )}
       {isInstanceAdmin && (
@@ -145,11 +151,14 @@ export function SettingsLayout() {
   const isUsersPage = location.pathname === '/settings/users';
   const isAboutPage = location.pathname === '/settings/about';
   const isMcpPage = location.pathname === '/settings/mcp';
+  // Card V6: the Vaults screen asks for the same content box as About and MCP
+  // (basis 560 px, 36/48/56 padding, 28 px gap) and joins that modifier.
+  const isVaultsPage = location.pathname === '/settings/vaults';
   const mainModifier = isFontsPage
     ? ' settings-main--fonts'
     : isUsersPage
       ? ' settings-main--users'
-      : isAboutPage || isMcpPage
+      : isAboutPage || isMcpPage || isVaultsPage
         ? ' settings-main--about'
         : '';
   // Under RequireAuth `me.data` is present; the unlinked wordmark is only

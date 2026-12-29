@@ -30,6 +30,30 @@ CA-Zertifikats-Einstellung auf die Zertifikatsdatei. Die Erweiterung leitet Anfr
 neue Moniki-Werkzeuge erscheinen ohne neue Erweiterung; mit einem Read-only-Token darf Claude
 Desktop nur lesen.
 
+## Vaults verwalten
+
+Öffne die Einstellungen und öffne Vaults, aufgelistet nach Backup; die Seite ist nur für
+Tenant-Administratoren sichtbar. Schalte «Vaults im Tenant <name> verwenden» ein – es ist
+standardmässig ausgeschaltet. Beim Ausschalten fragt eine kurze Bestätigung: Agents verlieren den
+Zugriff, alle Dateien bleiben erhalten. Solange der Schalter aus ist, zeigt die Seite nur den
+Schalter und seine Erklärung.
+
+Sind Vaults eingeschaltet, listet die Seite jeden Vault mit Name, Dateianzahl, den Agents mit
+Zugriff und der letzten Änderung mit Zeit und Autor. Agents mit Zugriff sind die Benutzer mit einer
+Rolle auf dem Vault, Tenant-Administratoren ausgenommen; mehr als drei erscheinen als `+n`. Pro
+Vault: Umbenennen, Zugriff verwalten, Exportieren und Löschen – Löschen bestätigt und verschiebt den
+Vault in den Vault-Papierkorb, wo du ihn wiederherstellen oder endgültig löschen kannst.
+
+«Neuer Vault» fragt nur nach einem Namen. «Zugriff verwalten» gibt Benutzern und Gruppen die Rolle
+admin, editor oder reader und fügt solche Rechte hinzu, ändert und entfernt sie. Wie der Hinweis auf
+der Seite sagt: gib jedem Agent einen eigenen Benutzer und ein eigenes Token unter
+Einstellungen > MCP und API.
+
+«Ordner importieren» nimmt eine ZIP-Datei oder einen im Browser gewählten Ordner, den der Browser in
+ein ZIP verpackt. Das Ziel ist ein neuer oder ein bestehender Vault; zuerst läuft eine Prüfung, dann
+wählst du, was mit bestehenden Dateien geschieht: überspringen, ersetzen oder beide behalten. Der
+Import zeigt den Fortschritt und endet in einem Bericht.
+
 ## Agents und Vaults
 
 Sind Vaults für den Tenant eingeschaltet, arbeitet ein Agent im Vault wie in einem Ordner mit

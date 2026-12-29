@@ -41,6 +41,7 @@ import { vaultTrashServices } from './vaults/trash.js';
 import { vaultAgentServices } from './vaults/agent-tools.js';
 import { vaultArchiveImportServices } from './vaults/archive-import.js';
 import { vaultArchiveExportServices } from './vaults/archive-export.js';
+import { vaultOverviewServices } from './vaults/overview.js';
 import { projectServices } from './hierarchy/projects.js';
 import { permissionServices } from './permissions/permissions.js';
 import { tenantServices } from './tenants/tenants.js';
@@ -228,4 +229,5 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...vaultAgentServices,
   ...vaultArchiveImportServices,
   ...vaultArchiveExportServices,
+  ...vaultOverviewServices,
 ];

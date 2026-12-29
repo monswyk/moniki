@@ -28,6 +28,29 @@ interna, señala en el ajuste opcional del certificado CA ese archivo. La extens
 peticiones, así que las nuevas herramientas de Moniki aparecen sin nueva extensión; con un token de
 solo lectura Claude Desktop solo puede leer.
 
+## Gestionar vaults
+
+Abra Ajustes y abra Vaults, listado después de Copias de seguridad; la página solo es visible para
+los administradores de tenant. Active «Usar vaults en el tenant <nombre>» — está desactivado de
+forma predeterminada. Al desactivarlo, una confirmación breve pregunta: los agentes pierden el
+acceso, todos los archivos se conservan. Mientras el interruptor esté apagado, la página solo muestra
+el interruptor y su explicación.
+
+Con los vaults activados, la página lista cada vault con su nombre, el número de archivos, los
+agentes con acceso y el último cambio con hora y autor. Los agentes con acceso son los usuarios con
+un rol sobre el vault, excluidos los administradores de tenant; más de tres se muestran como `+n`.
+Por vault: Renombrar, Gestionar acceso, Exportar y Eliminar — Eliminar confirma y mueve el vault a
+la papelera de vaults, donde puede restaurarlo o borrarlo definitivamente.
+
+«Nuevo vault» solo pide un nombre. «Gestionar acceso» concede a usuarios y grupos el rol admin,
+editor o reader, y añade, cambia y elimina estos accesos. Como dice la pista de la página: dé a cada
+agente un usuario propio y un token propio en Ajustes > MCP y API.
+
+«Importar carpeta» acepta un archivo ZIP o una carpeta elegida en el navegador, que el navegador
+empaqueta en un ZIP. El destino es un vault nuevo o existente; primero se ejecuta una comprobación y
+luego elige qué hacer con los archivos existentes: omitir, reemplazar o conservar ambos. La
+importación muestra progreso y termina en un informe.
+
 ## Agentes y vaults
 
 Cuando el tenant tiene los vaults activados, un agente trabaja en un vault como en una carpeta de

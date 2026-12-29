@@ -868,3 +868,352 @@ a.token-chip {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* ---- Vaults page (card V6) ------------------------------------------------ */
+
+/* Metrics from docs/spec/design/screens/VaultSettings.dc.html: switch card
+ * centred with a 12 px/20 px gap, 13 px/1.5 hint, 14 px/600 switch label,
+ * table with 13 px/600 head cells, 11 px/16 px cells and the column widths
+ * 30/14/32/24 %. The card's row menu adds a fifth column, so the four screen
+ * widths keep their exact ratios but renormalise to the remaining 86 %
+ * (26/12/27/21, actions 14) — the screen simply does not draw the menu.
+ * The screen's dark literals map to their value-identical theme
+ * tokens (--card 1a2c48, --border 253a5c, --muted 9fb0c8, --brand-green 7ac943,
+ * --side 0f1b2d, --text f4f6fa). Only the mockup body cell colour e3e8f0 has no
+ * value-identical token, so those cells use --text like every other table. */
+
+.vaults-switch {
+  align-items: center;
+  gap: 12px 20px;
+  justify-content: flex-start;
+}
+
+.vaults-switch__text {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vaults-switch__hint {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.vaults-switch__button {
+  font-size: 14px;
+  font-weight: 600;
+  height: 44px;
+  padding: 0 4px;
+}
+
+/* One area of the page: heading row plus table, 12 px apart (screen). */
+.vaults-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vaults-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vaults-toolbar__label {
+  flex: 1;
+  margin: 0;
+}
+
+/* Buttons of the screen: 34 px high, 8 px radius; the secondary one outlined
+ * on the border colour, the primary one inverted like .users-primary. */
+.vaults-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  height: 34px;
+  padding: 0 12px;
+}
+
+.vaults-btn:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.vaults-btn--primary {
+  background: var(--text);
+  border: 0;
+  color: var(--on-primary);
+  font-weight: 600;
+  padding: 0 14px;
+}
+
+.vaults-btn--primary:hover:not(:disabled) {
+  background: var(--text);
+  filter: brightness(0.94);
+}
+
+.vaults-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* The list keeps the shared .mcp-table recipe and overrides only what this
+ * screen measures differently: 11/16 padding, 13 px head, 600 px floor and its
+ * own widths. The fifth column is the row menu (card V6 point 3), which the
+ * screen does not draw; the four screen columns keep their share of the rest. */
+.vaults-table {
+  min-width: 600px;
+}
+
+.vaults-table th,
+.vaults-table td {
+  padding: 11px 16px;
+}
+
+.vaults-table thead th {
+  font-size: 13px;
+}
+
+.vaults-table thead th:nth-child(1) {
+  width: 26%;
+}
+
+.vaults-table thead th:nth-child(2) {
+  width: 12%;
+}
+
+.vaults-table thead th:nth-child(3) {
+  width: 27%;
+}
+
+.vaults-table thead th:nth-child(4) {
+  width: 21%;
+}
+
+.vaults-table thead th:nth-child(5) {
+  width: 14%;
+}
+
+.vaults-table--trash thead th:nth-child(1) {
+  width: 40%;
+}
+
+.vaults-table--trash thead th:nth-child(2) {
+  width: 34%;
+}
+
+.vaults-table--trash thead th:nth-child(3) {
+  width: 26%;
+}
+
+/* Row menu (card V6) — same recipe as the users page menu, own class so the
+ * two pages stay independent. */
+.vaults-rowmenu {
+  display: inline-block;
+  position: relative;
+}
+
+.vaults-rowmenu__trigger {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  height: 30px;
+  padding: 0 10px;
+}
+
+.vaults-rowmenu__trigger:hover {
+  color: var(--text);
+}
+
+.vaults-rowmenu__list {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  min-width: 168px;
+  padding: 4px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: var(--z-menu);
+}
+
+.vaults-rowmenu__item {
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 13px;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.vaults-rowmenu__item:hover {
+  background: var(--soft);
+}
+
+.vaults-rowmenu__item--danger {
+  color: var(--removed-text);
+}
+
+/* Explanatory line inside a dialog or under a heading (13 px/1.5, muted). */
+.vaults-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Selects inside this page's dialogs (nav.css styles .field input only). */
+.vaults-select {
+  background: var(--panel);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  padding: var(--space-2);
+}
+
+/* "Manage access": one grant per row — name, role select, remove. */
+.vaults-grants {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vaults-grants__row {
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  font-size: 13px;
+  gap: 12px;
+  padding: 9px 12px;
+}
+
+.vaults-grants__row:last-child {
+  border-bottom: none;
+}
+
+.vaults-grants__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vaults-grants__role {
+  flex: none;
+}
+
+.vaults-grants__remove {
+  background: none;
+  border: 0;
+  color: var(--removed-text);
+  flex: none;
+  font-size: 12.5px;
+}
+
+.vaults-access__add {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vaults-access__add .field {
+  flex: 1;
+  min-width: 160px;
+}
+
+/* "Import folder": pick row, target row, check verdict and job progress. */
+.vaults-import__pick {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vaults-import__picked {
+  color: var(--muted);
+  font-size: 12.5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vaults-import__input {
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+}
+
+.vaults-import__target {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vaults-import__target .field {
+  flex: 1;
+  min-width: 180px;
+}
+
+.vaults-import__check,
+.vaults-import__progress {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.vaults-import__counts {
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vaults-import__report {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.vaults-import__paths {
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 0;
+}

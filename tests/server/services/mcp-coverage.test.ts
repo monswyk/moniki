@@ -53,6 +53,7 @@ describe('MCP coverage', () => {
     'vaults.create': 'vault administration is web UI work; agents list and read vaults',
     'vaults.list': 'path-based twin exposed as MCP tool list_vaults',
     'vaults.rename': 'vault renaming is admin work in the web UI',
+    'vaults.overview': 'the vaults settings page is admin work in the web UI',
     'vaults.tree': 'path-based twin exposed as MCP tool vault_list',
     'vaults.create_folder': 'path-based twin exposed as MCP tool vault_mkdir',
     'vaults.read_file': 'path-based twin exposed as MCP tool vault_read',

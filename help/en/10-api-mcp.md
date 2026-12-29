@@ -27,6 +27,28 @@ a token from the page. If Moniki runs with a certificate from an internal certif
 the optional CA certificate setting at that certificate file. The extension only forwards requests, so
 new Moniki tools appear without a new extension; with a read-only token Claude Desktop can only read.
 
+## Managing vaults
+
+Open Settings and open Vaults, listed after Backup; the page is visible to tenant admins only.
+Switch "Use vaults in the tenant <name>" on — it is off by default. Switching it off asks for a
+short confirmation: agents lose access, all files are kept. While the switch is off, only the
+switch and its explanation are shown.
+
+When vaults are on, the page lists every vault with its name, file count, the agents with access
+and the last change with time and author. Agents with access are the users holding a role on the
+vault, tenant admins excluded; more than three are shown as `+n`. Per vault: Rename, Manage
+access, Export and Delete — Delete confirms and moves the vault to the vault trash, where you
+can restore it or purge it.
+
+"New vault" asks only for a name. "Manage access" grants users and groups the role admin, editor
+or reader, and adds, changes and removes these grants. As the hint on the page says, give every
+agent its own user and its own token under Settings > MCP and API.
+
+"Import folder" takes a ZIP file or a folder picked in the browser, which the browser packs into
+a ZIP. It targets a new or an existing vault, runs a check first and lets you choose what happens
+to existing files: skip, replace or keep both. The import then shows progress and ends in a
+report.
+
 ## Agents and vaults
 
 When the tenant has vaults switched on, agents work in a vault like in a folder of files. The tools

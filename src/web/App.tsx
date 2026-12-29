@@ -28,6 +28,7 @@ import { AboutPage } from './pages/settings-about';
 import { LanguagePage } from './pages/settings-language';
 import { McpPage } from './pages/settings-mcp';
 import { BackupPage } from './pages/backup';
+import { VaultsPage } from './pages/vaults';
 import { TenantsPage } from './pages/tenants';
 import { UsersPage } from './pages/users';
 import { applyFontCombo } from './styles/fonts';
@@ -268,6 +269,8 @@ export function AppRoutes() {
           <Route path="users" element={<UsersPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="backup" element={<BackupPage />} />
+          {/* Card V6: Settings > Vaults (spec 13 §1) — tenant administration. */}
+          <Route path="vaults" element={<VaultsPage />} />
           {/* Unknown settings paths render nothing — the menu links to no
               page that is not routed here. */}
           <Route path="*" element={<></>} />
