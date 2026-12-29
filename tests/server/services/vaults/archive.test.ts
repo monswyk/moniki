@@ -1,11 +1,17 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { sql } from 'kysely';
 import { openZipArchive, scanZipEntry } from '../../../../src/server/backup/zip-reader.js';
 import { streamZip, type ZipFileInput } from '../../../../src/server/backup/zip-writer.js';
 import { scoped } from '../../../../src/server/db/repositories/scoped.js';
+import {
+  IMPORT_JOB_STALE_MS,
+  sweepStaleImportJobs,
+} from '../../../../src/server/services/vaults/archive-import.js';
 import { errorCode, jsonOf, openTest, seedWorld, signIn, type TestApp } from './helpers.js';
 
 /**
@@ -186,6 +192,25 @@ function forgedSizeZip(payload: string, forgedSize: number, okName: string): Buf
   eocd.writeUInt32LE(directory.length, 12);
   eocd.writeUInt32LE(evilLocal.length + okLocal.length, 16);
   return Buffer.concat([evilLocal, okLocal, directory, eocd]);
+}
+
+/** Every physically stored object under `${dataDir}/files`, as sorted
+ * storage keys (FsStorage layout: `files/<storage key>`). */
+async function storageObjects(dataDir: string): Promise<string[]> {
+  const root = join(dataDir, 'files');
+  let found: string[];
+  try {
+    found = (await readdir(root, { recursive: true })).map(String);
+  } catch {
+    return [];
+  }
+  const files: string[] = [];
+  for (const rel of found) {
+    if ((await stat(join(root, rel))).isFile()) {
+      files.push(rel);
+    }
+  }
+  return files.sort();
 }
 
 function multipartFile(
@@ -844,6 +869,258 @@ describe('vault archive (card V5)', { timeout: 60_000 }, () => {
       expect(plan.nonUtf8.sample).toHaveLength(50);
       expect(plan.tooLarge.count).toBe(51);
       expect(plan.tooLarge.sample).toHaveLength(50);
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  // --- card V5 review round 2: storage side effects vs. the entry tx ------
+
+  it('rolls a failing entry back down to the blob: no orphaned storage object survives', async () => {
+    await buildWorld();
+    try {
+      const before = await storageObjects(world.dataDir);
+      // A forced commit failure, exactly as the card asks for it: the entry
+      // transaction runs to its last statement and only then dies, so an
+      // already-placed blob would dangle without the entry's blob ledger.
+      // Trigger DDL on the plain harness handle — same connection and test
+      // schema as the guarded one, and Kysely 0.29 wants a pre-compiled
+      // statement handed to executeQuery.
+      await world.handle.db.executeQuery(
+        sql`
+        create function test_abort_vault_nodes() returns trigger language plpgsql as $$
+            begin raise exception 'forced entry failure'; end;
+        $$`.compile(world.handle.db),
+      );
+      await world.handle.db.executeQuery(
+        sql`
+        create trigger test_abort_node_insert before insert on vault_nodes
+          for each row when (new.name = 'boom.png')
+          execute function test_abort_vault_nodes()`.compile(world.handle.db),
+      );
+      const zip = await zipToBuffer([f('early.md', 'early entry\n'), f('boom.png', PNG)]);
+      const start = await startImport(world.app, adminCookie, zip, { name: 'Boom Test' });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status).toBe('failed');
+      expect(status.rolled_back).toBe(true);
+      expect(status.error).toContain('forced entry failure');
+      // The bytes put before the failing insert cannot roll back with the DB;
+      // the blob ledger deletes them again — nothing is left behind.
+      expect(await storageObjects(world.dataDir)).toEqual(before);
+      const vaults = await world.db.selectFrom('vaults').select('id').execute();
+      expect(vaults).toHaveLength(1); // the created vault went away as before
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('keeps the old blob and stores nothing new when a replace transaction fails', async () => {
+    await buildWorld();
+    try {
+      // A seeded attachment: bytes on disk plus a node row pointing at them.
+      const oldKey = `${world.tenantId}/zz/seeded-pic.png`;
+      await mkdir(join(world.dataDir, 'files', world.tenantId, 'zz'), { recursive: true });
+      await writeFile(join(world.dataDir, 'files', oldKey), PNG);
+      await world.db
+        .insertInto('vault_nodes')
+        .values({
+          id: 'seeded-pic-node',
+          tenant_id: world.tenantId,
+          vault_id: world.vaultId,
+          parent_id: null,
+          kind: 'attachment',
+          name: 'pic.png',
+          name_key: 'pic.png',
+          protected: false,
+          content: null,
+          content_hash: null,
+          version: 1,
+          mime: 'image/png',
+          size: PNG.length,
+          storage_key: oldKey,
+          sha256: createHash('sha256').update(PNG).digest('hex'),
+          position: 4096,
+          created_at: Date.now(),
+          updated_at: Date.now(),
+          created_by: world.tenantAdminId,
+          updated_by: world.tenantAdminId,
+        })
+        .execute();
+      const before = await storageObjects(world.dataDir);
+      expect(before).toContain(`${world.tenantId}/zz/seeded-pic.png`);
+      // The replace updates the node row — the transaction dies exactly
+      // there, after the new blob is written and (pre-fix) after the old one
+      // was deleted: the failure must neither lose the old bytes nor keep the
+      // new ones.
+      // Trigger DDL on the plain harness handle — same connection and test
+      // schema as the guarded one, and Kysely 0.29 wants a pre-compiled
+      // statement handed to executeQuery.
+      await world.handle.db.executeQuery(
+        sql`
+        create function test_abort_vault_nodes() returns trigger language plpgsql as $$
+            begin raise exception 'forced entry failure'; end;
+        $$`.compile(world.handle.db),
+      );
+      await world.handle.db.executeQuery(
+        sql`
+        create trigger test_abort_node_update before update on vault_nodes
+          for each row when (old.name = 'pic.png')
+          execute function test_abort_vault_nodes()`.compile(world.handle.db),
+      );
+      const zip = await zipToBuffer([f('pic.png', PNG)]);
+      const start = await startImport(world.app, adminCookie, zip, {
+        vaultId: world.vaultId,
+        conflict: 'replace',
+      });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status).toBe('failed');
+      expect(status.rolled_back).toBe(false);
+      expect(status.error).toContain('forced entry failure');
+      const after = await storageObjects(world.dataDir);
+      expect(after).toEqual(before); // old blob kept, new blob compensated
+      const node = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select('storage_key')
+        .where('id', '=', 'seeded-pic-node')
+        .executeTakeFirstOrThrow();
+      expect(node.storage_key).toBe(oldKey);
+      const kept = await readFile(join(world.dataDir, 'files', oldKey));
+      expect(kept.equals(PNG)).toBe(true); // still downloadable, as the row claims
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  // --- card V5 review round 2: stale import jobs ---------------------------
+
+  it('closes stale import jobs whose heartbeat stopped and unblocks the vault', async () => {
+    await buildWorld();
+    try {
+      const staleAt = Date.now() - IMPORT_JOB_STALE_MS - 5 * 60_000;
+      const landed = JSON.stringify({
+        processed: 4,
+        total: 9,
+        files: 2,
+        folders: 1,
+        attachments: 1,
+        skipped: 0,
+        skippedMeta: 0,
+        skippedInvalid: 0,
+        conflicts: 0,
+        replaced: 0,
+        keptBoth: 0,
+        nonUtf8: 0,
+        tooLarge: 0,
+        written: ['fresh.md'],
+        writtenTruncated: false,
+        rolledBack: false,
+      });
+      await world.db
+        .insertInto('vault_import_jobs')
+        .values({
+          id: 'stale-running-job',
+          tenant_id: world.tenantId,
+          vault_id: world.vaultId,
+          status: 'running',
+          stage: 'importing',
+          log: null,
+          counts_json: landed,
+          created_by: world.tenantAdminId,
+          created_at: staleAt,
+          updated_at: staleAt,
+        })
+        .execute();
+      await world.db
+        .insertInto('vault_import_jobs')
+        .values({
+          id: 'stale-queued-job',
+          tenant_id: world.tenantId,
+          vault_id: null,
+          status: 'queued',
+          stage: 'starting',
+          log: null,
+          counts_json: null,
+          created_by: world.tenantAdminId,
+          created_at: staleAt,
+          updated_at: staleAt,
+        })
+        .execute();
+      await world.db
+        .insertInto('vault_import_jobs')
+        .values({
+          id: 'live-queued-job',
+          tenant_id: world.tenantId,
+          vault_id: null,
+          status: 'queued',
+          stage: 'starting',
+          log: null,
+          counts_json: null,
+          created_by: world.tenantAdminId,
+          created_at: Date.now(),
+          updated_at: Date.now(),
+        })
+        .execute();
+      await mkdir(join(world.dataDir, 'backups', 'incoming'), { recursive: true });
+      const staged = join(
+        world.dataDir,
+        'backups',
+        'incoming',
+        'vault-import-stale-running-job.zip',
+      );
+      await writeFile(staged, 'zip');
+
+      expect(await sweepStaleImportJobs(world.db, world.dataDir, Date.now())).toBe(2);
+
+      const closed = await world.db
+        .selectFrom('vault_import_jobs')
+        .selectAll()
+        .where('id', '=', 'stale-running-job')
+        .executeTakeFirstOrThrow();
+      expect(closed.status).toBe('failed');
+      expect(closed.stage).toBe('aborted');
+      expect(closed.log).toContain('no import heartbeat');
+      const report = JSON.parse(closed.counts_json ?? '{}') as Record<string, unknown>;
+      expect(report.written).toEqual(['fresh.md']); // the abort report keeps what landed
+      expect(report.processed).toBe(4);
+      expect(report.rolledBack).toBe(false);
+      await expect(access(staged)).rejects.toThrow(); // staged archive goes with the job
+      const live = await world.db
+        .selectFrom('vault_import_jobs')
+        .select('status')
+        .where('id', '=', 'live-queued-job')
+        .executeTakeFirstOrThrow();
+      expect(live.status).toBe('queued'); // a fresh heartbeat is never stale
+
+      // The client polling the dead job finally gets the terminal answer.
+      const poll = jsonOf<Record<string, unknown>>(
+        await world.app.inject({
+          method: 'GET',
+          url: '/api/vaults/import/stale-running-job',
+          headers: { cookie: adminCookie },
+        }),
+      );
+      expect(poll.status).toBe('failed');
+      expect(poll.error).toContain('no import heartbeat');
+
+      // And the partial unique index released the vault again — vaults.import
+      // sweeps its tenant first, so the retry goes straight through.
+      const zip = await zipToBuffer([f('after.md', 'after the sweep\n')]);
+      const start = await startImport(world.app, adminCookie, zip, { vaultId: world.vaultId });
+      expect(start.statusCode, JSON.stringify(start.json())).toBe(200);
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status, `job died: ${status.error}`).toBe('succeeded');
     } finally {
       await closeWorld();
     }

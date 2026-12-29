@@ -24,10 +24,28 @@
  * / replace (new version) / keep-both. A failed new-vault import leaves
  * nothing behind; a failure inside an existing vault keeps what was written
  * and the job report lists exactly that.
+ *
+ * Storage doctrine (card V5 review round 2): blob bytes cannot roll back
+ * with the DB transaction, so every blob an entry writes is registered in a
+ * per-entry blob ledger — a rolled-back entry transaction deletes the new
+ * blobs again, and a replaced old blob is only retired AFTER the commit
+ * (deleting it inside the transaction would destroy bytes that a node row of
+ * a failed commit still points at; the trash and restore paths already
+ * retire after the commit and the import follows that precedent).
+ *
+ * Job liveness doctrine (card V5 review round 2): there is no separate
+ * heartbeat column — the per-entry setJob refreshes `updated_at` and IS the
+ * heartbeat. A `queued`/`running` job whose heartbeat stopped belongs to a
+ * dead process; sweepStaleImportJobs() closes it as failed with the abort
+ * report (the periodic timer started in app.ts sweeps all tenants,
+ * vaults.import sweeps its own tenant first), so polling clients see a
+ * terminal state and the partial unique index
+ * `vault_import_jobs_single_active` unblocks the vault again.
  */
 import { join } from 'node:path';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { z } from 'zod';
+import type { Kysely } from 'kysely';
 import { fileTypeFromBuffer } from 'file-type';
 import {
   openZipArchive,
@@ -35,6 +53,9 @@ import {
   ZipEntryCapError,
   type ZipArchive,
 } from '../../backup/zip-reader.js';
+import type { CleanupLogger } from '../../auth/sessions.js';
+import type { AppConfig } from '../../config.js';
+import type { Database } from '../../db/schema.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import { newId } from '../../db/util.js';
 import { POSITION_STEP } from '../hierarchy/position.js';
@@ -394,6 +415,18 @@ interface ImportJobRun {
   restoreMaxBytes: number;
 }
 
+/** Blob bookkeeping for ONE entry transaction (card V5 review round 2).
+ * Storage bytes cannot take part in the DB rollback, so the entry registers
+ * every blob it places in `put` — if the transaction rolls back, the ledger
+ * deletes those keys again (the node row that was going to own them is gone
+ * too, so the key can never be referenced). `retire` collects a replaced
+ * blob's key: it may only be deleted after the commit, because a failed
+ * commit leaves the node row pointing at exactly those bytes. */
+interface BlobOps {
+  put: string[];
+  retire: string[];
+}
+
 function requireUser(ctx: ServiceContext): ServiceUser {
   if (ctx.user === null || ctx.user === undefined) {
     throw new ForbiddenError('An authenticated principal is required');
@@ -621,8 +654,9 @@ async function writeImportFile(
   return { outcome: 'created', id };
 }
 
-/** Stores bytes as an attachment node (create or replace); the replaced
- * storage object is deleted after the update succeeded. An existing
+/** Stores bytes as an attachment node (create or replace); the new blob is
+ * registered in the entry's blob ledger and the replaced blob is only
+ * retired after the transaction commits (see BlobOps). An existing
  * Markdown node hit by the non-UTF-8 fallback (card V5 review round 1,
  * point 2) is turned into the attachment itself — the review decision is
  * "bend the file node into an attachment and overwrite": the node keeps its
@@ -633,6 +667,7 @@ async function writeImportAttachment(
   tree: ImportTree,
   run: ImportJobRun,
   ctx: ServiceContext,
+  blobOps: BlobOps,
   parentId: string | null,
   name: string,
   bytes: Buffer,
@@ -644,6 +679,7 @@ async function writeImportAttachment(
   const sniffed = await fileTypeFromBuffer(bytes.subarray(0, 4100));
   const mime = sniffed?.mime ?? 'application/octet-stream';
   const stored = await ctx.runtime.storage.put(storageKey, bytes);
+  blobOps.put.push(storageKey);
   if (existing !== undefined && existing.kind === 'file') {
     await db
       .updateTable('vault_nodes')
@@ -682,7 +718,8 @@ async function writeImportAttachment(
       .where('id', '=', existing.id)
       .execute();
     if (existing.storage_key !== null && existing.storage_key !== storageKey) {
-      await ctx.runtime.storage.delete(existing.storage_key).catch(() => undefined);
+      // Deferred: the old bytes stay until this transaction has committed.
+      blobOps.retire.push(existing.storage_key);
     }
     existing.storage_key = storageKey;
     return { outcome: 'replaced', id: existing.id };
@@ -716,7 +753,10 @@ async function writeImportAttachment(
 }
 
 /** Writes one planned entry inside its own transaction, so a failure never
- * leaves a half node behind (card V5 task 5). */
+ * leaves a half node behind (card V5 task 5). Storage bytes live outside
+ * that transaction (BlobOps, card V5 review round 2): blobs written for the
+ * entry are deleted again when the transaction rolls back, and a replaced
+ * blob is retired only once the commit is through. */
 async function importEntry(
   ctx: ServiceContext,
   archive: ZipArchive,
@@ -729,92 +769,123 @@ async function importEntry(
   const stampMs = entry.mtimeMs ?? ctx.now().getTime();
   const segments = entry.path.split('/');
   const parentSegments = segments.slice(0, -1);
-
-  await ctx.db.transaction().execute(async (trx) => {
-    const db = scoped(trx, run.tenantId);
-    const parent = await ensureFolderChain(db, tree, run, parentSegments, stampMs);
-    for (const createdPath of parent.created) {
-      counters.folders += 1;
-      written.push(createdPath);
-    }
-    if (entry.kind === 'folder') {
-      const own = await ensureFolderChain(db, tree, run, segments, stampMs);
-      for (const createdPath of own.created) {
+  const blobOps: BlobOps = { put: [], retire: [] };
+  try {
+    await ctx.db.transaction().execute(async (trx) => {
+      const db = scoped(trx, run.tenantId);
+      const parent = await ensureFolderChain(db, tree, run, parentSegments, stampMs);
+      for (const createdPath of parent.created) {
         counters.folders += 1;
         written.push(createdPath);
       }
-      return;
-    }
+      if (entry.kind === 'folder') {
+        const own = await ensureFolderChain(db, tree, run, segments, stampMs);
+        for (const createdPath of own.created) {
+          counters.folders += 1;
+          written.push(createdPath);
+        }
+        return;
+      }
 
-    let name = entry.name;
-    let existing = tree.findChild(parent.id, name);
-    if (existing !== undefined && existing.kind !== entry.kind) {
-      // A folder, file or attachment already sits at this exact name: the
-      // policies never destroy a node of the other kind — it is a conflict.
-      counters.conflicts += 1;
-      counters.skipped += 1;
-      return;
-    }
-    if (existing !== undefined) {
-      if (run.conflict === 'skip') {
+      let name = entry.name;
+      let existing = tree.findChild(parent.id, name);
+      if (existing !== undefined && existing.kind !== entry.kind) {
+        // A folder, file or attachment already sits at this exact name: the
+        // policies never destroy a node of the other kind — it is a conflict.
         counters.conflicts += 1;
         counters.skipped += 1;
         return;
       }
-      if (run.conflict === 'keep-both') {
-        const siblings = await tree.loadChildren(db, run.vaultIdFinal, parent.id);
-        const taken = new Set(siblings.map((row) => importMatchKey(row.name)));
-        name = uniqueName(name, (candidate) => taken.has(importMatchKey(candidate)));
-        existing = undefined; // the renamed write below creates a new node
+      if (existing !== undefined) {
+        if (run.conflict === 'skip') {
+          counters.conflicts += 1;
+          counters.skipped += 1;
+          return;
+        }
+        if (run.conflict === 'keep-both') {
+          const siblings = await tree.loadChildren(db, run.vaultIdFinal, parent.id);
+          const taken = new Set(siblings.map((row) => importMatchKey(row.name)));
+          name = uniqueName(name, (candidate) => taken.has(importMatchKey(candidate)));
+          existing = undefined; // the renamed write below creates a new node
+        }
       }
-    }
 
-    const parentPrefix = joinUnder(run.folderPath, entry.parentPath);
-    const relativePath = parentPrefix === '' ? name : `${parentPrefix}/${name}`;
-    try {
-      assertPathLength(relativePath);
-    } catch {
-      counters.skippedInvalid += 1;
-      return;
-    }
-
-    if (entry.kind === 'file') {
-      let bytes: Buffer;
+      const parentPrefix = joinUnder(run.folderPath, entry.parentPath);
+      const relativePath = parentPrefix === '' ? name : `${parentPrefix}/${name}`;
       try {
-        bytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
-      } catch (error) {
-        if (error instanceof FileTooLargeError) {
-          // declared size was honest or forged — either way this is exactly
-          // the skip the check promised, not a reason to kill the job
+        assertPathLength(relativePath);
+      } catch {
+        counters.skippedInvalid += 1;
+        return;
+      }
+
+      if (entry.kind === 'file') {
+        let bytes: Buffer;
+        try {
+          bytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
+        } catch (error) {
+          if (error instanceof FileTooLargeError) {
+            // declared size was honest or forged — either way this is exactly
+            // the skip the check promised, not a reason to kill the job
+            counters.tooLarge += 1;
+            return;
+          }
+          throw error;
+        }
+        const text = decodeTextContent(bytes);
+        if (text === null) {
+          // A `.md` that cannot live in a text column keeps its bytes as an
+          // attachment (files arrive unchanged or not at all).
+          counters.nonUtf8 += 1;
+          const res = await writeImportAttachment(
+            db,
+            tree,
+            run,
+            ctx,
+            blobOps,
+            parent.id,
+            name,
+            bytes,
+            stampMs,
+          );
+          if (res.outcome === 'replaced') {
+            counters.replaced += 1;
+          } else {
+            counters.attachments += 1;
+            tree.register(
+              {
+                id: res.id,
+                parent_id: parent.id,
+                kind: 'attachment',
+                name,
+                storage_key: null,
+                version: 1,
+                position: 0,
+              },
+              relativePath,
+            );
+          }
+          written.push(relativePath);
+          return;
+        }
+        if (utf8ByteLength(text) > MAX_FILE_BYTES) {
           counters.tooLarge += 1;
           return;
         }
-        throw error;
-      }
-      const text = decodeTextContent(bytes);
-      if (text === null) {
-        // A `.md` that cannot live in a text column keeps its bytes as an
-        // attachment (files arrive unchanged or not at all).
-        counters.nonUtf8 += 1;
-        const res = await writeImportAttachment(
-          db,
-          tree,
-          run,
-          ctx,
-          parent.id,
-          name,
-          bytes,
-          stampMs,
-        );
+        const res = await writeImportFile(db, tree, run, parent.id, name, text, stampMs);
         if (res.outcome === 'replaced') {
           counters.replaced += 1;
         } else {
-          counters.attachments += 1;
+          if (entry.name !== name) {
+            counters.keptBoth += 1;
+          } else {
+            counters.files += 1;
+          }
           tree.register(
             {
               id: res.id,
               parent_id: parent.id,
-              kind: 'attachment',
+              kind: 'file',
               name,
               storage_key: null,
               version: 1,
@@ -826,24 +897,41 @@ async function importEntry(
         written.push(relativePath);
         return;
       }
-      if (utf8ByteLength(text) > MAX_FILE_BYTES) {
-        counters.tooLarge += 1;
-        return;
+
+      let attachBytes: Buffer;
+      try {
+        attachBytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
+      } catch (error) {
+        if (error instanceof FileTooLargeError) {
+          counters.tooLarge += 1;
+          return;
+        }
+        throw error;
       }
-      const res = await writeImportFile(db, tree, run, parent.id, name, text, stampMs);
+      const res = await writeImportAttachment(
+        db,
+        tree,
+        run,
+        ctx,
+        blobOps,
+        parent.id,
+        name,
+        attachBytes,
+        stampMs,
+      );
       if (res.outcome === 'replaced') {
         counters.replaced += 1;
       } else {
         if (entry.name !== name) {
           counters.keptBoth += 1;
         } else {
-          counters.files += 1;
+          counters.attachments += 1;
         }
         tree.register(
           {
             id: res.id,
             parent_id: parent.id,
-            kind: 'file',
+            kind: 'attachment',
             name,
             storage_key: null,
             version: 1,
@@ -853,52 +941,21 @@ async function importEntry(
         );
       }
       written.push(relativePath);
-      return;
+    });
+  } catch (error) {
+    // The transaction rolled back — the bytes this entry placed cannot roll
+    // back with it, so they are removed here (card V5 review round 2: with-
+    // out this compensation a failed commit leaves an orphaned blob behind).
+    for (const key of blobOps.put) {
+      await ctx.runtime.storage.delete(key).catch(() => undefined);
     }
-
-    let attachBytes: Buffer;
-    try {
-      attachBytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
-    } catch (error) {
-      if (error instanceof FileTooLargeError) {
-        counters.tooLarge += 1;
-        return;
-      }
-      throw error;
-    }
-    const res = await writeImportAttachment(
-      db,
-      tree,
-      run,
-      ctx,
-      parent.id,
-      name,
-      attachBytes,
-      stampMs,
-    );
-    if (res.outcome === 'replaced') {
-      counters.replaced += 1;
-    } else {
-      if (entry.name !== name) {
-        counters.keptBoth += 1;
-      } else {
-        counters.attachments += 1;
-      }
-      tree.register(
-        {
-          id: res.id,
-          parent_id: parent.id,
-          kind: 'attachment',
-          name,
-          storage_key: null,
-          version: 1,
-          position: 0,
-        },
-        relativePath,
-      );
-    }
-    written.push(relativePath);
-  });
+    throw error;
+  }
+  // The commit is through: the replaced old blob may be retired now — a
+  // failure above would have kept its node row alive and pointing at it.
+  for (const key of blobOps.retire) {
+    await ctx.runtime.storage.delete(key).catch(() => undefined);
+  }
 }
 
 function joinUnder(folderPath: string, parentPath: string): string {
@@ -1078,6 +1135,129 @@ function startImportJob(run: ImportJobRun, ctx: ServiceContext): void {
     .finally(() => {
       void rm(run.archivePath, { force: true }).catch(() => undefined);
     });
+}
+
+// ---------------------------------------------------------------------------
+// Stale jobs (card V5 review round 2)
+// ---------------------------------------------------------------------------
+
+/** A live job refreshes `updated_at` with every entry and every stage change
+ * — that per-entry setJob IS the heartbeat. The longest gap a live job can
+ * produce is one capped file (inflate + single-row writes) or the final
+ * link re-resolution, all far below an hour even on slow disks, so a
+ * `queued`/`running` row untouched for this long belongs to a dead process. */
+export const IMPORT_JOB_STALE_MS = 60 * 60_000;
+
+/** Period of the background sweeper started in app.ts. */
+export const IMPORT_JOB_SWEEP_INTERVAL_MS = 15 * 60_000;
+
+/**
+ * Closes import jobs whose process died (card V5 review round 2): a
+ * `queued`/`running` row whose heartbeat stopped would keep clients polling
+ * forever and hold its vault hostage through the partial unique index
+ * `vault_import_jobs_single_active`. The row is not deleted — it is closed
+ * terminal `failed` with the same abort report the live crash path would
+ * have written, because the per-entry `counts_json` says exactly what landed
+ * and the vault keeps those paths: a sweep cannot tell a created vault from
+ * an existing target (`vault_id` is filled inside the creation transaction,
+ * so both shapes look identical), and guessing a rollback would delete data
+ * the report claims is present. The job's staged archive goes with it.
+ *
+ * Housekeeping posture (the export sweep, the restore staging sweep, the
+ * session-cleanup timer): never fails the caller, returns the number of
+ * closed jobs. A `tenantId` keeps the sweep inside that tenant with an
+ * explicit `tenant_id` filter (rule g); the periodic timer passes null and
+ * sweeps all tenants, like `deleteExpiredSessions` does.
+ */
+export async function sweepStaleImportJobs(
+  db: Kysely<Database>,
+  dataDir: string,
+  nowMs: number,
+  tenantId: string | null = null,
+): Promise<number> {
+  try {
+    let found = db
+      .selectFrom('vault_import_jobs')
+      .select(['id', 'counts_json'])
+      .where('status', 'in', ['queued', 'running'])
+      .where('updated_at', '<', nowMs - IMPORT_JOB_STALE_MS);
+    if (tenantId !== null) {
+      found = found.where('tenant_id', '=', tenantId);
+    }
+    const stale = await found.execute();
+    for (const job of stale) {
+      const report = parseReport(job.counts_json);
+      let closing = db
+        .updateTable('vault_import_jobs')
+        .set({
+          status: 'failed',
+          stage: 'aborted',
+          log:
+            `interrupted: no import heartbeat for over ` +
+            `${Math.round(IMPORT_JOB_STALE_MS / 60_000)} min — the process died; ` +
+            'every path listed in the report is in the vault',
+          counts_json: JSON.stringify(reportOf(countersFrom(report), report.written ?? [], false)),
+          updated_at: nowMs,
+        })
+        .where('id', '=', job.id)
+        .where('status', 'in', ['queued', 'running']);
+      if (tenantId !== null) {
+        closing = closing.where('tenant_id', '=', tenantId);
+      }
+      await closing.execute();
+      await rm(join(dataDir, 'backups', 'incoming', `vault-import-${job.id}.zip`), {
+        force: true,
+      }).catch(() => undefined);
+    }
+    return stale.length;
+  } catch {
+    // Housekeeping must never break the caller — the next sweep retries.
+    return 0;
+  }
+}
+
+export interface ImportJobSweepOptions {
+  intervalMs?: number;
+}
+
+/**
+ * Periodic stale-import-job sweeper, started from app.ts exactly like
+ * `startSessionCleanup`: unref'd interval, in-flight guard, and a stop
+ * function for `onClose` so the timer ends before the pool closes. Its
+ * cross-tenant reach over the raw pool is the session-cleanup precedent.
+ */
+export function startImportJobSweeper(
+  db: Kysely<Database>,
+  config: Pick<AppConfig, 'dataDir'>,
+  log: CleanupLogger,
+  options: ImportJobSweepOptions = {},
+): () => Promise<void> {
+  const intervalMs = options.intervalMs ?? IMPORT_JOB_SWEEP_INTERVAL_MS;
+  let stopped = false;
+  let inFlight: Promise<void> | null = null;
+  const timer = setInterval(() => {
+    if (stopped || inFlight !== null) {
+      return;
+    }
+    inFlight = sweepStaleImportJobs(db, config.dataDir, Date.now())
+      .then((closed) => {
+        if (closed > 0) {
+          log.info(`Closed ${closed} stale vault import job(s).`);
+        }
+      })
+      .catch((err: unknown) => {
+        log.error(err, 'vault import job sweep failed');
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+  }, intervalMs);
+  timer.unref();
+  return async () => {
+    stopped = true;
+    clearInterval(timer);
+    await inFlight;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1390,6 +1570,10 @@ export const vaultsImportService = defineService({
     const user = requireUser(ctx);
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
+    // A dead process would otherwise block this vault's import slot forever
+    // through `vault_import_jobs_single_active`; the periodic sweeper does
+    // the same for tenants that never reach this route (card V5 round 2).
+    await sweepStaleImportJobs(ctx.db, ctx.runtime.dataDir, ctx.now().getTime(), tenantId);
 
     let vaultId: string | null = null;
     let folderId: string | null = null;

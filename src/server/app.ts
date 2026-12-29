@@ -5,6 +5,7 @@ import { bootstrapAdmin } from './auth/bootstrap.js';
 import { createAuthContextBuilder } from './auth/context.js';
 import { startSessionCleanup } from './auth/sessions.js';
 import { registerCollab, type CollabOptions } from './collab/server.js';
+import { startImportJobSweeper } from './services/vaults/archive-import.js';
 import type { AppConfig } from './config.js';
 import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
@@ -138,6 +139,13 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   const stopSessionCleanup = startSessionCleanup(database.db, app.log);
   app.addHook('onClose', async () => {
     await stopSessionCleanup();
+  });
+
+  // Closing vault import jobs whose process died (card V5 review round 2):
+  // same posture as the session cleanup — timer stops before the pool closes.
+  const stopImportSweeper = startImportJobSweeper(database.db, config, app.log);
+  app.addHook('onClose', async () => {
+    await stopImportSweeper();
   });
 
   app.get('/healthz', async () => {
