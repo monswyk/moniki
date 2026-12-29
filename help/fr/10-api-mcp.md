@@ -29,3 +29,17 @@ sans `/mcp`) ainsi qu’un jeton pris sur la page. Si Moniki utilise un certific
 certification interne, indiquez ce fichier dans le réglage facultatif du certificat CA. L’extension ne
 fait que relayer les requêtes : les nouveaux outils Moniki apparaissent sans nouvelle extension ; avec
 un jeton en lecture seule, Claude Desktop ne peut que lire.
+
+## Agents et vaults
+
+Lorsque les vaults sont activés pour le tenant, un agent travaille dans un vault comme dans un
+dossier de fichiers. Les outils reçoivent un vault (nom ou id) et un chemin : `list_vaults`,
+`vault_list`, `vault_read`, `vault_write`, `vault_edit`, `vault_append`, `vault_mkdir`, `vault_move`,
+`vault_delete` et `vault_restore`, `vault_search`, `vault_backlinks`, `vault_history` et
+`vault_read_version`. Chaque remplacement indique le hash du contenu lu la dernière fois ; un hash
+obsolète répond `version_conflict` avec le hash actuel, et `vault_edit` ne modifie que le texte qui
+apparaît exactement une fois. Les erreurs indiquent des chemins similaires et l'étape manquante afin
+que l'agent puisse continuer. Un fichier unique se lit aussi comme ressource
+`moniki://vault/<id du vault>/<chemin>`. Les rôles du vault et les dossiers protégés s'appliquent
+comme dans l'application ; avec un jeton en lecture seule, les outils de modification ne sont
+même pas proposés.

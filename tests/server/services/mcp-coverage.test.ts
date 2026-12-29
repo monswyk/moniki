@@ -44,36 +44,36 @@ describe('MCP coverage', () => {
     // agents write text directly.
     'speech.status': 'browser microphone input',
     'speech.transcribe': 'browser microphone input',
-    // Card V3: the vault data model ships without MCP tools; the file tools
-    // of spec 13 §11 are card V4 and replace these opt-outs then.
-    'vaults.create': 'MCP tools follow in V4',
-    'vaults.list': 'MCP tools follow in V4',
-    'vaults.rename': 'MCP tools follow in V4',
-    'vaults.tree': 'MCP tools follow in V4',
-    'vaults.create_folder': 'MCP tools follow in V4',
-    'vaults.read_file': 'MCP tools follow in V4',
-    'vaults.write_file': 'MCP tools follow in V4',
-    'vaults.rename_node': 'MCP tools follow in V4',
-    'vaults.move_node': 'MCP tools follow in V4',
-    'vaults.protect_node': 'MCP tools follow in V4',
-    'vaults.list_versions': 'MCP tools follow in V4',
-    'vaults.get_version': 'MCP tools follow in V4',
-    'vaults.restore_version': 'MCP tools follow in V4',
-    // Card V3b: links, attachments and trash ship without MCP tools; the
-    // file tools of spec 13 §11 (card V4) replace these opt-outs then. The
+    // Card V4: the path-based agent tools of spec 13 §11
+    // (src/server/services/vaults/agent-tools.ts) cover vault file work.
+    // The id-based REST services keep their opt-out because a path-twin
+    // exists as an MCP tool or the job stays web-UI administration. The
     // streaming `get_vault_attachment` is exempt from the opt-out because
     // every stream service must be callable over MCP (card D3 point 3).
-    'vaults.backlinks': 'MCP tools follow in V4',
-    'vaults.broken_links': 'MCP tools follow in V4',
-    'vaults.upload_attachment': 'MCP tools follow in V4',
-    'vaults.list_attachments': 'MCP tools follow in V4',
-    'vaults.delete_node': 'MCP tools follow in V4',
-    'vaults.restore_node': 'MCP tools follow in V4',
-    'vaults.purge_node': 'MCP tools follow in V4',
-    'vaults.delete': 'MCP tools follow in V4',
-    'vaults.restore': 'MCP tools follow in V4',
-    'vaults.purge': 'MCP tools follow in V4',
-    'vaults.trash_list': 'MCP tools follow in V4',
+    'vaults.create': 'vault administration is web UI work; agents list and read vaults',
+    'vaults.list': 'path-based twin exposed as MCP tool list_vaults',
+    'vaults.rename': 'vault renaming is admin work in the web UI',
+    'vaults.tree': 'path-based twin exposed as MCP tool vault_list',
+    'vaults.create_folder': 'path-based twin exposed as MCP tool vault_mkdir',
+    'vaults.read_file': 'path-based twin exposed as MCP tool vault_read',
+    'vaults.write_file': 'path-based twin exposed as MCP tool vault_write',
+    'vaults.rename_node': 'path-based twin exposed as MCP tool vault_move',
+    'vaults.move_node': 'path-based twin exposed as MCP tool vault_move',
+    'vaults.protect_node': 'exposed as MCP tool vault_protect (admin only)',
+    'vaults.list_versions': 'path-based twin exposed as MCP tool vault_history',
+    'vaults.get_version': 'path-based twin exposed as MCP tool vault_read_version',
+    'vaults.restore_version': 'rebuild via vault_read_version plus vault_write',
+    'vaults.backlinks': 'path-based twin exposed as MCP tool vault_backlinks',
+    'vaults.broken_links': 'maintenance view stays in the web UI',
+    'vaults.upload_attachment': 'binary uploads are not MCP tools (spec 13 §3)',
+    'vaults.list_attachments': 'vault_list includes attachment nodes',
+    'vaults.delete_node': 'path-based twin exposed as MCP tool vault_delete',
+    'vaults.restore_node': 'path-based twin exposed as MCP tool vault_restore',
+    'vaults.purge_node': 'path-based twin exposed as MCP tool vault_purge (admin only)',
+    'vaults.delete': 'vault deletion is admin work in the web UI',
+    'vaults.restore': 'vault-level trash is admin work in the web UI',
+    'vaults.purge': 'vault-level trash is admin work in the web UI',
+    'vaults.trash_list': 'agents restore by the path they deleted',
   };
 
   it('registry audit sees every service buildApp registers', () => {
@@ -167,5 +167,65 @@ describe('MCP coverage', () => {
     expect(systemInfoService.permission.action).toBe('public');
     expect(systemInfoService.http).toEqual({ method: 'GET', path: '/api/system/info' });
     expect(systemInfoService.mcp).toEqual({ tool: 'system_info' });
+  });
+
+  it('exposes the V4 vault agent tools with the F4 classification (card V4)', () => {
+    // Spec 13 §11: the file tools an agent needs; spec 06: read-only and
+    // destructive hints are explicit, never defaulted.
+    const expected = [
+      'list_vaults',
+      'vault_list',
+      'vault_read',
+      'vault_write',
+      'vault_edit',
+      'vault_append',
+      'vault_mkdir',
+      'vault_move',
+      'vault_delete',
+      'vault_restore',
+      'vault_purge',
+      'vault_search',
+      'vault_backlinks',
+      'vault_history',
+      'vault_read_version',
+      'vault_set_role',
+      'vault_protect',
+    ];
+    const byName = new Map(tools.map((tool) => [tool.name, tool]));
+    for (const name of expected) {
+      expect(byName.has(name), name).toBe(true);
+    }
+    const readOnlyTools = [
+      'list_vaults',
+      'vault_list',
+      'vault_read',
+      'vault_search',
+      'vault_backlinks',
+      'vault_history',
+      'vault_read_version',
+    ];
+    for (const name of readOnlyTools) {
+      expect(byName.get(name)!.annotations.readOnlyHint, name).toBe(true);
+      expect(byName.get(name)!.annotations.destructiveHint, name).toBe(false);
+    }
+    for (const name of [
+      'vault_write',
+      'vault_edit',
+      'vault_append',
+      'vault_mkdir',
+      'vault_move',
+      'vault_restore',
+    ]) {
+      expect(byName.get(name)!.annotations.readOnlyHint, name).toBe(false);
+      expect(byName.get(name)!.annotations.destructiveHint, name).toBe(false);
+    }
+    for (const name of ['vault_delete', 'vault_purge']) {
+      expect(byName.get(name)!.annotations.readOnlyHint, name).toBe(false);
+      expect(byName.get(name)!.annotations.destructiveHint, name).toBe(true);
+    }
+    // no HTTP binding: the agent tools exist over MCP only
+    for (const service of services.filter((s) => s.name.startsWith('vaults.agent_'))) {
+      expect(service.http, service.name).toBeUndefined();
+    }
   });
 });

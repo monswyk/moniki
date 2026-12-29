@@ -27,3 +27,16 @@ junto con un token de la página. Si Moniki usa un certificado de una autoridad 
 interna, señala en el ajuste opcional del certificado CA ese archivo. La extensión solo reenvía
 peticiones, así que las nuevas herramientas de Moniki aparecen sin nueva extensión; con un token de
 solo lectura Claude Desktop solo puede leer.
+
+## Agentes y vaults
+
+Cuando el tenant tiene los vaults activados, un agente trabaja en un vault como en una carpeta de
+archivos. Las herramientas reciben un vault (nombre o id) y una ruta: `list_vaults`, `vault_list`,
+`vault_read`, `vault_write`, `vault_edit`, `vault_append`, `vault_mkdir`, `vault_move`,
+`vault_delete` y `vault_restore`, `vault_search`, `vault_backlinks`, `vault_history` y
+`vault_read_version`. Cada reemplazo indica el hash del contenido leído por última vez; un hash
+obsoleto responde `version_conflict` con el actual, y `vault_edit` solo cambia texto que aparece
+exactamente una vez. Los errores indican rutas parecidas y el paso que falta para que el agente
+continúe. Un archivo individual también se lee como recurso `moniki://vault/<id del vault>/<ruta>`.
+Los roles del vault y las carpetas protegidas rigen como en la aplicación; con un token de solo
+lectura las herramientas de escritura ni siquiera se ofrecen.

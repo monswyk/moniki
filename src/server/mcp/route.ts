@@ -176,8 +176,15 @@ function createRequestServer(
         const { code, message } = errorResponseBody(err, ctx.t).body.error;
         // `file_too_large` carries the concrete sizes in its message — too
         // dynamic for the i18n catalogue, so over MCP the thrown text wins
-        // (card D3: "a clear error with the size").
-        const text = err instanceof FileTooLargeError ? err.message : message;
+        // (card D3: "a clear error with the size"). The same holds for any
+        // error carrying `details` and for the vault agent tools, whose
+        // guidance text (similar paths, current hashes, line numbers) is the
+        // whole point of their errors (card V4 task 3, spec 13 §11).
+        const dynamic =
+          err instanceof FileTooLargeError ||
+          err.details !== undefined ||
+          tool.service.startsWith('vaults.agent_');
+        const text = dynamic ? err.message : message;
         return err instanceof ValidationError
           ? errorResult({ code, message: text, issues: err.issues })
           : err.details === undefined

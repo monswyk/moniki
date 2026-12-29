@@ -29,3 +29,16 @@ Moniki mit einem Zertifikat einer internen Zertifizierungsstelle, zeige in der o
 CA-Zertifikats-Einstellung auf die Zertifikatsdatei. Die Erweiterung leitet Anfragen nur weiter –
 neue Moniki-Werkzeuge erscheinen ohne neue Erweiterung; mit einem Read-only-Token darf Claude
 Desktop nur lesen.
+
+## Agents und Vaults
+
+Sind Vaults für den Tenant eingeschaltet, arbeitet ein Agent im Vault wie in einem Ordner mit
+Dateien. Die Werkzeuge nehmen ein Vault (Name oder Id) und einen Pfad entgegen: `list_vaults`,
+`vault_list`, `vault_read`, `vault_write`, `vault_edit`, `vault_append`, `vault_mkdir`, `vault_move`,
+`vault_delete` und `vault_restore`, `vault_search`, `vault_backlinks`, `vault_history` und
+`vault_read_version`. Jede Ersetzung nennt den Inhalts-Hash des letzten Lesens; ein veralteter Hash
+antwortet `version_conflict` mit dem aktuellen, und `vault_edit` ändert nur Text, der genau einmal
+vorkommt. Fehler melden ähnliche Pfade und den fehlenden Schritt, damit der Agent weiterarbeiten
+kann. Eine einzelne Datei ist auch als Ressource `moniki://vault/<Vault-Id>/<Pfad>` lesbar.
+Vault-Rollen und geschützte Ordner gelten wie in der App; mit einem Read-only-Token werden die
+ändernden Werkzeuge gar nicht erst angeboten.

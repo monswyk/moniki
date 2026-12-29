@@ -199,6 +199,10 @@ export interface ServiceDefinition<TInput = unknown, TOutput = unknown> {
    * a GET that writes — legal to keep read tokens out, but the registry
    * audit reports it as a bug. See `serviceChangesData`. */
   readOnly?: boolean;
+  /** Marks a changing service as destroying data (MCP `destructiveHint`);
+   * HTTP DELETE services are destructive without it. Card V4: tools without
+   * an HTTP binding (the MCP-only vault agents) declare it themselves. */
+  destructive?: boolean;
   /** `false` requires `mcpReason`; the MCP coverage test enforces the decision. */
   mcp: McpBinding | false;
   mcpReason?: string;
@@ -217,6 +221,7 @@ export interface ServiceSpec<I extends z.ZodType, O extends z.ZodType> {
   permission: PermissionDef<z.infer<I>>;
   http?: HttpBinding;
   readOnly?: boolean;
+  destructive?: boolean;
   mcp: McpBinding | false;
   mcpReason?: string;
   handler: (ctx: ServiceContext, input: z.infer<I>) => z.infer<O> | Promise<z.infer<O>>;
@@ -247,6 +252,7 @@ export function defineService<I extends z.ZodType, O extends z.ZodType>(
     permission: spec.permission,
     http: spec.http,
     readOnly: spec.readOnly,
+    destructive: spec.destructive,
     mcp: spec.mcp,
     mcpReason: spec.mcpReason,
     handler: spec.handler,

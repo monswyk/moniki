@@ -43,6 +43,10 @@ Implemented:
 - MCP server endpoint for AI agents at `/mcp` (`docs/spec/06-mcp.md`): Streamable HTTP,
   one tool per registered service (input schema from the service Zod schema), authenticated
   by API token (`Authorization: Bearer mk_…`); tools run the same permission checks as REST.
+- Agents and vaults: while vaults are enabled, agents work path-based like in a folder —
+  list, read, write, exact-text edit, append, mkdir, move, delete/restore, search, backlinks
+  and versions (`docs/spec/13-vaults.md` §11); every write names the content hash it is based
+  on and files are also readable as `moniki://vault/<vault id>/<path>`.
 - Delivery: Docker image, [`compose.yaml`](compose.yaml), Unraid template, admin docs.
 
 Planned (specified, not implemented yet):

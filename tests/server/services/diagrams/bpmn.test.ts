@@ -103,12 +103,12 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     expect(ids.edges).toEqual(['Flow_1', 'Flow_2']);
     const reparsed = await moddle.fromXML(out);
     expect(reparsed.warnings).toEqual([]);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('returns a source with complete DI byte-identically', async () => {
     const laid = await normaliseBpmn(SIMPLE);
     expect(await normaliseBpmn(laid)).toBe(laid);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('lays out the two-pool collaboration that D5 had to reject (card D6)', async () => {
     const out = await normaliseBpmn(TWO_POOLS);
@@ -119,7 +119,7 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     expect(ids.edges).toEqual(['F_A', 'F_B', 'Msg_1']);
     const reparsed = await moddle.fromXML(out);
     expect(reparsed.warnings).toEqual([]);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('names elements the layout cannot place (detached annotation)', async () => {
     const detached = definitions(
@@ -132,7 +132,7 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     expect(err.statusCode).toBe(400);
     expect([...(err.elementIds ?? [])].sort()).toEqual(['Note_1']);
     expect(err.message).toContain('Note_1');
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('reports line and column for broken XML', async () => {
     const broken = definitions(
@@ -142,7 +142,7 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     expect(err.code).toBe('invalid_diagram');
     expect(typeof err.line).toBe('number');
     expect(typeof err.column).toBe('number');
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('rejects DOCTYPE and ENTITY declarations before parsing', async () => {
     const doctype = `<!DOCTYPE bpmn [<!ENTITY x "y">]>\n${SIMPLE}`;
@@ -150,7 +150,7 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     expect(err.message).toMatch(/DOCTYPE and ENTITY/);
     const entity = definitions('<!ENTITY evil "">&bpmn:process id="Process_1"/>');
     await expect(normaliseBpmn(entity)).rejects.toThrow(/DOCTYPE and ENTITY/);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('rejects sources over 512 KB', async () => {
     const padded = definitions(
@@ -159,7 +159,7 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     expect(Buffer.byteLength(padded)).toBeGreaterThan(BPMN_MAX_BYTES);
     const err = await rejection(padded);
     expect(err.message).toMatch(/limit is 524288 bytes/);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it(
     'normalises a valid near-limit source inside the time limit',
@@ -191,18 +191,18 @@ describe('normaliseBpmn (card D5, docs/spec/12)', () => {
     const err = await rejection(dangling);
     expect(err.elementIds).toEqual(['Missing_1']);
     expect(err.message).toMatch(/references elements that do not exist/);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('requires at least one process or collaboration', async () => {
     const err = await rejection(definitions(''));
     expect(err.message).toMatch(/no process and no collaboration/);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('is a ServiceError so the HTTP envelope maps it (HTTP 400)', async () => {
     const err = await rejection(definitions(''));
     expect(err).toBeInstanceOf(ServiceError);
     expect(err.statusCode).toBe(400);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 });
 
 function bigProcess(n: number): string {
@@ -254,12 +254,12 @@ describe('normaliseBpmnDoc and the synchronous cache pair (card D5)', () => {
     expect((columnBlocks[1] as { attrs?: Record<string, unknown> })?.attrs?.['xml']).toBe(
       normalised,
     );
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('returns the very document when it holds no diagram', async () => {
     const doc: JSONContent = { type: 'doc', content: [para('x')] };
     expect(await normaliseBpmnDoc(doc)).toBe(doc);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('collects once and applies synchronously; unseen sources mean a concurrent change', async () => {
     const doc: JSONContent = { type: 'doc', content: [bpmnNode(SIMPLE)] };
@@ -282,5 +282,5 @@ describe('normaliseBpmnDoc and the synchronous cache pair (card D5)', () => {
       InvalidDiagramError,
     );
     expect(other.size).toBe(0);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 });

@@ -159,6 +159,8 @@ describe('MCP resources (card D3)', () => {
         'moniki://book/{id}',
         'moniki://chapter/{id}',
         'moniki://page/{id}',
+        // card V4: one Markdown file of a vault, addressed by path
+        'moniki://vault/{vaultId}/{path}',
       ]);
 
       const page = await client.readResource({ uri: `moniki://page/${pageId}` });
@@ -172,7 +174,7 @@ describe('MCP resources (card D3)', () => {
 
       // Malformed URIs answer InvalidParams, never an internal crash.
       await expect(client.readResource({ uri: 'moniki://widget/abc' })).rejects.toThrow(
-        /page, chapter or book/,
+        /page, chapter, book or vault/,
       );
       await expect(client.readResource({ uri: 'https://example.com/x' })).rejects.toThrow(
         /Unsupported URI scheme/,

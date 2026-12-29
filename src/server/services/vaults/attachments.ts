@@ -120,10 +120,11 @@ export const vaultsUploadAttachmentService = defineService({
   name: 'vaults.upload_attachment',
   description:
     'Uploads a binary as an attachment node of a vault folder (spec 13 §3). ' +
-    'Accepts multipart upload data or { parentId, filename, contentBase64 }; ' +
-    'files above MAX_UPLOAD_MB are refused, the MIME type is sniffed from ' +
-    'magic bytes with the declared type as fallback, and a taken name yields ' +
-    'a numbered free name. Needs editor; protected folders are admin-only.',
+    'REST multipart upload only (the target folder travels as the parentId ' +
+    'query parameter); files above MAX_UPLOAD_MB are refused, the MIME type ' +
+    'is sniffed from magic bytes with the declared type as fallback, and a ' +
+    'taken name yields a numbered free name. Needs editor; protected folders ' +
+    'are admin-only.',
   input: uploadInputSchema,
   output: z.object({
     id: z.string(),
@@ -140,7 +141,7 @@ export const vaultsUploadAttachmentService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/attachments', multipart: true },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'binary uploads are not MCP tools (spec 13 §3)',
   handler: async (ctx, input) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -241,7 +242,7 @@ export const vaultsListAttachmentsService = defineService({
   },
   http: { method: 'GET', path: '/api/vaults/:id/attachments' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'vault_list includes attachment nodes',
   handler: async (ctx, { id, parentId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);

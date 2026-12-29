@@ -58,7 +58,7 @@ export const vaultsListVersionsService = defineService({
   },
   http: { method: 'GET', path: '/api/vaults/:id/versions' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_history',
   handler: async (ctx, { id, nodeId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -96,7 +96,7 @@ export const vaultsGetVersionService = defineService({
   },
   http: { method: 'GET', path: '/api/vaults/:id/versions/:version' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_read_version',
   handler: async (ctx, { id, nodeId, version }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -149,7 +149,7 @@ export const vaultsRestoreVersionService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/nodes/:nodeId/restore' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'rebuild via vault_read_version plus vault_write',
   handler: async (ctx, { id, nodeId, version }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);

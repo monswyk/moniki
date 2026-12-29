@@ -50,13 +50,13 @@ describe('normaliseMermaid (card D8)', () => {
     expect(mermaidWorkerStatus().running).toBe(false);
     expect((globalThis as Record<string, unknown>)['window']).toBeUndefined();
     expect((globalThis as Record<string, unknown>)['document']).toBeUndefined();
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('accepts flowchart, sequence, class, state, ER and gantt unchanged', async () => {
     for (const [name, source] of Object.entries(VALID)) {
       await expect(normaliseMermaid(source), name).resolves.toBe(source);
     }
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('rejects a broken source of every family with message and line', async () => {
     for (const [name, source] of Object.entries(BROKEN)) {
@@ -70,7 +70,7 @@ describe('normaliseMermaid (card D8)', () => {
       expect(invalid.message, name).not.toBe('');
       expect(invalid.line, `${name}: ${invalid.message}`).toBeGreaterThan(0);
     }
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('enforces the 512 KB size limit before touching the worker', async () => {
     const huge = `flowchart TD\n${'  A[label]\n'.repeat(60_000)}`;
@@ -81,7 +81,7 @@ describe('normaliseMermaid (card D8)', () => {
     );
     expect(error).toBeInstanceOf(InvalidDiagramError);
     expect((error as InvalidDiagramError).message).toContain('limit');
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it(
     'answers the time limit when the worker stops responding',
@@ -117,7 +117,7 @@ describe('normaliseMermaid (card D8)', () => {
     // The next use starts a new worker — lazy restart, no leftover.
     await normaliseMermaid(VALID.er);
     expect(mermaidWorkerStatus().running).toBe(true);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 });
 
 describe('validate_diagram with type mermaid (card D8)', () => {
@@ -129,7 +129,7 @@ describe('validate_diagram with type mermaid (card D8)', () => {
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
     expect(result.source).toBe(VALID.class);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 
   it('reports a broken source as a normal invalid result with the line', async () => {
     const result = await run(BROKEN.gantt);
@@ -137,5 +137,5 @@ describe('validate_diagram with type mermaid (card D8)', () => {
     expect(result.source).toBeUndefined();
     expect(result.errors[0]?.message).not.toBe('');
     expect(result.errors[0]?.line).toBeGreaterThan(0);
-  });
+  }, 30_000); // cold worker start under the parallel full gate
 });

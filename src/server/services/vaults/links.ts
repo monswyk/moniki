@@ -889,7 +889,7 @@ export const vaultsBacklinksService = defineService({
   },
   http: { method: 'GET', path: '/api/vaults/:id/nodes/:nodeId/backlinks' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_backlinks',
   handler: async (ctx, { id, nodeId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -955,7 +955,7 @@ export const vaultsBrokenLinksService = defineService({
   },
   http: { method: 'GET', path: '/api/vaults/:id/broken-links' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'maintenance view stays in the web UI',
   handler: async (ctx, { id }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);

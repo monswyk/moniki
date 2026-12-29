@@ -42,7 +42,7 @@
 | Links | insert_link, list_broken_links |
 | Diagrams | list_diagrams, get_diagram, create_diagram, update_diagram, validate_diagram |
 | Attachments | upload_attachment, list_attachments, get_attachment |
-| Vaults (card V4, spec 13) | list_vaults, list_vault_folder, get_vault_file, create_vault_file, write_vault_file, replace_vault_text, rename_vault_node, move_vault_node, delete_vault_node, restore_vault_node, search_vault |
+| Vaults (card V4, spec 13) | list_vaults, vault_list, vault_read, vault_write, vault_edit, vault_append, vault_mkdir, vault_move, vault_delete, vault_restore, vault_purge, vault_search, vault_backlinks, vault_history, vault_read_version, vault_set_role, vault_protect |
 | Comments | add_comment, add_inline_comment, list_comments, resolve_comment |
 | Versions | restore_version, publish_page, unpublish_page |
 | Trash | delete, restore, purge |

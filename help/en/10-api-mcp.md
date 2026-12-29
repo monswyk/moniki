@@ -26,3 +26,15 @@ Extensions, add the file and enter the address of your instance (with or without
 a token from the page. If Moniki runs with a certificate from an internal certificate authority, point
 the optional CA certificate setting at that certificate file. The extension only forwards requests, so
 new Moniki tools appear without a new extension; with a read-only token Claude Desktop can only read.
+
+## Agents and vaults
+
+When the tenant has vaults switched on, agents work in a vault like in a folder of files. The tools
+take a vault (name or id) and a path: `list_vaults`, `vault_list`, `vault_read`, `vault_write`,
+`vault_edit`, `vault_append`, `vault_mkdir`, `vault_move`, `vault_delete` and `vault_restore`,
+`vault_search`, `vault_backlinks`, `vault_history` and `vault_read_version`. Every replacement names
+the content hash of the last read; a stale hash answers `version_conflict` with the current one, and
+`vault_edit` only changes text that matches exactly once. Errors name similar paths and the missing
+step so an agent can continue. A single file is also readable as the resource
+`moniki://vault/<vault id>/<path>`. Vault roles and protected folders apply exactly as in the app,
+and with a `read` token the changing tools are not offered at all.

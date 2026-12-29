@@ -88,6 +88,15 @@ describe('read-token registry audit (card F4)', () => {
       'diagrams.validate',
       'pages.getContent',
       'speech.transcribe',
+      // card V4: the reading vault agent tools have no HTTP GET to derive
+      // the mark from, so they carry it explicitly.
+      'vaults.agent_backlinks',
+      'vaults.agent_history',
+      'vaults.agent_list',
+      'vaults.agent_read',
+      'vaults.agent_read_version',
+      'vaults.agent_search',
+      'vaults.agent_tree',
     ]);
   });
 

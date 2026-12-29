@@ -58,7 +58,10 @@ function inputJsonSchema(input: z.ZodType<unknown>): Tool['inputSchema'] {
  */
 function toolAnnotations(def: AnyServiceDefinition): McpToolDefinition['annotations'] {
   const readOnly = !serviceChangesData(def);
-  return { readOnlyHint: readOnly, destructiveHint: def.http?.method === 'DELETE' };
+  return {
+    readOnlyHint: readOnly,
+    destructiveHint: def.destructive === true || def.http?.method === 'DELETE',
+  };
 }
 
 /**

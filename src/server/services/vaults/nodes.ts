@@ -199,7 +199,7 @@ export const vaultsCreateFolderService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/folders' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_mkdir',
   handler: async (ctx, { id, parentId, name }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -288,7 +288,7 @@ export const vaultsReadFileService = defineService({
   },
   http: { method: 'GET', path: '/api/vaults/:id/files/:nodeId' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_read',
   handler: async (ctx, { id, nodeId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -355,7 +355,7 @@ export const vaultsWriteFileService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/files' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_write',
   handler: async (ctx, { id, parentId, name, content, baseHash }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -553,7 +553,7 @@ export const vaultsRenameNodeService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/nodes/:nodeId/rename' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_move',
   handler: async (ctx, { id, nodeId, name }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -636,7 +636,7 @@ export const vaultsMoveNodeService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/nodes/:nodeId/move' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_move',
   handler: async (ctx, { id, nodeId, targetParentId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -728,7 +728,7 @@ export const vaultsProtectNodeService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/nodes/:nodeId/protect' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'exposed as MCP tool vault_protect (admin only)',
   handler: async (ctx, { id, nodeId, protected: isProtected }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);

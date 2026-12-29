@@ -63,7 +63,7 @@ export const vaultsCreateService = defineService({
   permission: { action: 'tenantAdmin' },
   http: { method: 'POST', path: '/api/vaults' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'vault administration is web UI work; agents list and read vaults',
   handler: async (ctx, { key: requestedKey, name }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -124,7 +124,7 @@ export const vaultsListService = defineService({
   permission: { action: 'authenticated' },
   http: { method: 'GET', path: '/api/vaults' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool list_vaults',
   handler: async (ctx) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -194,7 +194,7 @@ export const vaultsRenameService = defineService({
   },
   http: { method: 'PATCH', path: '/api/vaults/:id' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'vault renaming is admin work in the web UI',
   handler: async (ctx, { id, name }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -228,7 +228,7 @@ export const vaultsTreeService = defineService({
   },
   http: { method: 'GET', path: '/api/vaults/:id/tree' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_list',
   handler: async (ctx, { id }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);

@@ -123,7 +123,7 @@ export const vaultsDeleteNodeService = defineService({
   },
   http: { method: 'DELETE', path: '/api/vaults/:id/nodes/:nodeId' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_delete',
   handler: async (ctx, { id, nodeId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -200,7 +200,7 @@ export const vaultsRestoreNodeService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/nodes/:nodeId/trash/restore' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_restore',
   handler: async (ctx, { id, nodeId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -344,7 +344,7 @@ export const vaultsPurgeNodeService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/nodes/:nodeId/trash/purge' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'path-based twin exposed as MCP tool vault_purge (admin only)',
   handler: async (ctx, { id, nodeId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -408,7 +408,7 @@ export const vaultsDeleteService = defineService({
   },
   http: { method: 'DELETE', path: '/api/vaults/:id' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'vault deletion is admin work in the web UI',
   handler: async (ctx, { id }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -443,7 +443,7 @@ export const vaultsRestoreService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/restore' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'vault-level trash is admin work in the web UI',
   handler: async (ctx, { id }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -487,7 +487,7 @@ export const vaultsPurgeService = defineService({
   },
   http: { method: 'POST', path: '/api/vaults/:id/purge' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'vault-level trash is admin work in the web UI',
   handler: async (ctx, { id }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
@@ -561,7 +561,7 @@ export const vaultsTrashListService = defineService({
   permission: { action: 'authenticated' },
   http: { method: 'GET', path: '/api/vaults/trash' },
   mcp: false,
-  mcpReason: 'MCP tools follow in V4',
+  mcpReason: 'agents restore by the path they deleted',
   handler: async (ctx) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
