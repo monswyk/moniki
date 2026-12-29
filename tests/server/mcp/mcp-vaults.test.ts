@@ -236,29 +236,28 @@ describe('MCP vault agent tools (card V4)', () => {
       });
       expect(JSON.stringify(errorPayload(zero.result))).toContain('not found');
 
-      await callTool(s.client, 'vault_write', {
+      const written = await callTool(s.client, 'vault_write', {
         vault: 'notes',
         path: 'projects/2026/Notiz.md',
-        content: 'apfel\nbanane apfel\napfel drin\n',
+        content: 'apfel\nbanane apfel\ndrin\n',
         base_hash: replaced.payload.contentHash as string,
       });
-      const two = await callTool(s.client, 'vault_edit', {
+      // state BEFORE the failing edit — the read afterwards must equal exactly this hash
+      const writtenHash = written.payload.contentHash as string;
+      const twice = await callTool(s.client, 'vault_edit', {
         vault: 'notes',
         path: 'projects/2026/Notiz.md',
         edits: [{ old_text: 'apfel', new_text: 'APFEL' }],
       });
-      const twoErr = errorPayload(two.result);
-      expect(JSON.stringify(twoErr)).toContain('3 times');
-      expect(JSON.stringify(twoErr)).toContain('lines 1, 2, 3');
-      // nothing was written by the failed edit
+      const twiceErr = errorPayload(twice.result);
+      expect(JSON.stringify(twiceErr)).toContain('2 times');
+      expect(JSON.stringify(twiceErr)).toContain('lines 1, 2');
+      // nothing was written by the failed edit: the read-back hash is the pre-edit write hash
       const untouched = await callTool(s.client, 'vault_read', {
         vault: 'notes',
         path: 'projects/2026/Notiz.md',
       });
-      expect(untouched.payload.contentHash).toBe(
-        (await callTool(s.client, 'vault_read', { vault: 'notes', path: 'projects/2026/Notiz.md' }))
-          .payload.contentHash,
-      );
+      expect(untouched.payload.contentHash).toBe(writtenHash);
 
       const unique = await callTool(s.client, 'vault_edit', {
         vault: 'notes',
@@ -266,14 +265,14 @@ describe('MCP vault agent tools (card V4)', () => {
         edits: [{ old_text: 'banane apfel', new_text: 'BANANE' }],
       });
       expect(unique.result.isError).toBeFalsy();
-      expect(unique.payload.contentHash).toBe(hashOf('apfel\nBANANE\napfel drin\n'));
+      expect(unique.payload.contentHash).toBe(hashOf('apfel\nBANANE\ndrin\n'));
 
       const all = await callTool(s.client, 'vault_edit', {
         vault: 'notes',
         path: 'projects/2026/Notiz.md',
         edits: [{ old_text: 'apfel', new_text: 'APFEL', replace_all: true }],
       });
-      expect(all.payload.contentHash).toBe(hashOf('APFEL\nBANANE\nAPFEL drin\n'));
+      expect(all.payload.contentHash).toBe(hashOf('APFEL\nBANANE\ndrin\n'));
 
       // vault_append demands the hash it is adding to
       const noHash = await callTool(s.client, 'vault_append', {
@@ -296,7 +295,7 @@ describe('MCP vault agent tools (card V4)', () => {
         text: 'drunter\n',
         base_hash: all.payload.contentHash as string,
       });
-      expect(appended.payload.contentHash).toBe(hashOf('APFEL\nBANANE\nAPFEL drin\ndrunter\n'));
+      expect(appended.payload.contentHash).toBe(hashOf('APFEL\nBANANE\ndrin\ndrunter\n'));
     } finally {
       await s.close();
     }
@@ -387,19 +386,34 @@ describe('MCP vault agent tools (card V4)', () => {
       const first = await callTool(s.client, 'vault_search', {
         vault: 'notes',
         query: 'deadline',
+        folder: 'search',
         limit: 1,
       });
-      expect((first.payload.hits as unknown[]).length).toBe(1);
+      expect((first.payload.hits as { path: string }[]).map((h) => h.path)).toEqual([
+        'search/a.md',
+      ]);
       expect(first.payload).toMatchObject({ has_more: true, stopped_by: 'limit' });
       const second = await callTool(s.client, 'vault_search', {
         vault: 'notes',
         query: 'deadline',
+        folder: 'search',
         limit: 1,
         cursor: first.payload.cursor as string,
       });
       const continued = second.payload.hits as { path: string }[];
       expect(continued.length).toBe(1);
-      expect(continued[0]!.path).toBe('search/a.md');
+      expect(continued[0]!.path).toBe('search/b.md');
+      expect(second.payload).toMatchObject({ has_more: true, stopped_by: 'limit' });
+      // the cursor is the scan frontier: continuing past the last hit ends cleanly
+      const third = await callTool(s.client, 'vault_search', {
+        vault: 'notes',
+        query: 'deadline',
+        folder: 'search',
+        limit: 1,
+        cursor: second.payload.cursor as string,
+      });
+      expect((third.payload.hits as unknown[]).length).toBe(0);
+      expect(third.payload).toMatchObject({ has_more: false, cursor: null, stopped_by: 'done' });
 
       const regex = await callTool(s.client, 'vault_search', {
         vault: 'notes',
@@ -410,14 +424,36 @@ describe('MCP vault agent tools (card V4)', () => {
         'search/a.md',
       );
 
-      const dangerous = await callTool(s.client, 'vault_search', {
-        vault: 'notes',
-        query: '(a+)+$',
-        mode: 'regex',
-      });
-      const dangerErr = errorPayload(dangerous.result);
-      expect(dangerErr.code).toBe('validation_error');
-      expect(JSON.stringify(dangerErr)).toContain('Pattern rejected');
+      // review round 1: every catastrophic shape is refused BEFORE the regex ever runs
+      for (const catastrophic of [
+        '(a+)+$',
+        '^(a{2,9})+$',
+        '^(a{2,50})+$',
+        '(?:a{2,})+',
+        '((a)){100}',
+        '(a|b){100}',
+        '(a|aa)+',
+        '(?:a|b){2,}',
+        '(see )+(note)',
+      ]) {
+        const rejected = await callTool(s.client, 'vault_search', {
+          vault: 'notes',
+          query: catastrophic,
+          mode: 'regex',
+        });
+        const rejectErr = errorPayload(rejected.result);
+        expect(rejectErr.code).toBe('validation_error');
+        expect(JSON.stringify(rejectErr)).toContain('Pattern rejected');
+      }
+      // everyday patterns keep working
+      for (const safe of ['(a|b)', '(\\d{2,4})', '\\(Deadline\\)']) {
+        const ok = await callTool(s.client, 'vault_search', {
+          vault: 'notes',
+          query: safe,
+          mode: 'regex',
+        });
+        expect(ok.result.isError).toBeFalsy();
+      }
 
       const broken = await callTool(s.client, 'vault_search', {
         vault: 'notes',

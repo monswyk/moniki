@@ -945,21 +945,25 @@ export function assertSafePattern(pattern: string): RegExp {
       },
     ]);
   }
-  if (/\([^()]*[*+][^()]*\)[*+]/u.test(pattern) || /\([^()]*\|[^()]*\)[*+]/u.test(pattern)) {
-    throw new ValidationError([
-      {
-        path: 'query',
-        message:
-          'Pattern rejected: a group with a quantifier or alternation inside it is repeated and can hang the search — simplify it or use mode "text".',
-      },
-    ]);
-  }
   if (/\\\d/u.test(pattern) || /\{(\d{3,})(,\d*)?\}/u.test(pattern)) {
     throw new ValidationError([
       {
         path: 'query',
         message:
           'Pattern rejected: backreferences and repetitions above 99 are not allowed in vault_search.',
+      },
+    ]);
+  }
+  // A group followed by a quantifier can backtrack exponentially (`(a{2,9})+`, `((a)){100}`,
+  // `(a|b)+`) and `regex.test` cannot be preempted — reject the whole shape before executing
+  // anything. Escaped sequences are blanked first so `\(` or `\\` never count as a group.
+  const shape = pattern.replace(/\\[\s\S]/gu, '\u0001');
+  if (/\((?:[^()]|\([^()]*\))*\)\s*[*+{]/u.test(shape)) {
+    throw new ValidationError([
+      {
+        path: 'query',
+        message:
+          'Pattern rejected: quantified groups — a group followed by *, + or {n,m} — are not allowed in vault_search because they can hang the search. Rewrite the pattern without repeating a group, or use mode "text".',
       },
     ]);
   }
@@ -1020,7 +1024,12 @@ export const vaultAgentSearchService = defineService({
       .max(SEARCH_MAX_HITS)
       .optional()
       .describe('Max hits per call; default 50'),
-    cursor: z.string().optional().describe('The cursor from the previous answer to continue'),
+    cursor: z
+      .string()
+      .optional()
+      .describe(
+        'The cursor from the previous answer to continue; it marks where the scan stopped, so it also resumes a search that ended by deadline or size without a hit',
+      ),
   }),
   output: z.object({
     hits: z.array(
@@ -1106,72 +1115,120 @@ export const vaultAgentSearchService = defineService({
       }
     }
 
-    const hits: SearchHit[] = [];
-    let scannedBytes = 0;
-    let stopped: 'limit' | 'deadline' | 'size' | 'done' = 'done';
-    let resumable = false;
-    outer: for (const candidate of ordered) {
-      const id = candidate.id;
-      const filePath = pathOfId.get(id) ?? '';
-      if (scannedBytes > 0 && Date.now() > deadline) {
-        stopped = 'deadline';
-        resumable = true;
-        break;
-      }
-      if (scannedBytes > SEARCH_MAX_BYTES) {
-        stopped = 'size';
-        resumable = true;
-        break;
-      }
-      const contentRow = await scoped(ctx.db, tenantId)
-        .selectFrom('vault_nodes')
-        .select(['content'])
-        .where('id', '=', id)
-        .executeTakeFirst();
-      const content = contentRow?.content ?? '';
-      scannedBytes += Buffer.byteLength(content, 'utf8');
-      const lines = content.split('\n');
-      for (let i = 0; i < lines.length; i += 1) {
-        const line = lines[i]!;
-        if (line.length > SEARCH_MAX_LINE_CHARS) {
-          continue;
-        }
-        const matched =
-          regex !== null
-            ? matchLine(regex, line)
-            : (input.case_sensitive === true ? line : line.toLowerCase()).includes(needle);
-        if (!matched) {
-          continue;
-        }
-        if (
-          resumeFile !== '' &&
-          (filePath < resumeFile || (filePath === resumeFile && i + 1 <= resumeLine))
-        ) {
-          continue;
-        }
-        hits.push({
-          path: filePath,
-          line: i + 1,
-          text: line.slice(0, SEARCH_MAX_LINE_CHARS),
-          context: lines.slice(Math.max(0, i - contextLines), i + 1 + contextLines),
-        });
-        if (hits.length >= limit) {
-          stopped = 'limit';
-          resumable = true;
-          break outer;
-        }
-      }
-    }
-    const last = hits[hits.length - 1];
+    const scan = await scanVaultFiles({
+      files: ordered.map((candidate) => ({
+        id: candidate.id,
+        path: pathOfId.get(candidate.id) ?? '',
+      })),
+      loadContent: async (id) =>
+        (
+          await scoped(ctx.db, tenantId)
+            .selectFrom('vault_nodes')
+            .select(['content'])
+            .where('id', '=', id)
+            .executeTakeFirst()
+        )?.content ?? '',
+      matches:
+        regex !== null
+          ? (line) => matchLine(regex, line)
+          : (line) => (input.case_sensitive === true ? line : line.toLowerCase()).includes(needle),
+      limit,
+      contextLines,
+      deadline,
+      resume: resumeFile === '' ? null : { path: resumeFile, line: resumeLine },
+    });
+
     const cursor =
-      resumable && last !== undefined
-        ? Buffer.from(JSON.stringify({ path: last.path, line: last.line }), 'utf8').toString(
-            'base64url',
-          )
+      scan.frontier !== null
+        ? Buffer.from(JSON.stringify(scan.frontier), 'utf8').toString('base64url')
         : null;
-    return { hits, has_more: cursor !== null, cursor, stopped_by: stopped };
+    return {
+      hits: scan.hits,
+      has_more: scan.stopped !== 'done',
+      cursor,
+      stopped_by: scan.stopped,
+    };
   },
 });
+
+interface ScanFrontier {
+  path: string;
+  line: number;
+}
+
+/**
+ * The file scan of vault_search, split out so the frontier semantics are testable directly.
+ * The cursor is the SCAN frontier — the file/line the scan stopped at — never the last hit,
+ * so a deadline or size stop that found nothing is still resumable (card V4 task 1:
+ * "limit with continuation"). `matches` is only ever called with a line at most
+ * SEARCH_MAX_LINE_CHARS long; the pattern guard in assertSafePattern runs before this.
+ */
+export async function scanVaultFiles(options: {
+  files: Array<{ id: string; path: string }>;
+  loadContent: (id: string) => Promise<string>;
+  matches: (line: string) => boolean;
+  limit: number;
+  contextLines: number;
+  deadline: number;
+  now?: () => number;
+  maxBytes?: number;
+  resume: ScanFrontier | null;
+}): Promise<{
+  hits: SearchHit[];
+  stopped: 'limit' | 'deadline' | 'size' | 'done';
+  frontier: ScanFrontier | null;
+}> {
+  const now = options.now ?? ((): number => Date.now());
+  const maxBytes = options.maxBytes ?? SEARCH_MAX_BYTES;
+  const hits: SearchHit[] = [];
+  let scannedBytes = 0;
+  let stopped: 'limit' | 'deadline' | 'size' | 'done' = 'done';
+  let frontier: ScanFrontier | null = null;
+  outer: for (const file of options.files) {
+    const resume = options.resume;
+    if (resume !== null && file.path < resume.path) {
+      // fully scanned before the frontier — skip it entirely, do not count it against the caps
+      continue;
+    }
+    if (scannedBytes > 0 && now() > options.deadline) {
+      stopped = 'deadline';
+      frontier = { path: file.path, line: 0 };
+      break outer;
+    }
+    if (scannedBytes > maxBytes) {
+      stopped = 'size';
+      frontier = { path: file.path, line: 0 };
+      break outer;
+    }
+    const content = await options.loadContent(file.id);
+    scannedBytes += Buffer.byteLength(content, 'utf8');
+    const lines = content.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i]!;
+      if (line.length > SEARCH_MAX_LINE_CHARS) {
+        continue;
+      }
+      if (!options.matches(line)) {
+        continue;
+      }
+      if (resume !== null && file.path === resume.path && i + 1 <= resume.line) {
+        continue;
+      }
+      hits.push({
+        path: file.path,
+        line: i + 1,
+        text: line.slice(0, SEARCH_MAX_LINE_CHARS),
+        context: lines.slice(Math.max(0, i - options.contextLines), i + 1 + options.contextLines),
+      });
+      if (hits.length >= options.limit) {
+        stopped = 'limit';
+        frontier = { path: file.path, line: i + 1 };
+        break outer;
+      }
+    }
+  }
+  return { hits, stopped, frontier };
+}
 
 function matchLine(regex: RegExp, line: string): boolean {
   regex.lastIndex = 0;
