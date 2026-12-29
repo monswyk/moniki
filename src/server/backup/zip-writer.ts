@@ -29,6 +29,10 @@ const MAX_ENTRIES = 0xffff;
 export interface ZipFileInput {
   name: string;
   source: AsyncIterable<Buffer>;
+  /** Per-entry timestamp in epoch milliseconds (UTC); falls back to the
+   * global `mtimeMs` of `streamZip` when absent or not finite (card V5:
+   * vault exports stamp each node with its change date). */
+  mtimeMs?: number;
 }
 
 /** The result recorded for one finished entry. */
@@ -197,11 +201,13 @@ export async function* streamZip(
   mtimeMs: number,
   onEntry?: (entry: ZipEntryInfo) => void,
 ): AsyncGenerator<Buffer, ZipEntryInfo[]> {
-  const { time, date } = dosDateTime(mtimeMs);
   const entries: ZipEntryInfo[] = [];
   const central: Buffer[] = [];
   let offset = 0;
   for await (const file of files) {
+    const stampMs =
+      typeof file.mtimeMs === 'number' && Number.isFinite(file.mtimeMs) ? file.mtimeMs : mtimeMs;
+    const { time, date } = dosDateTime(stampMs);
     const localOffset = offset;
     const gen = writeEntry(file, time, date, localOffset);
     let step = await gen.next();

@@ -1,0 +1,577 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { openZipArchive, scanZipEntry } from '../../../../src/server/backup/zip-reader.js';
+import { streamZip, type ZipFileInput } from '../../../../src/server/backup/zip-writer.js';
+import { scoped } from '../../../../src/server/db/repositories/scoped.js';
+import { errorCode, jsonOf, openTest, seedWorld, signIn, type TestApp } from './helpers.js';
+
+/**
+ * Card V5: vault ZIP import and export at the REST layer. The sample vault
+ * exercises the full fixture list of the card: nested folders, an image,
+ * umlauts written NFD by macOS, names that collide case-insensitively,
+ * links of all three forms, a non-UTF-8 file, `.obsidian`/.trash/.DS_Store/
+ * __MACOSX skips and per-entry archive dates. Round-trip identity, the
+ * three conflict policies and the interrupted job follow below.
+ */
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const MTIME = 1707004800000; // 2024-02-04T00:00:00Z — DOS representable
+const NFD_NAME = 'Ångström'.normalize('NFD');
+
+function asyncSource(bytes: Buffer): AsyncGenerator<Buffer> {
+  return (async function* gen() {
+    yield bytes;
+  })();
+}
+
+function f(name: string, body: string | Buffer, mtimeMs?: number): ZipFileInput {
+  return {
+    name,
+    source: asyncSource(Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8')),
+    mtimeMs,
+  };
+}
+
+async function zipToBuffer(files: ZipFileInput[]): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  async function* all(): AsyncGenerator<ZipFileInput> {
+    for (const file of files) {
+      yield file;
+    }
+  }
+  for await (const chunk of streamZip(all(), Date.now())) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** The sample Obsidian-style archive (entry order is the import order). */
+async function sampleZip(): Promise<Buffer> {
+  return zipToBuffer([
+    f('Notes/', ''),
+    f(
+      'Notes/index.md',
+      `# Index\nsee [Ünicode](./notes/${NFD_NAME.normalize('NFC')}.md) and [[dead]]\n`,
+    ),
+    f('Notes/notes/', ''),
+    f(`Notes/notes/${NFD_NAME}.md`, '# Ångström\nUmlaut name in NFD\n'),
+    f('Notes/notes/pic.png', PNG, MTIME),
+    f('Notes/dup.md', 'dup one\n'),
+    f('Notes/DUP.md', 'DUP two\n'),
+    f('Notes/board.canvas', '{"nodes":[]}\n'),
+    f('Notes/sub/page.html', '<html><body>x</body></html>\n'),
+    f('Notes/empty/', ''),
+    f('Notes/.obsidian/workspace.json', '{}'),
+    f('Notes/.DS_Store', 'junk'),
+    f('__MACOSX/._x.md', 'junk'),
+    f('.trash/gone.md', 'gone\n'),
+    f('bad.md', Buffer.from([0xff, 0xfe, 0x41, 0xff])),
+    f('dead.md', '[gone](nowhere.md)\n'),
+  ]);
+}
+
+/** Corrupts the deflate payload of the second-to-last local entry so the
+ * job breaks mid-way with everything before it already written. */
+function corruptPenultimateEntry(zip: Buffer): Buffer {
+  const out = Buffer.from(zip);
+  const sig = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+  const last = out.lastIndexOf(sig);
+  const idx = out.subarray(0, last).lastIndexOf(sig);
+  const nameLen = out.readUInt16LE(idx + 26);
+  const extraLen = out.readUInt16LE(idx + 28);
+  const pos = idx + 30 + nameLen + extraLen + 3;
+  out.writeUInt8(out.readUInt8(pos) ^ 0xff, pos);
+  return out;
+}
+
+/** Reads a ZIP buffer back into a name -> bytes map (names NFC). */
+async function readZip(zip: Buffer): Promise<Map<string, Buffer>> {
+  const dir = await mkdtemp(join(tmpdir(), 'moniki-v5-zip-'));
+  const path = join(dir, 'read.zip');
+  try {
+    await writeFile(path, zip);
+    const archive = await openZipArchive(path, { allowDirectoryEntries: true });
+    const map = new Map<string, Buffer>();
+    for (const entry of archive.entries.values()) {
+      const chunks: Buffer[] = [];
+      await scanZipEntry(archive, entry.name, {
+        maxUncompressed: 20_000_000,
+        onChunk: (c) => void chunks.push(c),
+      });
+      map.set(entry.name.normalize('NFC'), Buffer.concat(chunks));
+    }
+    return map;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function multipartFile(
+  filename: string,
+  contentType: string,
+  bytes: Buffer,
+): {
+  payload: Buffer;
+  boundary: string;
+} {
+  const boundary = '----monikiVaultArchiveBoundary';
+  const head = Buffer.from(
+    `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="${filename}"\r\n` +
+      `Content-Type: ${contentType}\r\n\r\n`,
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+  return { payload: Buffer.concat([head, bytes, tail]), boundary };
+}
+
+interface CheckPlan {
+  entries: number;
+  files: number;
+  folders: number;
+  attachments: number;
+  skipped: { meta: number; invalid: number; duplicate: number };
+  totalBytes: number;
+  conflicts: { count: number; sample: string[] };
+  kindMismatch: { count: number; sample: string[] };
+  brokenLinks: { count: number; sample: string[] };
+  nonUtf8: { count: number; sample: string[] };
+  tooLarge: { count: number; sample: string[] };
+  datesPresent: boolean;
+}
+
+let world: Awaited<ReturnType<typeof seedWorld>> & Awaited<ReturnType<typeof openTest>>;
+let adminCookie: string;
+
+async function buildWorld(extraEnv: Record<string, string> = {}) {
+  const t = await openTest(extraEnv);
+  const seeded = await seedWorld(t.db);
+  world = { ...t, ...seeded };
+  adminCookie = await signIn(t.app, 'admin@example.com');
+  return world;
+}
+
+async function closeWorld(): Promise<void> {
+  await world.app.close();
+  await world.handle.destroy();
+  await rm(world.dataDir, { recursive: true, force: true });
+}
+
+async function importCheck(app: TestApp, cookie: string, zip: Buffer, fields = '') {
+  const { payload, boundary } = multipartFile('sample.zip', 'application/zip', zip);
+  return app.inject({
+    method: 'POST',
+    url: `/api/vaults/import-check${fields}`,
+    headers: { cookie, 'content-type': `multipart/form-data; boundary=${boundary}` },
+    payload,
+  });
+}
+
+async function startImport(
+  app: TestApp,
+  cookie: string,
+  zip: Buffer,
+  fields: Record<string, unknown> = {},
+) {
+  const { payload, boundary } = multipartFile('sample.zip', 'application/zip', zip);
+  const query = new URLSearchParams(
+    Object.entries(fields).map(([key, value]) => [key, String(value)]),
+  ).toString();
+  return app.inject({
+    method: 'POST',
+    url: `/api/vaults/import${query === '' ? '' : `?${query}`}`,
+    headers: { cookie, 'content-type': `multipart/form-data; boundary=${boundary}` },
+    payload,
+  });
+}
+
+async function pollImport(app: TestApp, cookie: string, jobId: string) {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/vaults/import/${jobId}`,
+      headers: { cookie },
+    });
+    const status = jsonOf<Record<string, never>>(response);
+    if (status.status === 'succeeded' || status.status === 'failed') {
+      return status;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error('import job did not finish');
+}
+
+interface StatusReport {
+  status: string;
+  vault_id: string | null;
+  files: number;
+  folders: number;
+  attachments: number;
+  conflicts: number;
+  replaced: number;
+  kept_both: number;
+  non_utf8: number;
+  skipped: number;
+  written_paths: string[];
+  rolled_back: boolean;
+  error: string | null;
+}
+
+async function exportVault(app: TestApp, cookie: string, body: Record<string, unknown>) {
+  return app.inject({
+    method: 'POST',
+    url: '/api/vaults/export',
+    headers: { cookie },
+    payload: body,
+  });
+}
+
+describe('vault archive (card V5)', { timeout: 60_000 }, () => {
+  it('checks a sample archive without writing anything', async () => {
+    await buildWorld();
+    try {
+      const zip = await sampleZip();
+      const before = await world.db.selectFrom('vaults').select('id').execute();
+      const response = await importCheck(world.app, adminCookie, zip);
+      expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+      const plan = jsonOf<CheckPlan>(response);
+      expect(plan.files).toBe(6);
+      expect(plan.folders).toBe(3);
+      expect(plan.attachments).toBe(3);
+      expect(plan.skipped).toEqual({ meta: 4, invalid: 0, duplicate: 1 });
+      expect(plan.totalBytes).toBeGreaterThan(0);
+      expect(plan.conflicts.count).toBe(0);
+      expect(plan.brokenLinks.count).toBe(1); // nowhere.md from dead.md
+      expect(plan.brokenLinks.sample[0]).toContain('dead.md');
+      expect(plan.nonUtf8.count).toBe(1);
+      expect(plan.datesPresent).toBe(true);
+      const after = await world.db.selectFrom('vaults').select('id').execute();
+      expect(after).toHaveLength(before.length); // nothing written
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('checks against an existing vault and reports conflicts', async () => {
+    await buildWorld();
+    try {
+      const zip = await zipToBuffer([
+        f('readme.md', 'overwritten? no\n'),
+        f('notes/new.md', 'new file\n'),
+        f('contracts/archive/keep.md', 'protected too\n'),
+      ]);
+      const response = await importCheck(world.app, adminCookie, zip, `?vaultId=${world.vaultId}`);
+      expect(response.statusCode).toBe(200);
+      const plan = jsonOf<CheckPlan>(response);
+      expect(plan.conflicts.count).toBe(2); // readme.md, contracts/archive/keep.md
+      expect(plan.files).toBe(3);
+      expect(plan.brokenLinks.count).toBe(0);
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('imports into a new vault, keeps bytes and dates, and exports identically', async () => {
+    await buildWorld();
+    try {
+      const zip = await sampleZip();
+      const start = await startImport(world.app, adminCookie, zip, { name: 'Wiki Test' });
+      expect(start.statusCode, JSON.stringify(start.json())).toBe(200);
+      const jobId = jsonOf<{ job_id: string }>(start).job_id;
+      const status = (await pollImport(world.app, adminCookie, jobId)) as unknown as StatusReport;
+      expect(status.error, status.error ?? '').toBeNull();
+      expect(status.status).toBe('succeeded');
+      expect(status.rolled_back).toBe(false);
+      expect(status.files).toBe(4); // index, NFD note, dup, dead (DUP is a case duplicate)
+      expect(status.folders).toBe(4); // Notes, notes, empty + auto-created sub
+      expect(status.attachments).toBe(4); // pic.png, board.canvas, page.html + bad.md
+      expect(status.conflicts).toBe(1);
+      expect(status.skipped).toBe(5); // 4 meta + 1 case duplicate
+      expect(status.non_utf8).toBe(1);
+
+      const vault = await scoped(world.db, world.tenantId)
+        .selectFrom('vaults')
+        .select(['id', 'name'])
+        .where('name', '=', 'Wiki Test')
+        .executeTakeFirstOrThrow();
+      expect(status.vault_id).toBe(vault.id);
+
+      // Node facts: NFC stored names, ZIP dates applied, byte-for-byte text.
+      const nodes = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select(['id', 'kind', 'name', 'content', 'created_at', 'updated_at', 'storage_key'])
+        .where('vault_id', '=', vault.id)
+        .execute();
+      const nfd = nodes.find((row) => row.name === 'Ångström.md'); // stored NFC
+      expect(nfd, 'NFD archive name stored NFC').toBeDefined();
+      expect(nfd!.content).toBe('# Ångström\nUmlaut name in NFD\n');
+      const pic = nodes.find((row) => row.name === 'pic.png')!;
+      expect(Number(pic.created_at)).toBe(MTIME);
+      expect(Number(pic.updated_at)).toBe(MTIME);
+      const bad = nodes.find((row) => row.name === 'bad.md')!;
+      expect(bad.kind).toBe('attachment');
+      expect(bad.content).toBeNull();
+      const html = nodes.find((row) => row.name === 'page.html')!;
+      expect(html.kind).toBe('attachment'); // never rendered inline
+      expect(nodes.some((row) => row.name === 'DUP.md')).toBe(false);
+      expect(nodes.some((row) => row.name === 'workspace.json')).toBe(false);
+
+      // Links resolved after all files arrived (card V5 task 4).
+      const links = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_links')
+        .select(['from_node_id', 'target_node_id'])
+        .execute();
+      const indexId = nodes.find((row) => row.name === 'index.md')!.id;
+      const deadId = nodes.find((row) => row.name === 'dead.md')!.id;
+      expect(
+        links.some((row) => row.from_node_id === indexId && row.target_node_id === nfd!.id),
+      ).toBe(true);
+      expect(
+        links.some((row) => row.from_node_id === indexId && row.target_node_id === deadId),
+      ).toBe(true); // [[dead]]
+      const nowhere = links.filter((row) => row.from_node_id === deadId);
+      expect(nowhere.length).toBe(1);
+      expect(nowhere[0]!.target_node_id).toBeNull(); // nowhere.md stays broken
+
+      // Export the whole vault and compare every sample byte.
+      const exported = await exportVault(world.app, adminCookie, { vault: vault.id });
+      expect(exported.statusCode, JSON.stringify(exported.json())).toBe(200);
+      const payload = jsonOf<{
+        filename: string;
+        files: number;
+        attachments: number;
+        folders: number;
+      }>(exported);
+      expect(payload.files).toBe(4);
+      expect(payload.attachments).toBe(4);
+      expect(payload.folders).toBe(4);
+      const { readFile } = await import('node:fs/promises');
+      const zipBytes = await readFile(join(world.dataDir, 'backups', payload.filename));
+      const round = await readZip(zipBytes);
+      // the archive names for the sample content after the NFC rule
+      const wanted: [string, string | Buffer][] = [
+        [
+          'Notes/index.md',
+          `# Index\nsee [Ünicode](./notes/${NFD_NAME.normalize('NFC')}.md) and [[dead]]\n`,
+        ],
+        [`Notes/notes/${'Ångström'.normalize('NFC')}.md`, '# Ångström\nUmlaut name in NFD\n'],
+        ['Notes/notes/pic.png', PNG],
+        ['Notes/dup.md', 'dup one\n'],
+        ['Notes/board.canvas', '{"nodes":[]}\n'],
+        ['Notes/sub/page.html', '<html><body>x</body></html>\n'],
+        ['bad.md', Buffer.from([0xff, 0xfe, 0x41, 0xff])],
+        ['dead.md', '[gone](nowhere.md)\n'],
+      ];
+      for (const [name, bytes] of wanted) {
+        const want = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes, 'utf8');
+        expect(round.get(name)?.equals(want), `round-trip bytes for ${name}`).toBe(true);
+      }
+      expect(round.has('Notes/empty/'), 'empty folder keeps its directory entry').toBe(true);
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('applies the three conflict policies on a repeat import', async () => {
+    await buildWorld();
+    try {
+      const zip = await zipToBuffer([
+        f('readme.md', 'second content\n'),
+        f('notes/alpha.md', 'alpha two\n'),
+      ]);
+      const first = await startImport(world.app, adminCookie, zip, { vaultId: world.vaultId });
+      const firstStatus = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(first).job_id,
+      )) as unknown as StatusReport;
+      expect(firstStatus.status).toBe('succeeded');
+      expect(firstStatus.conflicts).toBe(2);
+      expect(firstStatus.files).toBe(0); // default skip
+      const readme = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select(['id', 'content', 'version'])
+        .where('vault_id', '=', world.vaultId)
+        .where('name', '=', 'readme.md')
+        .executeTakeFirstOrThrow();
+      expect(readme.content).toBe('# Readme\n'); // untouched
+      expect(readme.version).toBe(1);
+
+      const replace = await startImport(world.app, adminCookie, zip, {
+        vaultId: world.vaultId,
+        conflict: 'replace',
+      });
+      const replaceStatus = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(replace).job_id,
+      )) as unknown as StatusReport;
+      expect(replaceStatus.replaced).toBe(2);
+      const replacedRow = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select(['content', 'version'])
+        .where('id', '=', readme.id)
+        .executeTakeFirstOrThrow();
+      expect(replacedRow.content).toBe('second content\n');
+      expect(replacedRow.version).toBe(2);
+      const version = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_file_versions')
+        .select(['version', 'source'])
+        .where('node_id', '=', readme.id)
+        .where('version', '=', 2)
+        .executeTakeFirstOrThrow();
+      expect(version.source).toBe('import');
+
+      const keep = await startImport(world.app, adminCookie, zip, {
+        vaultId: world.vaultId,
+        conflict: 'keep-both',
+      });
+      const keepStatus = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(keep).job_id,
+      )) as unknown as StatusReport;
+      expect(keepStatus.status).toBe('succeeded');
+      expect(keepStatus.kept_both).toBe(2);
+      const both = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select('name')
+        .where('vault_id', '=', world.vaultId)
+        .where('kind', '=', 'file')
+        .execute();
+      expect(both.map((row) => row.name)).toContain('readme (1).md');
+      expect(both.map((row) => row.name)).toContain('alpha (1).md');
+      // The replace content survives untouched by the keep-both round.
+      const after = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select(['content', 'version'])
+        .where('id', '=', readme.id)
+        .executeTakeFirstOrThrow();
+      expect(after.content).toBe('second content\n');
+      expect(after.version).toBe(2);
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('rejects ZIP slip entries in the check and refuses oversized archives', async () => {
+    await buildWorld({ MONIKI_RESTORE_MAX_MB: '1' });
+    try {
+      const slip = await zipToBuffer([f('../escape.md', 'nope\n')]);
+      const slipCheck = await importCheck(world.app, adminCookie, slip);
+      expect(slipCheck.statusCode).toBe(400);
+      expect(errorCode(slipCheck)).toBe('validation_error');
+      const big = await zipToBuffer([f('big.md', 'x'.repeat(1_500_000))]);
+      const bigCheck = await importCheck(world.app, adminCookie, big);
+      expect(bigCheck.statusCode).toBe(400);
+      expect(errorCode(bigCheck)).toBe('validation_error');
+      const start = await startImport(world.app, adminCookie, big, { name: 'Too Big' });
+      expect(start.statusCode).toBe(200);
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status).toBe('failed');
+      // The cap trips before any vault is created — nothing to roll back.
+      expect(status.rolled_back).toBe(false);
+      const vaults = await world.db.selectFrom('vaults').select('id').execute();
+      expect(vaults).toHaveLength(1); // only the seeded vault survives
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('rolls a failed new-vault import back completely', async () => {
+    await buildWorld();
+    try {
+      const broken = corruptPenultimateEntry(await sampleZip());
+      const start = await startImport(world.app, adminCookie, broken, { name: 'Broken' });
+      const jobId = jsonOf<{ job_id: string }>(start).job_id;
+      const status = (await pollImport(world.app, adminCookie, jobId)) as unknown as StatusReport;
+      expect(status.status).toBe('failed');
+      expect(status.rolled_back).toBe(true);
+      expect(status.error).toBeTruthy();
+      const vaults = await world.db.selectFrom('vaults').select('id').execute();
+      expect(vaults).toHaveLength(1); // no half state in a new vault
+      const nodes = await world.db.selectFrom('vault_nodes').select('id').execute();
+      expect(nodes).toHaveLength(6); // only the seeded world nodes remain
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('keeps what was written in an existing vault and reports it exactly', async () => {
+    await buildWorld();
+    try {
+      const zip = await zipToBuffer([
+        f('fresh.md', 'written first\n'),
+        f('second.md', 'this one breaks\n'),
+        f('third.md', 'never reached\n'),
+      ]);
+      const start = await startImport(world.app, adminCookie, corruptPenultimateEntry(zip), {
+        vaultId: world.vaultId,
+      });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status).toBe('failed');
+      expect(status.rolled_back).toBe(false); // existing vault keeps its content
+      expect(status.written_paths).toEqual(['fresh.md']); // second.md breaks mid-write
+      const names = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select('name')
+        .where('vault_id', '=', world.vaultId)
+        .execute();
+      expect(names.map((row) => row.name)).toContain('fresh.md');
+      expect(names.map((row) => row.name)).not.toContain('third.md');
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('imports a folder of the archive into a target folder of an existing vault', async () => {
+    await buildWorld();
+    try {
+      const zip = await sampleZip();
+      const start = await startImport(world.app, adminCookie, zip, {
+        vaultId: world.vaultId,
+        folderPath: 'notes',
+      });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status).toBe('succeeded');
+      expect(status.written_paths.some((path) => path.startsWith('notes/Notes/'))).toBe(true);
+      const children = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select('name')
+        .where('parent_id', '=', world.notesId)
+        .execute();
+      expect(children.map((row) => row.name)).toContain('Notes');
+      // Export just that folder and verify the subtree only.
+      const exported = await exportVault(world.app, adminCookie, {
+        vault: world.vaultId,
+        folderPath: 'notes/Notes',
+      });
+      const payload = jsonOf<{ filename: string; files: number }>(exported);
+      // bad.md and dead.md sit at the target root, outside 'notes/Notes'.
+      expect(payload.files).toBe(3);
+      const { readFile } = await import('node:fs/promises');
+      const round = await readZip(await readFile(join(world.dataDir, 'backups', payload.filename)));
+      // folder exports keep the path from the vault root — re-importable as-is
+      expect(round.has('notes/Notes/index.md')).toBe(true);
+      expect(round.has('readme.md')).toBe(false); // outside the folder
+    } finally {
+      await closeWorld();
+    }
+  });
+});

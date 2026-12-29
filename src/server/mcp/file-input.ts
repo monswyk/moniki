@@ -95,14 +95,99 @@ async function newTempDir(): Promise<{ dir: string; path: string }> {
   return { dir, path: join(dir, 'upload.bin') };
 }
 
+/** Materialises one `file` argument (base64 or an existing backups file)
+ * into the exact shape `multipartToTemp` services expect. Shared by the
+ * restore adapter (card BR2) and the vault archive adapters (card V5); the
+ * cap is the backup/restore upload limit `runtime.restoreMaxBytes`. */
+async function materializeUpload(
+  fileArg: unknown,
+  runtime: ServiceRuntime,
+): Promise<{ filename: string; mimeType: string; path: string; bytes: number; tempDir: string }> {
+  if (!isRecord(fileArg)) {
+    throw new ValidationError([
+      { path: 'file', message: 'expected { filename, mimeType, dataBase64 } or { backupFile }' },
+    ]);
+  }
+  let filename: string;
+  let mimeType: string;
+  let bytes: number;
+  let tempDir: string;
+  let tempPath: string;
+
+  if ('dataBase64' in fileArg) {
+    filename = requireString(fileArg.filename, 'file.filename', 255);
+    const encoded = requireString(fileArg.dataBase64, 'file.dataBase64', 512 * 1024 * 1024);
+    if (!BASE64_FORM.test(encoded) || encoded.length % 4 !== 0) {
+      throw new ValidationError([{ path: 'file.dataBase64', message: 'not valid base64' }]);
+    }
+    const maxBytes = runtime.restoreMaxBytes;
+    // Cap on the encoded size before decoding (3 bytes -> 4 characters).
+    if (encoded.length > Math.ceil(maxBytes / 3) * 4) {
+      throw new FileTooLargeError(
+        `"${filename}" decodes to more than ${maxBytes} bytes (base64 input of ${encoded.length} characters)`,
+      );
+    }
+    const buffer = Buffer.from(encoded, 'base64');
+    if (buffer.length > maxBytes) {
+      throw new FileTooLargeError(
+        `"${filename}" is ${buffer.length} bytes; the limit is ${maxBytes} bytes`,
+      );
+    }
+    const temp = await newTempDir();
+    tempDir = temp.dir;
+    tempPath = temp.path;
+    await writeFile(tempPath, buffer, { mode: 0o600 });
+    bytes = buffer.length;
+    mimeType =
+      typeof fileArg.mimeType === 'string' && fileArg.mimeType.length <= 255
+        ? fileArg.mimeType
+        : 'application/zip';
+  } else if ('backupFile' in fileArg) {
+    const requested = requireString(fileArg.backupFile, 'file.backupFile', 255);
+    const name = basename(requested);
+    const root = resolve(runtime.dataDir, 'backups');
+    const target = resolve(root, name);
+    if (name !== requested || !target.startsWith(root + sep)) {
+      throw new ValidationError([
+        {
+          path: 'file.backupFile',
+          message: 'must name one file directly inside DATA_DIR/backups',
+        },
+      ]);
+    }
+    const info = await stat(target).catch(() => null);
+    if (info === null || !info.isFile()) {
+      throw new ValidationError([
+        { path: 'file.backupFile', message: `"${name}" is not a file under DATA_DIR/backups` },
+      ]);
+    }
+    if (info.size > runtime.restoreMaxBytes) {
+      throw new FileTooLargeError(
+        `"${name}" is ${info.size} bytes; the limit is ${runtime.restoreMaxBytes} bytes`,
+      );
+    }
+    const temp = await newTempDir();
+    tempDir = temp.dir;
+    tempPath = temp.path;
+    await copyFile(target, tempPath);
+    filename = name;
+    mimeType = 'application/zip';
+    bytes = info.size;
+  } else {
+    throw new ValidationError([
+      {
+        path: 'file',
+        message: 'expected dataBase64 or backupFile — got neither',
+      },
+    ]);
+  }
+
+  return { filename, mimeType, path: tempPath, bytes, tempDir };
+}
+
 const restoreArchiveAdapter: McpFileInputAdapter = {
   inputSchema: restoreArchiveSchema as unknown as Tool['inputSchema'],
   async toServiceInput(args, runtime) {
-    if (!isRecord(args.file)) {
-      throw new ValidationError([
-        { path: 'file', message: 'expected { filename, mimeType, dataBase64 } or { backupFile }' },
-      ]);
-    }
     const scopeType = requireString(args.scope_type, 'scope_type', 20);
     if (!(SCOPE_TYPES as readonly string[]).includes(scopeType)) {
       throw new ValidationError([{ path: 'scope_type', message: 'unknown scope type' }]);
@@ -111,91 +196,75 @@ const restoreArchiveAdapter: McpFileInputAdapter = {
       args.scope_id === undefined || args.scope_id === null
         ? undefined
         : requireString(args.scope_id, 'scope_id', 64);
-
-    let filename: string;
-    let mimeType: string;
-    let bytes: number;
-    let tempDir: string;
-    let tempPath: string;
-
-    if ('dataBase64' in args.file) {
-      filename = requireString(args.file.filename, 'file.filename', 255);
-      const encoded = requireString(args.file.dataBase64, 'file.dataBase64', 512 * 1024 * 1024);
-      if (!BASE64_FORM.test(encoded) || encoded.length % 4 !== 0) {
-        throw new ValidationError([{ path: 'file.dataBase64', message: 'not valid base64' }]);
-      }
-      const maxBytes = runtime.restoreMaxBytes;
-      // Cap on the encoded size before decoding (3 bytes -> 4 characters).
-      if (encoded.length > Math.ceil(maxBytes / 3) * 4) {
-        throw new FileTooLargeError(
-          `"${filename}" decodes to more than ${maxBytes} bytes (base64 input of ${encoded.length} characters)`,
-        );
-      }
-      const buffer = Buffer.from(encoded, 'base64');
-      if (buffer.length > maxBytes) {
-        throw new FileTooLargeError(
-          `"${filename}" is ${buffer.length} bytes; the limit is ${maxBytes} bytes`,
-        );
-      }
-      const temp = await newTempDir();
-      tempDir = temp.dir;
-      tempPath = temp.path;
-      await writeFile(tempPath, buffer, { mode: 0o600 });
-      bytes = buffer.length;
-      mimeType =
-        typeof args.file.mimeType === 'string' && args.file.mimeType.length <= 255
-          ? args.file.mimeType
-          : 'application/zip';
-    } else if ('backupFile' in args.file) {
-      const requested = requireString(args.file.backupFile, 'file.backupFile', 255);
-      const name = basename(requested);
-      const root = resolve(runtime.dataDir, 'backups');
-      const target = resolve(root, name);
-      if (name !== requested || !target.startsWith(root + sep)) {
-        throw new ValidationError([
-          {
-            path: 'file.backupFile',
-            message: 'must name one file directly inside DATA_DIR/backups',
-          },
-        ]);
-      }
-      const info = await stat(target).catch(() => null);
-      if (info === null || !info.isFile()) {
-        throw new ValidationError([
-          { path: 'file.backupFile', message: `"${name}" is not a file under DATA_DIR/backups` },
-        ]);
-      }
-      if (info.size > runtime.restoreMaxBytes) {
-        throw new FileTooLargeError(
-          `"${name}" is ${info.size} bytes; the limit is ${runtime.restoreMaxBytes} bytes`,
-        );
-      }
-      const temp = await newTempDir();
-      tempDir = temp.dir;
-      tempPath = temp.path;
-      await copyFile(target, tempPath);
-      filename = name;
-      mimeType = 'application/zip';
-      bytes = info.size;
-    } else {
-      throw new ValidationError([
-        {
-          path: 'file',
-          message: 'expected dataBase64 or backupFile — got neither',
-        },
-      ]);
-    }
-
+    const upload = await materializeUpload(args.file, runtime);
     return {
       input: {
-        file: { filename, mimeType, path: tempPath, bytes },
+        file: {
+          filename: upload.filename,
+          mimeType: upload.mimeType,
+          path: upload.path,
+          bytes: upload.bytes,
+        },
         scope_type: scopeType,
         ...(scopeId !== undefined ? { scope_id: scopeId } : {}),
       },
-      tempDir,
+      tempDir: upload.tempDir,
     };
   },
 };
+
+/** Vault archive uploads (card V5): same file forms as restore; the free
+ * string fields are vaultId/folderPath/conflict/name depending on the tool. */
+function vaultArchiveSchema(extra: Record<string, unknown>) {
+  return {
+    type: 'object',
+    properties: {
+      ...restoreArchiveSchema.properties,
+      ...extra,
+    },
+    required: ['file'],
+    additionalProperties: false,
+  } as const;
+}
+
+/** Free-text optional string fields passed through unchanged. */
+const vaultArchiveFields = {
+  vaultId: { type: 'string', minLength: 1, maxLength: 64 },
+  folderPath: { type: 'string', maxLength: 1000 },
+  conflict: { type: 'string', enum: ['skip', 'replace', 'keep-both'] },
+  name: { type: 'string', minLength: 1, maxLength: 200 },
+} as const;
+
+function vaultArchiveAdapter(
+  fieldNames: readonly (keyof typeof vaultArchiveFields)[],
+): McpFileInputAdapter {
+  const extra = Object.fromEntries(fieldNames.map((f) => [f, vaultArchiveFields[f]]));
+  return {
+    inputSchema: vaultArchiveSchema(extra) as unknown as Tool['inputSchema'],
+    async toServiceInput(args, runtime) {
+      const upload = await materializeUpload(args.file, runtime);
+      const forwarded: Record<string, unknown> = {};
+      for (const field of fieldNames) {
+        const value = args[field];
+        if (typeof value === 'string' && value.length > 0) {
+          forwarded[field] = value;
+        }
+      }
+      return {
+        input: {
+          file: {
+            filename: upload.filename,
+            mimeType: upload.mimeType,
+            path: upload.path,
+            bytes: upload.bytes,
+          },
+          ...forwarded,
+        },
+        tempDir: upload.tempDir,
+      };
+    },
+  };
+}
 
 /**
  * Adapters by dotted service name. The MCP coverage test asserts that every
@@ -204,6 +273,8 @@ const restoreArchiveAdapter: McpFileInputAdapter = {
  */
 export const mcpFileInputAdapters: Readonly<Record<string, McpFileInputAdapter>> = {
   'backup.validate_restore': restoreArchiveAdapter,
+  'vaults.import_check': vaultArchiveAdapter(['vaultId', 'folderPath', 'conflict']),
+  'vaults.import': vaultArchiveAdapter(['vaultId', 'folderPath', 'conflict', 'name']),
 };
 
 /** Safety net used by the route; never throws. */

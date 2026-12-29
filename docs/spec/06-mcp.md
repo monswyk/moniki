@@ -43,6 +43,7 @@
 | Diagrams | list_diagrams, get_diagram, create_diagram, update_diagram, validate_diagram |
 | Attachments | upload_attachment, list_attachments, get_attachment |
 | Vaults (card V4, spec 13) | list_vaults, vault_list, vault_read, vault_write, vault_edit, vault_append, vault_mkdir, vault_move, vault_delete, vault_restore, vault_purge, vault_search, vault_backlinks, vault_history, vault_read_version, vault_set_role, vault_protect |
+| Vault archive (card V5, spec 13) | vault_import_check, vault_import, vault_import_status, vault_export |
 | Comments | add_comment, add_inline_comment, list_comments, resolve_comment |
 | Versions | restore_version, publish_page, unpublish_page |
 | Trash | delete, restore, purge |

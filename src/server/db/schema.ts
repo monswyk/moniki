@@ -426,6 +426,21 @@ export interface VaultLinksTable extends CommonColumns {
   anchor: Nullable<string>;
 }
 
+/** Background vault import job (card V5): status, stage, progress counters
+ * and the written-path report as JSON text. */
+export interface VaultImportJobsTable extends CommonColumns {
+  /** Target vault; null only in the first moments of a new-vault import. */
+  vault_id: Nullable<string>;
+  /** Job lifecycle state: queued/running/succeeded/failed. */
+  status: string;
+  /** Current phase within a running job (unpacking/importing/finalizing). */
+  stage: string;
+  /** Failure message; null while healthy. */
+  log: Nullable<string>;
+  /** JSON text: counters plus the written-path report (card V5 task 5). */
+  counts_json: Nullable<string>;
+}
+
 /**
  * Kysely table map for the whole application.
  *
@@ -465,4 +480,5 @@ export interface Database {
   vault_nodes: VaultNodesTable;
   vault_file_versions: VaultFileVersionsTable;
   vault_links: VaultLinksTable;
+  vault_import_jobs: VaultImportJobsTable;
 }

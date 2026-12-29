@@ -42,6 +42,27 @@ export interface ZipArchiveEntry {
   uncompressedSize: number;
   /** Offset of the local file header inside the file. */
   localHeaderOffset: number;
+  /** Entry timestamp as epoch milliseconds decoded from the MS-DOS date/time
+   * fields (UTC); null when the stamp is missing or not a real date
+   * (card V5: imports take the archive's file dates where available). */
+  mtimeMs: number | null;
+}
+
+/** Decodes MS-DOS date/time fields (as written by zip-writer's dosDateTime)
+ * back to epoch milliseconds; returns null for stamps that are not a real
+ * date (DOS month/day are 1-based; the epoch starts in 1980). */
+function dosToEpochMs(date: number, time: number): number | null {
+  const year = ((date >>> 9) & 0x7f) + 1980;
+  const month = (date >>> 5) & 0x0f;
+  const day = date & 0x1f;
+  const hour = time >>> 11;
+  const minute = (time >>> 5) & 0x3f;
+  const second = (time & 0x1f) * 2;
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 61) {
+    return null;
+  }
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second);
+  return Number.isNaN(ms) ? null : ms;
 }
 
 export interface ZipArchive {
@@ -155,12 +176,16 @@ function applyZip64Extra(
   }
 }
 
-/** Reads the central directory: one record per stored file. */
+/** Reads the central directory: one record per stored file. Directory
+ * entries (`name/`) are corruption for restore (BR1 never writes them) but
+ * structure for a vault import, so `allowDirectoryEntries` opts them in
+ * (card V5); they still never get streamed. */
 async function readCentralDirectory(
   handle: Awaited<ReturnType<typeof open>>,
   directoryOffset: number,
   directorySize: number,
   entryCount: number,
+  allowDirectoryEntries: boolean,
 ): Promise<Map<string, ZipArchiveEntry>> {
   const directory = Buffer.alloc(directorySize);
   await handle.read(directory, 0, directorySize, directoryOffset);
@@ -173,6 +198,8 @@ async function readCentralDirectory(
     }
     const flags = directory.readUInt16LE(cursor + 8);
     const method = directory.readUInt16LE(cursor + 10);
+    const dosTime = directory.readUInt16LE(cursor + 12);
+    const dosDate = directory.readUInt16LE(cursor + 14);
     const crc = directory.readUInt32LE(cursor + 16);
     const compressedSize = directory.readUInt32LE(cursor + 20);
     const uncompressedSize = directory.readUInt32LE(cursor + 24);
@@ -200,6 +227,7 @@ async function readCentralDirectory(
       compressedSize,
       uncompressedSize,
       localHeaderOffset,
+      mtimeMs: dosToEpochMs(dosDate, dosTime),
     };
     applyZip64Extra(
       extra,
@@ -214,7 +242,7 @@ async function readCentralDirectory(
     if (isUnsafeEntryName(name)) {
       throw new Error(`zip entry "${name}" has an unsafe path`);
     }
-    if (isDirectoryEntry(entry)) {
+    if (isDirectoryEntry(entry) && !allowDirectoryEntries) {
       throw new Error(`zip entry "${name}" is a directory entry`);
     }
     if (entry.method !== METHOD_STORE && entry.method !== METHOD_DEFLATE) {
@@ -233,8 +261,13 @@ async function readCentralDirectory(
 }
 
 /** Opens the archive and reads its directory. Throws on anything that is not
- * a readable single-zip-archive (spec 11 section 7 point 2). */
-export async function openZipArchive(filePath: string): Promise<ZipArchive> {
+ * a readable single-zip-archive (spec 11 section 7 point 2).
+ * `allowDirectoryEntries` keeps `name/` entries in the map (card V5: a vault
+ * import reads them as folder structure); restore leaves it off. */
+export async function openZipArchive(
+  filePath: string,
+  options: { allowDirectoryEntries?: boolean } = {},
+): Promise<ZipArchive> {
   const handle = await open(filePath, 'r');
   try {
     const { size } = await handle.stat();
@@ -245,7 +278,13 @@ export async function openZipArchive(filePath: string): Promise<ZipArchive> {
     if (directoryOffset + directorySize > size) {
       throw new Error('zip central directory points past the end of the file');
     }
-    const entries = await readCentralDirectory(handle, directoryOffset, directorySize, entryCount);
+    const entries = await readCentralDirectory(
+      handle,
+      directoryOffset,
+      directorySize,
+      entryCount,
+      options.allowDirectoryEntries === true,
+    );
     return { filePath, entries };
   } finally {
     await handle.close();

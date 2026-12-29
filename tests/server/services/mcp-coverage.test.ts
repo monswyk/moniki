@@ -127,7 +127,7 @@ describe('MCP coverage', () => {
 
   it('every multipart service is callable over MCP via base64 or an adapter (card D3 point 4)', () => {
     const multipart = services.filter((service) => service.http?.multipart === true);
-    expect(multipart.length).toBe(5); // attachments.upload, fonts.upload, backup.validate_restore, speech.transcribe, vaults.upload_attachment
+    expect(multipart.length).toBe(7); // attachments.upload, fonts.upload, backup.validate_restore, speech.transcribe, vaults.upload_attachment, vaults.import_check, vaults.import
     for (const service of multipart) {
       if (service.mcp === false) {
         // Card D9: speech.transcribe is multipart but deliberately not
@@ -227,5 +227,45 @@ describe('MCP coverage', () => {
     for (const service of services.filter((s) => s.name.startsWith('vaults.agent_'))) {
       expect(service.http, service.name).toBeUndefined();
     }
+  });
+
+  it('exposes the V5 vault archive tools with the D3 file form (card V5)', () => {
+    const byName = new Map(tools.map((tool) => [tool.name, tool]));
+    for (const name of [
+      'vault_import_check',
+      'vault_import',
+      'vault_import_status',
+      'vault_export',
+    ]) {
+      expect(byName.has(name), name).toBe(true);
+    }
+    // The uploads use the D3 file-input form (dataBase64 or backupFile).
+    for (const name of ['vault_import_check', 'vault_import']) {
+      const props = byName.get(name)!.inputSchema as {
+        properties?: Record<string, Record<string, unknown>>;
+        required?: string[];
+      };
+      expect(props.properties?.file, name).toBeDefined();
+      expect(props.required, name).toContain('file');
+    }
+    expect(byName.get('vault_import_check')!.annotations.readOnlyHint).toBe(true);
+    expect(byName.get('vault_import_check')!.annotations.destructiveHint).toBe(false);
+    expect(byName.get('vault_import_status')!.annotations.readOnlyHint).toBe(true);
+    for (const name of ['vault_import', 'vault_export']) {
+      expect(byName.get(name)!.annotations.readOnlyHint, name).toBe(false);
+      expect(byName.get(name)!.annotations.destructiveHint, name).toBe(false);
+    }
+    // The upload services are multipart REST services callable over MCP.
+    const multipart = services.filter(
+      (s) => s.http !== undefined && 'multipart' in s.http && s.http.multipart === true,
+    );
+    const callable = multipart.filter(
+      (s) => s.mcp !== false && mcpFileInputAdapters[s.name] !== undefined,
+    );
+    expect(callable.map((s) => s.name).sort()).toEqual([
+      'backup.validate_restore',
+      'vaults.import',
+      'vaults.import_check',
+    ]);
   });
 });

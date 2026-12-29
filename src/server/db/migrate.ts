@@ -13,6 +13,7 @@ import { migration as userLocaleNullableMigration } from './migrations/0009_user
 import { migration as apiTokenAccessMigration } from './migrations/0010_api_token_access.js';
 import { migration as spaceRenameMigration } from './migrations/0011_space_rename.js';
 import { migration as vaultsMigration } from './migrations/0012_vaults.js';
+import { migration as vaultImportJobsMigration } from './migrations/0013_vault_import_jobs.js';
 import type { Database } from './schema.js';
 
 /** Minimal logger surface used while migrating (pino satisfies it). */
@@ -50,6 +51,7 @@ const MIGRATIONS: ReadonlyArray<{ name: string; migration: Migration }> = [
   { name: '0010_api_token_access', migration: apiTokenAccessMigration },
   { name: '0011_space_rename', migration: spaceRenameMigration },
   { name: '0012_vaults', migration: vaultsMigration },
+  { name: '0013_vault_import_jobs', migration: vaultImportJobsMigration },
 ];
 
 /** Rethrows failures as `migration "<name>" failed: …`, preserving the cause. */
