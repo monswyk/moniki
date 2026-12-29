@@ -6,6 +6,7 @@ import { createAuthContextBuilder } from './auth/context.js';
 import { startSessionCleanup } from './auth/sessions.js';
 import { registerCollab, type CollabOptions } from './collab/server.js';
 import { startImportJobSweeper } from './services/vaults/archive-import.js';
+import { startRestoreJobSweeper } from './services/backup/restore.js';
 import type { AppConfig } from './config.js';
 import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
@@ -146,6 +147,20 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   const stopImportSweeper = startImportJobSweeper(database.db, config, app.log);
   app.addHook('onClose', async () => {
     await stopImportSweeper();
+  });
+
+  // Closing restore jobs whose process died (card t_5177f35c, same class as
+  // above: the dead `running` row would hold the instance's single restore
+  // slot forever through `restore_jobs_single_active`). Deliberately a
+  // SEPARATE timer, not one merged housekeeping tick (the card left this
+  // open): each service module owns its sweep and its in-flight guard, vaults
+  // and backup never import each other's service layer, and a shared tick
+  // would couple two unrelated lifecycles — a hung import sweep would then
+  // also stall the restore sweep — for no measurable cost (two unref'd
+  // 15-min intervals).
+  const stopRestoreSweeper = startRestoreJobSweeper(database.db, app.log);
+  app.addHook('onClose', async () => {
+    await stopRestoreSweeper();
   });
 
   app.get('/healthz', async () => {

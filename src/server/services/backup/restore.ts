@@ -20,7 +20,9 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { z } from 'zod';
+import type { Kysely } from 'kysely';
 
+import type { CleanupLogger } from '../../auth/sessions.js';
 import { writeBackupArchiveFile } from '../../backup/archive.js';
 import { backupFileName, SCOPE_TYPES, type BackupManifest } from '../../backup/format.js';
 import {
@@ -46,6 +48,7 @@ import {
   type StagedRestoreUpload,
 } from '../../backup/restore.js';
 import { resolveBackupScope, type ResolvedBackupScope } from '../../backup/scope.js';
+import type { Database } from '../../db/schema.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import { effectiveRole } from '../../permissions/engine.js';
 import { defineService, type AnyServiceDefinition, type ServiceContext } from '../define.js';
@@ -333,6 +336,157 @@ function ctxNowMs(): number {
   return Date.now();
 }
 
+// ---------------------------------------------------------------------------
+// Stale jobs (card t_5177f35c — the same class closed for import jobs in
+// card t_5c00f818 by `sweepStaleImportJobs`)
+// ---------------------------------------------------------------------------
+
+/**
+ * A live restore refreshes `updated_at` through `setJob` — but only at stage
+ * boundaries, unlike the import job whose per-entry `setJob` ticks with every
+ * file. The longest quiet stretch a live restore can therefore produce is one
+ * whole stage: `backing_up` streams a full pre-restore export of the target
+ * and `replacing` stages every attachment of the archive and runs the
+ * replacement transaction, both bounded only by MONIKI_RESTORE_MAX_MB (2 GB
+ * by default). The threshold must stay a comfortable multiple of the
+ * worst-case stage: the card left its direction open, and coarser heartbeats
+ * make the conservative direction LONGER than the import's 1 h, not shorter —
+ * closing a LIVE row would free the `restore_jobs_single_active` slot while a
+ * restore is still mutating data and invite a second concurrent restore,
+ * which is far worse than waiting. 4 h sits an order of magnitude above what
+ * a capped archive needs even on slow disks, yet still frees the instance's
+ * restore within the working day after a process died, instead of leaving it
+ * blocked until someone edits the database by hand.
+ *
+ * The threshold is measured against the WALL-CLOCK heartbeat `setJob` writes
+ * (`Date.now()` — the job runner lives outside any request), never against a
+ * request context's `now()`, which tests freeze.
+ */
+export const RESTORE_JOB_STALE_MS = 4 * 60 * 60_000;
+
+/** Period of the background sweeper started in app.ts (the import sweeper's
+ * 15-min posture). */
+export const RESTORE_JOB_SWEEP_INTERVAL_MS = 15 * 60_000;
+
+/**
+ * Closes restore jobs whose process died (card t_5177f35c): a `queued`/
+ * `running` row holds the instance's single restore slot forever through the
+ * partial unique index `restore_jobs_single_active`, so every later restore
+ * answers `restore_busy` and every polling client waits in vain. The row is
+ * not deleted — it is closed terminal `failed` (stage `aborted`) with an
+ * abort log, the same shape `runJob`'s crash path writes, so readers see a
+ * terminal answer. `counts_json` stays as it is: a restore publishes counts
+ * only with its success, so a dead job has none to preserve. The job's staged
+ * upload cannot be removed from here — the row carries no upload id — and it
+ * does not block anything; those bytes expire through `sweepRestoreStaging`
+ * (24 h) like every other abandoned upload.
+ *
+ * Housekeeping posture (the import sweep, the session cleanup): never fails
+ * the caller, returns the number of closed jobs. A `tenantId` keeps the sweep
+ * inside that tenant with an explicit `tenant_id` filter (rule g); the busy
+ * path and the periodic timer pass null and sweep instance-wide — the busy
+ * gate is instance-wide by spec (spec 11 section 7: one restore per
+ * instance), and the blocking row may belong to any tenant or to none at all
+ * (instance-scope restores carry `tenant_id` NULL).
+ *
+ * The closing UPDATE re-checks status AND the heartbeat predicate (V5 review
+ * note): a row that resumed its heartbeat between SELECT and UPDATE is a live
+ * row and stays untouched.
+ */
+export async function sweepStaleRestoreJobs(
+  db: Kysely<Database>,
+  nowMs: number,
+  tenantId: string | null = null,
+): Promise<number> {
+  try {
+    let found = db
+      .selectFrom('restore_jobs')
+      .select('id')
+      .where('status', 'in', ['queued', 'running'])
+      .where('updated_at', '<', nowMs - RESTORE_JOB_STALE_MS);
+    if (tenantId !== null) {
+      found = found.where('tenant_id', '=', tenantId);
+    }
+    const stale = await found.execute();
+    let closed = 0;
+    for (const job of stale) {
+      let closing = db
+        .updateTable('restore_jobs')
+        .set({
+          status: 'failed',
+          stage: 'aborted',
+          log:
+            `interrupted: no restore heartbeat for over ` +
+            `${Math.round(RESTORE_JOB_STALE_MS / 60_000)} min — the process died before the job ` +
+            'reached a terminal stage; if a pre-restore backup was written it is kept',
+          updated_at: nowMs,
+        })
+        .where('id', '=', job.id)
+        .where('status', 'in', ['queued', 'running'])
+        .where('updated_at', '<', nowMs - RESTORE_JOB_STALE_MS);
+      if (tenantId !== null) {
+        closing = closing.where('tenant_id', '=', tenantId);
+      }
+      const outcome = await closing.execute();
+      // Dialect note: Postgres answers an UPDATE with a plain row count,
+      // SQLite/MySQL with UpdateResult(s) — count both shapes (Kysely types
+      // this handle dialect-agnostically as UpdateResult[]).
+      closed += Array.isArray(outcome)
+        ? Number(outcome[0]?.numUpdatedRows ?? 0)
+        : Number(outcome) || 0;
+    }
+    return closed;
+  } catch {
+    // Housekeeping must never break the caller — the next sweep retries.
+    return 0;
+  }
+}
+
+export interface RestoreJobSweepOptions {
+  intervalMs?: number;
+}
+
+/**
+ * Periodic stale-restore-job sweeper, started from app.ts exactly like
+ * `startSessionCleanup` and `startImportJobSweeper`: unref'd interval,
+ * in-flight guard, and a stop function for `onClose` so the timer ends before
+ * the pool closes. Its cross-tenant reach over the raw pool is the
+ * session-cleanup precedent; `sweepStaleRestoreJobs` documents why this
+ * sweep is instance-wide by design.
+ */
+export function startRestoreJobSweeper(
+  db: Kysely<Database>,
+  log: CleanupLogger,
+  options: RestoreJobSweepOptions = {},
+): () => Promise<void> {
+  const intervalMs = options.intervalMs ?? RESTORE_JOB_SWEEP_INTERVAL_MS;
+  let stopped = false;
+  let inFlight: Promise<void> | null = null;
+  const timer = setInterval(() => {
+    if (stopped || inFlight !== null) {
+      return;
+    }
+    inFlight = sweepStaleRestoreJobs(db, Date.now())
+      .then((closed) => {
+        if (closed > 0) {
+          log.info(`Closed ${closed} stale restore job(s).`);
+        }
+      })
+      .catch((err: unknown) => {
+        log.error(err, 'restore job sweep failed');
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+  }, intervalMs);
+  timer.unref();
+  return async () => {
+    stopped = true;
+    clearInterval(timer);
+    await inFlight;
+  };
+}
+
 /** Everything the background job needs, captured from the request. */
 interface RestoreJobRun {
   jobId: string;
@@ -494,6 +648,9 @@ export const backupRestoreService = defineService({
     }
     // Only one restore per instance at a time (spec 11 section 7).
     if (runningJobs.size > 0) {
+      // A job of THIS process is live — no sweep here: during a long stage
+      // its own heartbeat may legitimately predate the threshold, and the DB
+      // row mirrors the in-flight job anyway.
       throw new RestoreBusyError();
     }
     const active = await ctx.db
@@ -502,7 +659,23 @@ export const backupRestoreService = defineService({
       .where('status', 'in', ['queued', 'running'])
       .executeTakeFirst();
     if (active !== undefined) {
-      throw new RestoreBusyError();
+      // Opportunistic housekeeping (card t_5177f35c, the `vaults.import`
+      // posture): a row whose process died would hold this slot forever, so
+      // stale heartbeats are closed first, best-effort — instance-wide like
+      // the gate itself (`sweepStaleRestoreJobs`) — and only then is the slot
+      // read again. A live row (fresh heartbeat, e.g. a restore started
+      // through another worker process) keeps the slot and the answer stays
+      // `restore_busy`. The sweep measures against the wall-clock heartbeat,
+      // not `ctx.now()` (the job runner writes that column, not the request).
+      await sweepStaleRestoreJobs(ctx.db, Date.now());
+      const stillActive = await ctx.db
+        .selectFrom('restore_jobs')
+        .select('id')
+        .where('status', 'in', ['queued', 'running'])
+        .executeTakeFirst();
+      if (stillActive !== undefined) {
+        throw new RestoreBusyError();
+      }
     }
     const jobId = randomUUID();
     try {
