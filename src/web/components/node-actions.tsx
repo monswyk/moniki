@@ -308,11 +308,14 @@ export function childCreateRequests(
 export function RenameField({
   initial,
   pending,
+  error = null,
   onCommit,
   onCancel,
 }: {
   initial: string;
   pending: boolean;
+  /** A refused name shows its reason at the field (card V7, spec 10 §2). */
+  error?: string | null;
   onCommit: (title: string) => void;
   onCancel: () => void;
 }) {
@@ -338,34 +341,37 @@ export function RenameField({
   };
 
   return (
-    <input
-      ref={ref}
-      type="text"
-      className="rename-input"
-      value={value}
-      disabled={pending}
-      aria-label={t('common:rename')}
-      onChange={(event) => setValue(event.target.value)}
-      onBlur={() => {
-        // An empty field on blur abandons the edit; text on blur saves.
-        if (value.trim() === '') {
-          onCancel();
-        } else {
-          commit();
-        }
-      }}
-      onKeyDown={(event) => {
-        // Keep the editor out of the tree navigation and the Alt+arrow moves.
-        event.stopPropagation();
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          commit();
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-          onCancel();
-        }
-      }}
-    />
+    <>
+      <input
+        ref={ref}
+        type="text"
+        className="rename-input"
+        value={value}
+        disabled={pending}
+        aria-label={t('common:rename')}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          // An empty field on blur abandons the edit; text on blur saves.
+          if (value.trim() === '') {
+            onCancel();
+          } else {
+            commit();
+          }
+        }}
+        onKeyDown={(event) => {
+          // Keep the editor out of the tree navigation and the Alt+arrow moves.
+          event.stopPropagation();
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            onCancel();
+          }
+        }}
+      />
+      {error !== null && <p className="tree-create-error">{error}</p>}
+    </>
   );
 }
 

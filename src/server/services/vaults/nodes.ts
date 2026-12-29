@@ -622,10 +622,17 @@ export const vaultsMoveNodeService = defineService({
   description:
     'Moves a folder or file to another folder (null moves to the vault root). ' +
     'Needs editor; a move touches both the source chain and the destination ' +
-    'chain, so a protected folder on either side is admin-only. Links pointing ' +
-    'at the node are rewritten: only their target text changes, and files the ' +
-    'actor may not write are listed untouched (spec 13 §7, card V3b).',
-  input: z.object({ id: idSchema, nodeId: idSchema, targetParentId: parentIdSchema }),
+    'chain, so a protected folder on either side is admin-only. An optional ' +
+    'targetVaultId moves the whole subtree into another vault (card V7) — the ' +
+    'actor then needs write access in both. Links pointing at the node are ' +
+    'rewritten: only their target text changes, and files the actor may not ' +
+    'write are listed untouched (spec 13 §7, card V3b).',
+  input: z.object({
+    id: idSchema,
+    nodeId: idSchema,
+    targetParentId: parentIdSchema,
+    targetVaultId: idSchema.optional(),
+  }),
   output: nodeResultSchema.extend({
     linksUpdated: z.array(linkFileSchema),
     linksSkipped: z.array(linkFileSchema),
@@ -637,7 +644,7 @@ export const vaultsMoveNodeService = defineService({
   http: { method: 'POST', path: '/api/vaults/:id/nodes/:nodeId/move' },
   mcp: false,
   mcpReason: 'path-based twin exposed as MCP tool vault_move',
-  handler: async (ctx, { id, nodeId, targetParentId }) => {
+  handler: async (ctx, { id, nodeId, targetParentId, targetVaultId }) => {
     const { tenantId } = requireTenantContext(ctx, 'Vaults');
     await requireVaultsEnabled(ctx, tenantId);
     const db0 = scoped(ctx.db, tenantId);
@@ -649,13 +656,24 @@ export const vaultsMoveNodeService = defineService({
     if (node === undefined) {
       throw new NotFoundError();
     }
+    // Card V7: an optional targetVaultId names the destination vault; the
+    // move stays inside the source vault when it is absent or identical.
+    const dest =
+      targetVaultId === undefined || targetVaultId === vault.id
+        ? vault
+        : await liveVaultRow(db0, targetVaultId);
+    if (dest === undefined) {
+      throw new NotFoundError('Destination vault not found');
+    }
+    const crossVault = dest.id !== vault.id;
     // A move is a write on BOTH chains: removing a node from a protected
     // subtree writes in that zone just as writing into it does, and moving
     // the protected folder itself is a write in the zone too (spec 13 §6
     // covers the folder and its whole subtree). Check the source chain
-    // including the node itself in addition to the target chain.
+    // including the node itself in addition to the target chain — which
+    // lives in the destination vault for a cross-vault move (card V7).
     await requireVaultWrite(ctx, tenantId, vault.id, node.id);
-    await requireVaultWrite(ctx, tenantId, vault.id, targetParentId);
+    await requireVaultWrite(ctx, tenantId, dest.id, targetParentId);
     const role = await requireVaultRole(ctx, vault.id, 'editor');
     return ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
@@ -663,7 +681,7 @@ export const vaultsMoveNodeService = defineService({
         if (targetParentId === node.id) {
           throw new InvalidMoveTargetError('A node cannot be moved into itself');
         }
-        const chain = await ancestorIds(db, vault.id, targetParentId);
+        const chain = await ancestorIds(db, dest.id, targetParentId);
         if (chain === null) {
           throw new NotFoundError('Target folder not found');
         }
@@ -672,12 +690,14 @@ export const vaultsMoveNodeService = defineService({
         }
       }
       await assertNotProtectedWrite(ctx, db, vault.id, node.id);
-      await assertNotProtectedWrite(ctx, db, vault.id, targetParentId);
-      const prefix = await folderPrefix(db, vault.id, targetParentId);
+      await assertNotProtectedWrite(ctx, db, dest.id, targetParentId);
+      const prefix = await folderPrefix(db, dest.id, targetParentId);
       if (prefix === null) {
         throw new NotFoundError('Target folder not found');
       }
       const targetPath = prefix === '' ? node.name : `${prefix}${node.name}`;
+      // The subtree still carries the SOURCE vault id while the resulting
+      // path is measured — the relocation below is what moves it over.
       const deepest = await maxSubtreePathLength(db, vault.id, node.id, targetPath);
       if (deepest > MAX_NODE_PATH_CHARS) {
         throw new ValidationError([
@@ -687,20 +707,43 @@ export const vaultsMoveNodeService = defineService({
           },
         ]);
       }
-      const clash = await siblingByName(db, vault.id, targetParentId, nameKeyOf(node.name));
+      const clash = await siblingByName(db, dest.id, targetParentId, nameKeyOf(node.name));
       if (clash !== undefined && clash.id !== node.id) {
         throw new NameTakenError();
       }
       const now = ctx.now().getTime();
-      const position = await siblingPosition(db, vault.id, targetParentId);
+      const position = await siblingPosition(db, dest.id, targetParentId);
+      // Read the subtree BEFORE any relocation: the walk keys on the source
+      // vault id, which the cross-vault update below replaces (card V7).
+      const affected = await subtreeIds(db, vault.id, node.id);
+      if (crossVault) {
+        await db
+          .updateTable('vault_nodes')
+          .set({ vault_id: dest.id })
+          .where('id', 'in', [...affected])
+          .execute();
+      }
       await db
         .updateTable('vault_nodes')
         .set({ parent_id: targetParentId, position, updated_at: now, updated_by: ctx.user!.id })
         .where('id', '=', node.id)
         .execute();
+      if (crossVault) {
+        // Vault-wide links (spec 13 §7): after a cross-vault move no [[...]]
+        // target text can survive on either side — references left in the
+        // source vault and references carried into the destination are simply
+        // no longer resolvable there. Re-resolve both vaults so dangling
+        // references are marked broken instead of rewritten across vaults.
+        await reresolveVaultLinks(db, vault.id);
+        await reresolveVaultLinks(db, dest.id);
+        return {
+          ...nodeSummary(node, targetPath, now),
+          linksUpdated: [],
+          linksSkipped: [],
+        };
+      }
       // spec 13 §7: links pointing at the moved node (or its subtree)
       // follow through the V2 library, only their target text changing
-      const affected = await subtreeIds(db, vault.id, node.id);
       const links = await applyLinkUpdates(ctx, db, vault.id, affected, role, now);
       return {
         ...nodeSummary(node, targetPath, now),

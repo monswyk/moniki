@@ -12,6 +12,11 @@ export const STORAGE_KEYS = {
   // Spec 10 §1: expand state of the whole-structure tree. Fresh key — the
   // retired 'moniki:tree:expanded' stored the per-section re-rooted state.
   treeExpanded: 'moniki:nav-tree:expanded',
+  // Card V7: collapse state of the two tree areas ("Spaces" / "Vaults").
+  // Separate keys — two components own them, one shared JSON object would
+  // let each write clobber the other's flag.
+  treeAreaSpaces: 'moniki:nav-tree:area-spaces',
+  treeAreaVaults: 'moniki:nav-tree:area-vaults',
   viewMode: 'moniki:overview:view-mode',
 } as const;
 

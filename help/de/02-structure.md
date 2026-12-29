@@ -6,6 +6,10 @@ Moniki ordnet Inhalte in festen Ebenen: Mandant, Space, Projekt, Buch, Kapitel, 
 
 Spaces halten das Wiki für Menschen. Vaults (falls aktiviert) halten die Dateien für KI-Agenten.
 
+## Die Bereiche SPACES und VAULTS
+
+Wenn Vaults für den Tenant aktiviert sind, teilt sich der Baum in zwei einklappbare Bereiche mit einer Linie dazwischen: oben SPACES, darunter VAULTS. Die Bereichsnamen bleiben in jeder Sprache englisch. Jeder Bereichskopf hat ein `+`: neuer Space bzw. (für Tenant-Admins) neuer Vault. Ohne Vaults sieht der Baum genau aus wie vorher. In Vaults stehen Ordner über den Dateien, beide nach Name sortiert; Markdown-Dateien erscheinen ohne Endung `.md`. Ein Klick auf eine Vault-Datei öffnet sie schreibgeschützt; Bilder öffnen in einem Betrachter, andere Anhänge laden sich herunter.
+
 ## Der Navigationsbaum
 
 Der Baum ist auf jeder Seite Deines Mandanten sichtbar. Zeilen klappen auf und zu, und der Baum merkt sich, was Du geöffnet hattest. Die aktuelle Zeile ist hervorgehoben und wird sichtbar scrollt.

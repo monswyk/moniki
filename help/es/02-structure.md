@@ -6,6 +6,10 @@ Moniki estructura el contenido en niveles fijos: tenant, space, proyecto, libro,
 
 Los spaces contienen la wiki humana. Los vaults (si están activados) contienen los archivos para los agentes de IA.
 
+## Las áreas SPACES y VAULTS
+
+Cuando los vaults están activados para el tenant, el árbol se divide en dos áreas plegables con una línea entre ellas: SPACES arriba, VAULTS debajo. Los nombres de las áreas se mantienen en inglés en todos los idiomas. Cada cabecera de área tiene un `+`: nuevo space o, para los administradores del tenant, nuevo vault. Sin vaults, el árbol se ve exactamente como antes. En los vaults, las carpetas van sobre los archivos y ambos se ordenan por nombre; los archivos Markdown se muestran sin la extensión `.md`. Un clic en un archivo del vault lo abre en modo solo lectura; las imágenes se abren en un visor y los demás anexos se descargan.
+
 ## El árbol de navegación
 
 El árbol está visible en cada página de tu tenant. Las filas se despliegan y recogen, y el árbol recuerda qué tenías abierto. La fila actual está resaltada y se desplaza a la vista.

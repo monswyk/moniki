@@ -56,6 +56,8 @@ import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import { IconChevron, IconMore, IconPlus, TypeIcon, typeLabel } from './icons';
 import { useAuthMe } from '../auth';
+import { useVaults, useVaultsEnabled } from '../api/vaults';
+import { VaultTree } from './VaultTree';
 import { ContextMenu } from './context-menu';
 import {
   canRenameNode,
@@ -196,6 +198,12 @@ function pathMatch(pathname: string, tenantKey: string) {
   if (space !== null && space[1] !== undefined) {
     return { section: 'space' as const, spaceSeg: space[1] };
   }
+  // Card V7: `/v/<vault id>/<node id>` is built from ids alone, so the
+  // segments ARE the vault tree keys — no key resolution step.
+  const vaultNode = /^\/v\/([^/]+)\/([^/]+)$/.exec(rest);
+  if (vaultNode !== null && vaultNode[1] !== undefined && vaultNode[2] !== undefined) {
+    return { section: 'vault' as const, vaultSeg: vaultNode[1], id: vaultNode[2] };
+  }
   if (rest === '') {
     return { section: 'tenant' as const };
   }
@@ -302,6 +310,46 @@ export function NavTree() {
   const toast = useToast();
   const me = useAuthMe();
   const tenantAdmin = me.data?.tenant?.role === 'admin';
+
+  // Card V7: the vaults area appears only when the tenant actually has
+  // vaults to show. The switch itself is read from `tenantSettings.get`
+  // (every member may read it, it never 403s): while it is off the tree
+  // makes no `/api/vaults` request at all and looks exactly like before —
+  // "NAVIGATION" header, no divider. A tenant admin sees the area even while
+  // the list is empty, because their "+" inside it creates the first vault.
+  const vaultsEnabled = useVaultsEnabled().data?.settings.vaultsEnabled === true;
+  const vaultsQuery = useVaults(vaultsEnabled);
+  const showVaultArea =
+    vaultsEnabled &&
+    vaultsQuery.data !== undefined &&
+    (vaultsQuery.data.vaults.length > 0 || tenantAdmin);
+  const vaultMatch = match !== null && match.section === 'vault' ? match : null;
+
+  // Both areas collapse per user in the browser (spec 10 §1, card V7); the
+  // spaces flag lives here, the vaults flag inside VaultTree.
+  const [spacesCollapsed, setSpacesCollapsed] = useState<boolean>(
+    () => readItem(STORAGE_KEYS.treeAreaSpaces) === '1',
+  );
+  useEffect(() => {
+    // A route pointing into the spaces re-opens their area (the current
+    // path opens automatically, and the area is part of that path).
+    if (match !== null && match.section !== 'vault') {
+      setSpacesCollapsed(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the effect
+    // fires on navigation; `match` re-derives from the same pathname.
+  }, [location.pathname]);
+  const toggleAreaSpaces = () => {
+    setSpacesCollapsed((prev) => {
+      const next = !prev;
+      try {
+        writeItem(STORAGE_KEYS.treeAreaSpaces, next ? '1' : '0');
+      } catch {
+        // Private-mode storage failures are never worth crashing the tree.
+      }
+      return next;
+    });
+  };
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   useEffect(
@@ -782,84 +830,127 @@ export function NavTree() {
 
   return (
     <div className="nav-tree" ref={treeRef} onKeyDown={onKeyDown}>
-      <div className="tree-header">
-        <span className="tree-header__title">{t('tree:title')}</span>
-        {tenantAdmin && (
+      {showVaultArea ? (
+        <div className="tree-header tree-area-header">
           <button
             type="button"
-            className="tree-add tree-add--visible"
-            aria-label={t('tree:newSpace')}
-            onClick={() => startCreate({ kind: 'space' }, null)}
+            className="tree-area-toggle"
+            aria-expanded={!spacesCollapsed}
+            onClick={toggleAreaSpaces}
           >
-            <IconPlus />
+            <IconChevron />
+            <span className="tree-header__title">{t('tree:areaSpaces')}</span>
           </button>
-        )}
-      </div>
-      {root.isPending ? (
-        <p className="tree-status" data-testid="tree-status">
-          {t('tree:loading')}
-        </p>
-      ) : root.isError ? (
-        <p className="tree-status" data-testid="tree-status">
-          {t('tree:error')}{' '}
-          <button type="button" className="btn btn--icon" onClick={() => void root.refetch()}>
-            {t('tree:retry')}
-          </button>
-        </p>
-      ) : root.data !== undefined && rootKids.length === 0 && actions.draft === null ? (
-        <p className="tree-status" data-testid="tree-status">
-          {t('tree:empty')}
-        </p>
+          {tenantAdmin && (
+            <button
+              type="button"
+              className="tree-add tree-add--visible"
+              aria-label={t('tree:newSpace')}
+              onClick={() => startCreate({ kind: 'space' }, null)}
+            >
+              <IconPlus />
+            </button>
+          )}
+        </div>
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={pointerWithin}
-          onDragStart={handleDragStart}
-          onDragMove={handleDragMove}
-          // `over` resolves one render after the move event that caused it;
-          // onDragOver carries the final row/zone so the indicator and the
-          // hover-expand timer react to every combination, not just moves.
-          onDragOver={handleDragMove}
-          onDragEnd={endDrag}
-          onDragCancel={() => {
-            clearHoverExpand();
-            setDropHint(null);
-            setDragView(null);
-          }}
-        >
-          <SortableContext
-            items={rootKids.map((node) => nodeKey(node))}
-            strategy={verticalListSortingStrategy}
-          >
-            <ul className="tree" role="tree" aria-label={t('tree:title')}>
-              {rootKids.map((node) => (
-                <TreeRow
-                  key={node.id}
-                  node={node}
-                  depth={1}
-                  trail={EMPTY_TRAIL}
-                  actions={actions}
-                  parent={null}
-                  grandparent={null}
-                  ancestorIds={EMPTY_ANCESTORS}
-                  siblings={rootKids}
-                />
-              ))}
-              {actions.draft !== null && actions.draft.parentId === null && (
-                <DraftRow key={`draft-${actions.draft.seq}`} draft={actions.draft} depth={1} />
-              )}
-            </ul>
-          </SortableContext>
-          <DragOverlay dropAnimation={null}>
-            {dragView === null ? null : (
-              <div className="tree-row drag-overlay">
-                {/* Spec 10 §3: the preview shows the node's type icon + label. */}
-                <TypeIcon type={dragView.active.node.type} />
-                <span className="tree-title">{dragView.active.node.title}</span>
-              </div>
-            )}
-          </DragOverlay>
-        </DndContext>
+        <div className="tree-header">
+          <span className="tree-header__title">{t('tree:title')}</span>
+          {tenantAdmin && (
+            <button
+              type="button"
+              className="tree-add tree-add--visible"
+              aria-label={t('tree:newSpace')}
+              onClick={() => startCreate({ kind: 'space' }, null)}
+            >
+              <IconPlus />
+            </button>
+          )}
+        </div>
+      )}
+      {(!showVaultArea || !spacesCollapsed) && (
+        <>
+          {root.isPending ? (
+            <p className="tree-status" data-testid="tree-status">
+              {t('tree:loading')}
+            </p>
+          ) : root.isError ? (
+            <p className="tree-status" data-testid="tree-status">
+              {t('tree:error')}{' '}
+              <button type="button" className="btn btn--icon" onClick={() => void root.refetch()}>
+                {t('tree:retry')}
+              </button>
+            </p>
+          ) : root.data !== undefined && rootKids.length === 0 && actions.draft === null ? (
+            <p className="tree-status" data-testid="tree-status">
+              {t('tree:empty')}
+            </p>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={pointerWithin}
+              onDragStart={handleDragStart}
+              onDragMove={handleDragMove}
+              // `over` resolves one render after the move event that caused
+              // it; onDragOver carries the final row/zone so the indicator
+              // and the hover-expand timer react to every combination.
+              onDragOver={handleDragMove}
+              onDragEnd={endDrag}
+              onDragCancel={() => {
+                clearHoverExpand();
+                setDropHint(null);
+                setDragView(null);
+              }}
+            >
+              <SortableContext
+                items={rootKids.map((node) => nodeKey(node))}
+                strategy={verticalListSortingStrategy}
+              >
+                <ul className="tree" role="tree" aria-label={t('tree:title')}>
+                  {rootKids.map((node) => (
+                    <TreeRow
+                      key={node.id}
+                      node={node}
+                      depth={1}
+                      trail={EMPTY_TRAIL}
+                      actions={actions}
+                      parent={null}
+                      grandparent={null}
+                      ancestorIds={EMPTY_ANCESTORS}
+                      siblings={rootKids}
+                    />
+                  ))}
+                  {actions.draft !== null && actions.draft.parentId === null && (
+                    <DraftRow key={`draft-${actions.draft.seq}`} draft={actions.draft} depth={1} />
+                  )}
+                </ul>
+              </SortableContext>
+              <DragOverlay dropAnimation={null}>
+                {dragView === null ? null : (
+                  <div className="tree-row drag-overlay">
+                    {/* Spec 10 §3: the preview shows the node's type icon + label. */}
+                    <TypeIcon type={dragView.active.node.type} />
+                    <span className="tree-title">{dragView.active.node.title}</span>
+                  </div>
+                )}
+              </DragOverlay>
+            </DndContext>
+          )}
+        </>
+      )}
+      {showVaultArea && vaultsQuery.data !== undefined && (
+        <>
+          <div className="tree-divider" role="separator" />
+          <VaultTree
+            tenantKey={tenantKey}
+            tenantAdmin={tenantAdmin}
+            vaults={vaultsQuery.data.vaults}
+            isExpanded={(id) => expandedState[id] === true}
+            toggle={toggle}
+            ensureExpanded={ensureExpanded}
+            currentVaultId={vaultMatch !== null ? vaultMatch.vaultSeg : undefined}
+            currentNodeId={vaultMatch !== null ? vaultMatch.id : undefined}
+          />
+        </>
       )}
     </div>
   );

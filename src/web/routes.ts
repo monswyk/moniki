@@ -59,3 +59,16 @@ export function nodeHref(
       return pageHref(tenantKey, node.id);
   }
 }
+
+/** Link of a vault file, folder target or attachment view (card V7, spec 13
+ * §2): `/t/<tenant>/v/<vault id>/<node id>`. The route is built from ids, so
+ * it survives renames and moves. */
+export function vaultFileHref(tenantKey: string, vaultId: string, nodeId: string): string {
+  return `/t/${tenantKey}/v/${vaultId}/${nodeId}`;
+}
+
+/** Raw bytes of a vault attachment (the HTTP twin of `vaults.get_attachment`,
+ * card 21 doctrine: images/PDFs inline, everything else as download). */
+export function vaultAttachmentUrl(vaultId: string, nodeId: string): string {
+  return `/api/vaults/${vaultId}/attachments/${nodeId}`;
+}

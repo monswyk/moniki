@@ -44,5 +44,14 @@
   "countProjects": "{{count}} projects",
   "countBooks": "{{count}} books",
   "countChapters": "{{count}} chapters",
-  "countPages": "{{count}} pages"
+  "countPages": "{{count}} pages",
+  "areaSpaces": "Spaces",
+  "areaVaults": "Vaults",
+  "newVault": "New vault",
+  "newFile": "New file",
+  "newFolder": "New folder",
+  "lockProtect": "Protect folder",
+  "lockUnprotect": "Remove protection",
+  "lockBadge": "Protected",
+  "deleteVaultBody": "The item and everything below it moves to the trash."
 }

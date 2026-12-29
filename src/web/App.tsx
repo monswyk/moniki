@@ -22,6 +22,7 @@ import { SpacePage, TenantRootPage } from './pages/space';
 import { ProjectPage } from './pages/project';
 import { BookPage, ChapterPage } from './pages/book';
 import { PageView } from './pages/page-view';
+import { VaultFilePage } from './pages/vault-file';
 import { AppearancePage, FontsPage, SettingsLayout, TenantDefaultsPage } from './pages/settings';
 import { AccountPage } from './pages/settings-account';
 import { AboutPage } from './pages/settings-about';
@@ -246,6 +247,7 @@ export function AppRoutes() {
           <Route path="b/:bookId" element={<BookPage />} />
           <Route path="c/:chapterId" element={<ChapterPage />} />
           <Route path="page/:pageParam" element={<PageView />} />
+          <Route path="v/:vaultId/:nodeId" element={<VaultFilePage />} />
         </Route>
         <Route
           path="/settings"

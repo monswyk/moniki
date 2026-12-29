@@ -939,3 +939,123 @@
   margin: 0;
   text-transform: uppercase;
 }
+
+/* --- Tree areas (card V7): "Spaces" and "Vaults" with a divider ------ */
+
+/* Collapsible area header: same line as the plain NAVIGATION header, but
+   the title is a button with the shared chevron. */
+.tree-area-header {
+  padding-left: 4px;
+}
+
+.tree-area-toggle {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: var(--space-1);
+  padding: 0 4px;
+}
+
+.tree-area-toggle svg {
+  transition: transform var(--dur-fast, 120ms) ease;
+}
+
+.tree-area-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+/* Hairline between the two areas (VaultDoc.dc.html divider). */
+.tree-divider {
+  background: var(--border);
+  height: 1px;
+  margin: 6px 10px;
+}
+
+.vault-tree {
+  min-height: 0;
+}
+
+/* Folder and vault labels navigate nothing — a button keeps the shared
+   `.tree-link` look for them. */
+.tree-row button.tree-link {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.tree-row button.tree-link:hover {
+  color: var(--text);
+}
+
+/* Vault row icons and the small protection lock (spec 13 §6). */
+.tree-link svg {
+  flex: none;
+}
+
+.tree-lock {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  flex: none;
+}
+
+.tree-lock svg {
+  height: 12px;
+  width: 12px;
+}
+
+/* --- Vault file viewer (card V7, read-only until card V8) ------------ */
+
+.vault-file-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.vault-file-view__header {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.vault-file-view__header h1 {
+  font-size: 18px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-file-view__content {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.vault-file-view__image {
+  background: var(--bg);
+  border-radius: 8px;
+  max-height: 70vh;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.vault-file-view__hint,
+.vault-file-view__status {
+  color: var(--muted);
+  margin: 0;
+}

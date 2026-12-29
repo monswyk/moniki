@@ -190,6 +190,50 @@ export function IconList() {
   );
 }
 
+// --- Vault area icons (card V7, paths taken from VaultDoc.dc.html) ---------
+
+/** Vault dial: the vault root row icon. */
+export function IconVault() {
+  return (
+    <Svg>
+      <path d="M4 4h16v16H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9V7M12 17v-2M9 12H7M17 12h-2" />
+    </Svg>
+  );
+}
+
+/** Folder outline: vault folder rows. */
+export function IconVaultFolder() {
+  return (
+    <Svg>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </Svg>
+  );
+}
+
+/** Dog-eared page: vault file and attachment rows. */
+export function IconVaultFile() {
+  return (
+    <Svg>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />
+    </Svg>
+  );
+}
+
+/** Small closed padlock: protected folder badge (spec 13 §6). */
+export function IconLock() {
+  return (
+    <Svg>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </Svg>
+  );
+}
+
+/** Vault row icons keyed by node kind. */
+export function VaultNodeIcon({ kind }: { kind: 'folder' | 'file' | 'attachment' }) {
+  return kind === 'folder' ? <IconVaultFolder /> : <IconVaultFile />;
+}
+
 export function TypeIcon({ type }: { type: NodeType }) {
   switch (type) {
     case 'space':
