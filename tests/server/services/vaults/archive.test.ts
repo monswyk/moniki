@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { openZipArchive, scanZipEntry } from '../../../../src/server/backup/zip-reader.js';
 import { streamZip, type ZipFileInput } from '../../../../src/server/backup/zip-writer.js';
 import { scoped } from '../../../../src/server/db/repositories/scoped.js';
@@ -111,6 +112,82 @@ async function readZip(zip: Buffer): Promise<Map<string, Buffer>> {
   }
 }
 
+/** Reads a ZIP buffer back into a name -> entry mtimeMs map (names NFC). */
+async function readZipEntryTimes(zip: Buffer): Promise<Map<string, number | null>> {
+  const dir = await mkdtemp(join(tmpdir(), 'moniki-v5-times-'));
+  const path = join(dir, 'times.zip');
+  try {
+    await writeFile(path, zip);
+    const archive = await openZipArchive(path, { allowDirectoryEntries: true });
+    const times = new Map<string, number | null>();
+    for (const entry of archive.entries.values()) {
+      times.set(entry.name.normalize('NFC'), entry.mtimeMs ?? null);
+    }
+    return times;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Builds a two-entry ZIP whose first entry forges its sizes: the central
+ * directory promises `forgedSize` bytes while the deflate payload really
+ * unpacks to `payload.length` (adversarial archive — a declared-size
+ * pre-check cannot see it, only reading can; card V5 review round 1). */
+function forgedSizeZip(payload: string, forgedSize: number, okName: string): Buffer {
+  const evilData = deflateRawSync(Buffer.from(payload, 'utf8'));
+  const evilPayload = Buffer.from(payload, 'utf8');
+  const okData = deflateRawSync(Buffer.from('fine\n', 'utf8'));
+  const evilCrc = crc32(evilPayload) >>> 0;
+  const okCrc = crc32(Buffer.from('fine\n', 'utf8')) >>> 0;
+  const local = (name: string, crc: number, cSize: number, uSize: number): Buffer => {
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(0x0800, 6); // UTF-8 name flag
+    head.writeUInt16LE(8, 8); // deflate
+    head.writeUInt32LE(crc, 14);
+    head.writeUInt32LE(cSize, 18);
+    head.writeUInt32LE(uSize, 22);
+    head.writeUInt16LE(name.length, 26);
+    return Buffer.concat([head, Buffer.from(name, 'utf8')]);
+  };
+  const central = (
+    name: string,
+    crc: number,
+    cSize: number,
+    uSize: number,
+    offset: number,
+  ): Buffer => {
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(20, 6);
+    head.writeUInt16LE(0x0800, 8);
+    head.writeUInt16LE(8, 10);
+    head.writeUInt32LE(crc, 16);
+    head.writeUInt32LE(cSize, 20);
+    head.writeUInt32LE(uSize, 24);
+    head.writeUInt16LE(name.length, 28);
+    head.writeUInt32LE(offset, 42);
+    return Buffer.concat([head, Buffer.from(name, 'utf8')]);
+  };
+  const evilLocal = Buffer.concat([
+    local('evil.md', evilCrc, evilData.length, forgedSize),
+    evilData,
+  ]);
+  const okLocal = Buffer.concat([local(okName, okCrc, okData.length, 5), okData]);
+  const evilCentral = central('evil.md', evilCrc, evilData.length, forgedSize, 0);
+  const okCentral = central(okName, okCrc, okData.length, 5, evilLocal.length);
+  const directory = Buffer.concat([evilCentral, okCentral]);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(2, 8);
+  eocd.writeUInt16LE(2, 10);
+  eocd.writeUInt32LE(directory.length, 12);
+  eocd.writeUInt32LE(evilLocal.length + okLocal.length, 16);
+  return Buffer.concat([evilLocal, okLocal, directory, eocd]);
+}
+
 function multipartFile(
   filename: string,
   contentType: string,
@@ -215,6 +292,7 @@ interface StatusReport {
   replaced: number;
   kept_both: number;
   non_utf8: number;
+  too_large: number;
   skipped: number;
   written_paths: string[];
   rolled_back: boolean;
@@ -342,9 +420,12 @@ describe('vault archive (card V5)', { timeout: 60_000 }, () => {
       expect(exported.statusCode, JSON.stringify(exported.json())).toBe(200);
       const payload = jsonOf<{
         filename: string;
+        bytes: number;
         files: number;
         attachments: number;
         folders: number;
+        downloadUrl: string;
+        expiresAt: number;
       }>(exported);
       expect(payload.files).toBe(4);
       expect(payload.attachments).toBe(4);
@@ -371,6 +452,35 @@ describe('vault archive (card V5)', { timeout: 60_000 }, () => {
         expect(round.get(name)?.equals(want), `round-trip bytes for ${name}`).toBe(true);
       }
       expect(round.has('Notes/empty/'), 'empty folder keeps its directory entry').toBe(true);
+      // Review round 1: the export answer hands out a live one-shot ticket —
+      // the download is byte-identical and cannot be claimed twice.
+      expect(payload.expiresAt).toBeGreaterThan(Date.now());
+      const downloadPath = new URL(payload.downloadUrl).pathname;
+      const download = await world.app.inject({
+        method: 'GET',
+        url: downloadPath,
+        headers: { cookie: adminCookie },
+      });
+      expect(download.statusCode).toBe(200);
+      expect(download.rawPayload.length).toBe(payload.bytes);
+      const claimed = await world.app.inject({
+        method: 'GET',
+        url: downloadPath,
+        headers: { cookie: adminCookie },
+      });
+      expect(claimed.statusCode).not.toBe(200);
+      // Review round 1: the node dates come back as ZIP entry dates (2 s DOS
+      // grid is exact for this fixture value).
+      const times = await readZipEntryTimes(zipBytes);
+      expect(times.get('Notes/notes/pic.png')).toBe(MTIME);
+      // Review round 1: a second export must never overwrite the archive
+      // whose ticket may still be live — distinct file names, old bytes kept.
+      const second = await exportVault(world.app, adminCookie, { vault: vault.id });
+      expect(second.statusCode).toBe(200);
+      const secondPayload = jsonOf<{ filename: string }>(second);
+      expect(secondPayload.filename).not.toBe(payload.filename);
+      const still = await readFile(join(world.dataDir, 'backups', payload.filename));
+      expect(still.equals(zipBytes)).toBe(true);
     } finally {
       await closeWorld();
     }
@@ -570,6 +680,170 @@ describe('vault archive (card V5)', { timeout: 60_000 }, () => {
       // folder exports keep the path from the vault root — re-importable as-is
       expect(round.has('notes/Notes/index.md')).toBe(true);
       expect(round.has('readme.md')).toBe(false); // outside the folder
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('treats a forged size header as the promised skip, not a job failure', async () => {
+    await buildWorld({ MAX_UPLOAD_MB: '1' });
+    try {
+      // the directory declares 100 bytes; the payload really unpacks to
+      // 1.2 MB — no declared-size pre-check can see this, only reading
+      const zip = forgedSizeZip('a'.repeat(1_200_000), 100, 'ok.md');
+      const check = await importCheck(world.app, adminCookie, zip);
+      const plan = jsonOf<CheckPlan>(check);
+      expect(plan.tooLarge.count).toBe(1);
+      expect(plan.tooLarge.sample).toEqual(['evil.md']);
+      const start = await startImport(world.app, adminCookie, zip, { name: 'Forged Header' });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status, `job died: ${status.error}`).toBe('succeeded');
+      expect(status.too_large).toBe(1);
+      expect(status.files).toBe(1); // ok.md still made it in
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('skips per-file oversize entries in the job exactly like the check', async () => {
+    await buildWorld({ MAX_UPLOAD_MB: '1' });
+    try {
+      // compresses to a few KB, so only the UNPACKED size crosses the 1 MiB
+      // per-file cap — the check skips it, so the job must too (review #1)
+      const zip = await zipToBuffer([f('big.md', 'a'.repeat(1_200_000)), f('ok.md', 'fine\n')]);
+      const check = await importCheck(world.app, adminCookie, zip);
+      const plan = jsonOf<CheckPlan>(check);
+      expect(plan.tooLarge.count).toBe(1);
+      expect(plan.tooLarge.sample).toEqual(['big.md']);
+      const start = await startImport(world.app, adminCookie, zip, { name: 'Oversize OK' });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status, `job died: ${status.error}`).toBe('succeeded');
+      expect(status.too_large).toBe(1);
+      expect(status.files).toBe(1);
+      const exported = await exportVault(world.app, adminCookie, { vault: status.vault_id });
+      const { readFile } = await import('node:fs/promises');
+      const round = await readZip(
+        await readFile(
+          join(world.dataDir, 'backups', jsonOf<{ filename: string }>(exported).filename),
+        ),
+      );
+      expect(round.has('ok.md')).toBe(true);
+      expect(round.has('big.md')).toBe(false); // promised skip, not silent write
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('replace turns an existing Markdown into the non-UTF-8 attachment, never a duplicate', async () => {
+    await buildWorld();
+    try {
+      const utf8 = await zipToBuffer([f('dup/a.md', 'original\n')]);
+      const first = await startImport(world.app, adminCookie, utf8, { name: 'Latin Replace' });
+      const firstStatus = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(first).job_id,
+      )) as unknown as StatusReport;
+      expect(firstStatus.status).toBe('succeeded');
+      const vaultId = firstStatus.vault_id;
+      const latin1 = Buffer.from([0x54, 0xe9, 0x78, 0x74]); // invalid UTF-8
+      const second = await zipToBuffer([f('dup/a.md', latin1)]);
+      const job = await startImport(world.app, adminCookie, second, {
+        vaultId,
+        conflict: 'replace',
+      });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(job).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status, `job died: ${status.error}`).toBe('succeeded');
+      expect(status.replaced).toBe(1);
+      // review #2: never a second node with the same name under the same parent
+      const rows = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select(['id', 'kind', 'content', 'storage_key'])
+        .where('vault_id', '=', vaultId as string)
+        .where('name', '=', 'a.md')
+        .execute();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.kind).toBe('attachment'); // file node was bent, not duplicated
+      expect(rows[0]!.content).toBeNull();
+      expect(rows[0]!.storage_key).not.toBeNull();
+      const exported = await exportVault(world.app, adminCookie, { vault: vaultId });
+      const { readFile } = await import('node:fs/promises');
+      const round = await readZip(
+        await readFile(
+          join(world.dataDir, 'backups', jsonOf<{ filename: string }>(exported).filename),
+        ),
+      );
+      expect(round.get('dup/a.md')?.equals(latin1)).toBe(true);
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('the real job resolves NFD link text against NFC names, like the check promised', async () => {
+    await buildWorld();
+    try {
+      const nfd = 'Ångström'.normalize('NFD'); // macOS writes links NFD too
+      const zip = await zipToBuffer([
+        f('start.md', `[link](./${nfd}.md)\n`),
+        f(`${nfd}.md`, '# Ziel\n'),
+      ]);
+      const check = await importCheck(world.app, adminCookie, zip);
+      // the check already resolves it (that is why the job must too)
+      expect(jsonOf<CheckPlan>(check).brokenLinks.count).toBe(0);
+      const start = await startImport(world.app, adminCookie, zip, { name: 'NFD Links' });
+      const status = (await pollImport(
+        world.app,
+        adminCookie,
+        jsonOf<{ job_id: string }>(start).job_id,
+      )) as unknown as StatusReport;
+      expect(status.status).toBe('succeeded');
+      const link = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_links')
+        .select(['target_path', 'target_node_id'])
+        .where('target_path', '=', `./${nfd}.md`)
+        .executeTakeFirstOrThrow();
+      const target = await scoped(world.db, world.tenantId)
+        .selectFrom('vault_nodes')
+        .select('id')
+        .where('vault_id', '=', status.vault_id as string)
+        .where('name', '=', 'Ångström.md'.normalize('NFC'))
+        .executeTakeFirstOrThrow();
+      // review #3: written text stays NFD, but the resolver compares NFC
+      expect(link.target_path).toBe(`./${nfd}.md`);
+      expect(link.target_node_id).toBe(target.id);
+    } finally {
+      await closeWorld();
+    }
+  });
+
+  it('counts non-UTF-8 and oversized files past the fifty-entry sample cap', async () => {
+    await buildWorld({ MAX_UPLOAD_MB: '1' });
+    try {
+      const entries: ZipFileInput[] = [];
+      for (let i = 0; i < 51; i += 1) {
+        entries.push(f(`g${String(i).padStart(2, '0')}.md`, Buffer.from([0xff, 0xfe])));
+        entries.push(f(`f${String(i).padStart(2, '0')}.md`, 'a'.repeat(1_100_000)));
+      }
+      const zip = await zipToBuffer(entries);
+      const check = await importCheck(world.app, adminCookie, zip);
+      const plan = jsonOf<CheckPlan>(check);
+      // review #4: the card counts files, the sample only names up to 50
+      expect(plan.nonUtf8.count).toBe(51);
+      expect(plan.nonUtf8.sample).toHaveLength(50);
+      expect(plan.tooLarge.count).toBe(51);
+      expect(plan.tooLarge.sample).toHaveLength(50);
     } finally {
       await closeWorld();
     }

@@ -29,7 +29,12 @@ import { join } from 'node:path';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { z } from 'zod';
 import { fileTypeFromBuffer } from 'file-type';
-import { openZipArchive, scanZipEntry, type ZipArchive } from '../../backup/zip-reader.js';
+import {
+  openZipArchive,
+  scanZipEntry,
+  ZipEntryCapError,
+  type ZipArchive,
+} from '../../backup/zip-reader.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import { newId } from '../../db/util.js';
 import { POSITION_STEP } from '../hierarchy/position.js';
@@ -204,7 +209,9 @@ export function decodeTextContent(bytes: Buffer): string | null {
   }
 }
 
-/** Reads one entry fully into memory under the per-file size cap. */
+/** Reads one entry fully into memory under the per-file size cap; a forged
+ * (too small) declared size surfaces as the same `FileTooLargeError` as an
+ * honestly declared oversized entry, so callers skip it uniformly. */
 async function readEntryBytes(
   archive: ZipArchive,
   name: string,
@@ -212,15 +219,19 @@ async function readEntryBytes(
 ): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
-  const scan = await scanZipEntry(archive, name, {
-    maxUncompressed: maxBytes,
-    onChunk: (chunk) => {
-      size += chunk.length;
-      chunks.push(chunk);
-    },
-  });
-  if (scan.bytes > maxBytes) {
-    throw new FileTooLargeError(`"${name}" exceeds the ${maxBytes} byte per-file import limit`);
+  try {
+    await scanZipEntry(archive, name, {
+      maxUncompressed: maxBytes,
+      onChunk: (chunk) => {
+        size += chunk.length;
+        chunks.push(chunk);
+      },
+    });
+  } catch (error) {
+    if (error instanceof ZipEntryCapError) {
+      throw new FileTooLargeError(`"${name}" exceeds the ${maxBytes} byte per-file import limit`);
+    }
+    throw error;
   }
   return Buffer.concat(chunks, size);
 }
@@ -611,7 +622,12 @@ async function writeImportFile(
 }
 
 /** Stores bytes as an attachment node (create or replace); the replaced
- * storage object is deleted after the update succeeded. */
+ * storage object is deleted after the update succeeded. An existing
+ * Markdown node hit by the non-UTF-8 fallback (card V5 review round 1,
+ * point 2) is turned into the attachment itself — the review decision is
+ * "bend the file node into an attachment and overwrite": the node keeps its
+ * id (backlinks survive), its text and content links are dropped, and under
+ * the same parent the same name never appears twice. */
 async function writeImportAttachment(
   db: VaultDb,
   tree: ImportTree,
@@ -628,6 +644,30 @@ async function writeImportAttachment(
   const sniffed = await fileTypeFromBuffer(bytes.subarray(0, 4100));
   const mime = sniffed?.mime ?? 'application/octet-stream';
   const stored = await ctx.runtime.storage.put(storageKey, bytes);
+  if (existing !== undefined && existing.kind === 'file') {
+    await db
+      .updateTable('vault_nodes')
+      .set({
+        kind: 'attachment',
+        content: null,
+        content_hash: null,
+        mime,
+        size: stored.size,
+        storage_key: storageKey,
+        sha256: stored.sha256,
+        version: existing.version + 1,
+        updated_at: stampMs,
+        updated_by: run.userId,
+      })
+      .where('id', '=', existing.id)
+      .execute();
+    // outgoing links belonged to the dropped text; the old text stays
+    // readable only through the version rows, as for every replaced file
+    await syncFileLinks(db, existing.id, '', { now: stampMs, userId: run.userId });
+    existing.kind = 'attachment';
+    existing.storage_key = storageKey;
+    return { outcome: 'replaced', id: existing.id };
+  }
   if (existing !== undefined && existing.kind === 'attachment') {
     await db
       .updateTable('vault_nodes')
@@ -739,7 +779,18 @@ async function importEntry(
     }
 
     if (entry.kind === 'file') {
-      const bytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
+      let bytes: Buffer;
+      try {
+        bytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
+      } catch (error) {
+        if (error instanceof FileTooLargeError) {
+          // declared size was honest or forged — either way this is exactly
+          // the skip the check promised, not a reason to kill the job
+          counters.tooLarge += 1;
+          return;
+        }
+        throw error;
+      }
       const text = decodeTextContent(bytes);
       if (text === null) {
         // A `.md` that cannot live in a text column keeps its bytes as an
@@ -805,8 +856,26 @@ async function importEntry(
       return;
     }
 
-    const bytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
-    const res = await writeImportAttachment(db, tree, run, ctx, parent.id, name, bytes, stampMs);
+    let attachBytes: Buffer;
+    try {
+      attachBytes = await readEntryBytes(archive, entry.entryName, run.maxUploadBytes);
+    } catch (error) {
+      if (error instanceof FileTooLargeError) {
+        counters.tooLarge += 1;
+        return;
+      }
+      throw error;
+    }
+    const res = await writeImportAttachment(
+      db,
+      tree,
+      run,
+      ctx,
+      parent.id,
+      name,
+      attachBytes,
+      stampMs,
+    );
     if (res.outcome === 'replaced') {
       counters.replaced += 1;
     } else {
@@ -925,6 +994,16 @@ async function executeImport(ctx: ServiceContext, run: ImportJobRun): Promise<vo
     counters.processed += 1;
     if (entry.kind === 'skipped') {
       continue;
+    }
+    // Same cap the check applied (task 1 promises a skip, not a failure):
+    // an entry over the per-file limit is counted and left out, never read.
+    if (entry.kind !== 'folder') {
+      const cap =
+        entry.kind === 'file' ? Math.min(run.maxUploadBytes, MAX_FILE_BYTES) : run.maxUploadBytes;
+      if (entry.size > cap) {
+        counters.tooLarge += 1;
+        continue;
+      }
     }
     await importEntry(ctx, archive, run, tree, entry, counters, written);
     await setJob(ctx, run.tenantId, run.jobId, {
@@ -1213,6 +1292,10 @@ async function runImportCheck(
   const nonUtf8: string[] = [];
   const tooLarge: string[] = [];
   let brokenCount = 0;
+  // the sample list caps at 50, the count does not (card task 1 wants the
+  // real number of files that will not import)
+  let nonUtf8Count = 0;
+  let tooLargeCount = 0;
   for (const entry of plan.entries) {
     if (entry.kind !== 'file' && entry.kind !== 'attachment') {
       continue;
@@ -1222,15 +1305,28 @@ async function runImportCheck(
         ? Math.min(ctx.runtime.maxUploadBytes, MAX_FILE_BYTES)
         : ctx.runtime.maxUploadBytes;
     if (entry.size > sizeCap) {
+      tooLargeCount += 1;
       if (tooLarge.length < 50) tooLarge.push(entry.path);
       continue;
     }
     if (entry.kind !== 'file') {
       continue;
     }
-    const bytes = await readEntryBytes(archive, entry.entryName, ctx.runtime.maxUploadBytes);
+    let bytes: Buffer;
+    try {
+      bytes = await readEntryBytes(archive, entry.entryName, ctx.runtime.maxUploadBytes);
+    } catch (error) {
+      if (error instanceof FileTooLargeError) {
+        // forged declared size: the entry unpacks past the cap, same skip
+        tooLargeCount += 1;
+        if (tooLarge.length < 50) tooLarge.push(entry.path);
+        continue;
+      }
+      throw error;
+    }
     const text = decodeTextContent(bytes);
     if (text === null) {
+      nonUtf8Count += 1;
       if (nonUtf8.length < 50) nonUtf8.push(entry.path);
       continue;
     }
@@ -1259,8 +1355,8 @@ async function runImportCheck(
     conflicts: { count: conflictCount, sample: conflicts },
     kindMismatch: { count: mismatchCount, sample: kindMismatch },
     brokenLinks: { count: brokenCount, sample: brokenLinks },
-    nonUtf8: { count: nonUtf8.length, sample: nonUtf8 },
-    tooLarge: { count: tooLarge.length, sample: tooLarge },
+    nonUtf8: { count: nonUtf8Count, sample: nonUtf8 },
+    tooLarge: { count: tooLargeCount, sample: tooLarge },
     datesPresent: plan.datesPresent,
   };
 }

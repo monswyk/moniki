@@ -31,6 +31,13 @@ const UINT16_MAX = 0xffff;
 const METHOD_STORE = 0;
 const METHOD_DEFLATE = 8;
 
+/** Thrown by `scanZipEntry` when an entry unpacks past the caller's
+ * `maxUncompressed` cap — the declared size was too small (a forged header)
+ * or the caller fed a file it should have skipped. Callers that skip
+ * oversized entries (card V5 import) catch this instead of treating it as a
+ * broken archive. */
+export class ZipEntryCapError extends Error {}
+
 /** One central-directory entry: sizes are the authoritative values written
  * after each entry's data descriptor. */
 export interface ZipArchiveEntry {
@@ -352,7 +359,7 @@ export async function entryStream(
       for await (const chunk of decoded) {
         bytes += chunk.length;
         if (bytes > options.maxUncompressed) {
-          throw new Error(`zip entry "${name}" unpacks past its declared size limit`);
+          throw new ZipEntryCapError(`zip entry "${name}" unpacks past its declared size limit`);
         }
         hash.update(chunk);
         crc = crc32(chunk, crc);

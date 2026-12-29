@@ -97,6 +97,9 @@ describe('read-token registry audit (card F4)', () => {
       'vaults.agent_read_version',
       'vaults.agent_search',
       'vaults.agent_tree',
+      // card V5 review round 1: the export reads vault data and only
+      // materialises a download ticket, like create_backup over backup scope.
+      'vaults.export',
       // card V5: the import check is a POST without a GET twin to derive
       // the mark from, but it only reads the staged archive.
       'vaults.import_check',

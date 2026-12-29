@@ -213,13 +213,16 @@ const restoreArchiveAdapter: McpFileInputAdapter = {
   },
 };
 
-/** Vault archive uploads (card V5): same file forms as restore; the free
- * string fields are vaultId/folderPath/conflict/name depending on the tool. */
+/** Vault archive uploads (card V5): the same `file` form as restore —
+ * deliberately without the multipart scope fields, which only exist for the
+ * REST scope_target and are never forwarded here (card V5 review round 1) —
+ * plus the free string fields vaultId/folderPath/conflict/name per tool. */
+const { file: archiveFileProperty } = restoreArchiveSchema.properties;
 function vaultArchiveSchema(extra: Record<string, unknown>) {
   return {
     type: 'object',
     properties: {
-      ...restoreArchiveSchema.properties,
+      file: archiveFileProperty,
       ...extra,
     },
     required: ['file'],

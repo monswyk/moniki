@@ -10,13 +10,14 @@
  * BR1), which also gives the MCP client the archive as base64.
  */
 import { createWriteStream } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, stat, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { z } from 'zod';
 import { streamZip, type ZipFileInput } from '../../backup/zip-writer.js';
 import { registerBackupDownload } from '../../backup/download-store.js';
 import { scoped } from '../../db/repositories/scoped.js';
+import { newId } from '../../db/util.js';
 import { defineService, type AnyServiceDefinition } from '../define.js';
 import { NotFoundError, ValidationError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/spaces.js';
@@ -85,6 +86,8 @@ const exportOutput = z.object({
    * archive, reported instead. */
   skipped: z.number().int(),
   downloadUrl: z.string(),
+  /** When the one-shot download ticket stops being claimable. */
+  expiresAt: z.number().int(),
 });
 
 export const vaultsExportService = defineService({
@@ -99,6 +102,9 @@ export const vaultsExportService = defineService({
   input: exportInput,
   output: exportOutput,
   permission: { action: 'authenticated' },
+  // exports read vault data without changing it — same class as
+  // vaults.import_check, allowed with read-only API tokens (review note)
+  readOnly: true,
   http: { method: 'POST', path: '/api/vaults/export' },
   mcp: { tool: 'vault_export' },
   handler: async (ctx, input) => {
@@ -136,15 +142,15 @@ export const vaultsExportService = defineService({
     if (input.folderPath === '') {
       subtree = rows;
     } else {
-      const wanted = input.folderPath.normalize('NFC').toLowerCase();
+      const wanted = importMatchKey(input.folderPath);
       const folder = rows.find(
-        (row) => row.kind === 'folder' && pathOf.get(row.id)?.toLowerCase() === wanted,
+        (row) => row.kind === 'folder' && importMatchKey(pathOf.get(row.id) ?? '') === wanted,
       );
       if (folder === undefined) {
         throw new NotFoundError(`Folder "${input.folderPath}" not found`);
       }
       subtree = rows.filter((row) =>
-        (pathOf.get(row.id) ?? '').toLowerCase().startsWith(wanted + '/'),
+        importMatchKey(pathOf.get(row.id) ?? '').startsWith(wanted + '/'),
       );
       subtree.unshift(folder);
       folderSuffix = '-' + input.folderPath.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-40);
@@ -196,8 +202,13 @@ export const vaultsExportService = defineService({
       }
     }
 
-    const filename = `vault-${vault.key}${folderSuffix}-${fileStamp(ctx.now().getTime())}.zip`;
-    const filePath = join(ctx.runtime.dataDir, 'backups', filename);
+    // The minute stamp alone would let a second export in the same minute
+    // overwrite an archive whose one-shot ticket is still live (review
+    // round 1 note) — the id suffix keeps every materialised ZIP distinct.
+    const filename = `vault-${vault.key}${folderSuffix}-${fileStamp(ctx.now().getTime())}-${newId().replace(/-/g, '').slice(-8)}.zip`;
+    const backupsDir = join(ctx.runtime.dataDir, 'backups');
+    await sweepStaleExportArchives(backupsDir, ctx.now().getTime());
+    const filePath = join(backupsDir, filename);
     await writeZipFile(filePath, entries(), ctx.now().getTime());
     const { size } = await stat(filePath);
     const ticket = registerBackupDownload(filePath, ctx.user.id, ctx.now().getTime());
@@ -209,9 +220,37 @@ export const vaultsExportService = defineService({
       attachments,
       skipped,
       downloadUrl: `${ctx.runtime.baseUrl}/api/backup/download/${ticket.token}`,
+      expiresAt: ticket.expiresAt,
     };
   },
 });
+
+/** Vault export archives are handed out once through a one-hour ticket; a
+ * day without a download means nobody is coming back for the file. Sweep
+ * best-effort — the export must not fail because of housekeeping. */
+async function sweepStaleExportArchives(backupsDir: string, nowMs: number): Promise<void> {
+  const STALE_MS = 24 * 60 * 60 * 1000;
+  let names: string[];
+  try {
+    names = await readdir(backupsDir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!name.startsWith('vault-') || !name.endsWith('.zip')) {
+      continue;
+    }
+    const path = join(backupsDir, name);
+    try {
+      const info = await stat(path);
+      if (info.isFile() && nowMs - info.mtimeMs > STALE_MS) {
+        await unlink(path);
+      }
+    } catch {
+      // raced with another cleanup — nothing to do
+    }
+  }
+}
 
 async function* emptySource(): AsyncGenerator<Buffer> {
   // A directory entry carries no bytes.

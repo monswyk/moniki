@@ -238,9 +238,10 @@ export async function buildVaultIndex(db: VaultDb, vaultId: string): Promise<Vau
       };
       nodes.set(row.id, node);
       if (row.kind !== 'folder') {
-        const pathKey = path.toLowerCase();
+        // spec 13 §7 / card V5 task 4: names are compared NFC-normalised
+        const pathKey = path.normalize('NFC').toLowerCase();
         (byPath.get(pathKey) ?? byPath.set(pathKey, []).get(pathKey)!).push(node);
-        const nameKey = row.name.toLowerCase();
+        const nameKey = row.name.normalize('NFC').toLowerCase();
         (byName.get(nameKey) ?? byName.set(nameKey, []).get(nameKey)!).push(node);
       }
       walk(row.id, path, seen);
@@ -332,7 +333,9 @@ export function resolveWrittenTarget(
   sourceFolderPath: string,
   written: WrittenLink,
 ): IndexNode | null {
-  const target = written.target;
+  // the comparison is NFC-normalised on both sides (card V5 task 4; the
+  // stored text of the link itself is never rewritten)
+  const target = written.target.normalize('NFC');
   const lower = target.toLowerCase();
   const wantsRelative =
     written.via === 'md' ||

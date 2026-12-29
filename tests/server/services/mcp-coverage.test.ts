@@ -247,14 +247,20 @@ describe('MCP coverage', () => {
       };
       expect(props.properties?.file, name).toBeDefined();
       expect(props.required, name).toContain('file');
+      // review round 1: the multipart scope fields are never forwarded for
+      // the vault tools — the schema must not advertise them
+      expect(props.properties?.scope_type, name).toBeUndefined();
+      expect(props.properties?.scope_id, name).toBeUndefined();
     }
     expect(byName.get('vault_import_check')!.annotations.readOnlyHint).toBe(true);
     expect(byName.get('vault_import_check')!.annotations.destructiveHint).toBe(false);
     expect(byName.get('vault_import_status')!.annotations.readOnlyHint).toBe(true);
-    for (const name of ['vault_import', 'vault_export']) {
-      expect(byName.get(name)!.annotations.readOnlyHint, name).toBe(false);
-      expect(byName.get(name)!.annotations.destructiveHint, name).toBe(false);
-    }
+    expect(byName.get('vault_import')!.annotations.readOnlyHint).toBe(false);
+    expect(byName.get('vault_import')!.annotations.destructiveHint).toBe(false);
+    // review round 1: the export reads vault data and only materialises the
+    // archive — read-only like import_check, and non-destructive
+    expect(byName.get('vault_export')!.annotations.readOnlyHint).toBe(true);
+    expect(byName.get('vault_export')!.annotations.destructiveHint).toBe(false);
     // The upload services are multipart REST services callable over MCP.
     const multipart = services.filter(
       (s) => s.http !== undefined && 'multipart' in s.http && s.http.multipart === true,
