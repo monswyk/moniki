@@ -92,6 +92,28 @@ describe('MCP and API page end to end (card F7)', () => {
     await target.waitForSelector('.token-create');
   }
 
+  /** The knob sits on the side the state points to (V6 review finding: the
+   * mock moves it right when on via justify-content; the rect comparison is
+   * red the moment that CSS rule disappears). */
+  async function expectKnobSide(expected: 'left' | 'right'): Promise<void> {
+    const geometry = await page.evaluate(() => {
+      const track = document.querySelector('.mcp-switch__track');
+      const knob = track === null ? null : track.querySelector('.mcp-switch__knob');
+      if (track === null || knob === null) {
+        throw new Error('switch track or knob missing');
+      }
+      const t = track.getBoundingClientRect();
+      const k = knob.getBoundingClientRect();
+      return {
+        on: track.classList.contains('mcp-switch__track--on'),
+        knobCenter: k.left + k.width / 2,
+        trackCenter: t.left + t.width / 2,
+      };
+    });
+    expect(geometry.on).toBe(expected === 'right');
+    expect(geometry.knobCenter > geometry.trackCenter).toBe(expected === 'right');
+  }
+
   beforeAll(async () => {
     await mkdir(SHOTS, { recursive: true });
     env = await openE2eEnvironment();
@@ -144,6 +166,7 @@ describe('MCP and API page end to end (card F7)', () => {
       )
       .toBe(1);
     expect(await page.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+    await expectKnobSide('right');
   }, 60_000);
 
   it('creates a read-only token; the command carries it once and forgets it', async () => {
@@ -255,6 +278,7 @@ describe('MCP and API page end to end (card F7)', () => {
     await expect
       .poll(() => page.locator('.mcp-switch__button[aria-checked="false"]').count())
       .toBe(1);
+    await expectKnobSide('left');
 
     // The connect block is replaced by the notice.
     expect(await page.locator('.mcp-connect').count()).toBe(0);

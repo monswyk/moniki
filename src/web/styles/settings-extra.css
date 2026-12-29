@@ -306,6 +306,9 @@
   border-radius: 999px;
   display: flex;
   height: 24px;
+  /* Knob on the side the state points to (Mcp.dc.html line 119,
+   * VaultSettings.dc.html line 76): flex-start off, flex-end on. */
+  justify-content: flex-start;
   padding: 3px;
   transition: background-color 0.12s ease;
   width: 40px;
@@ -313,6 +316,7 @@
 
 .mcp-switch__track--on {
   background: var(--brand-green);
+  justify-content: flex-end;
 }
 
 .mcp-switch__knob {

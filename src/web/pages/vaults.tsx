@@ -1026,6 +1026,14 @@ export function VaultsPage(): ReactElement | null {
 
   const rows = overview.data?.vaults ?? [];
   const trashRows = trash.data?.vaults ?? [];
+  // A failed purge keeps this dialog open (onSuccess closes it), so the reason
+  // belongs inside it — the page-level ErrorNote below would sit behind the
+  // scrim (finding from the V6 review, same route DeleteDialog takes).
+  const purgeError = purgeVault.isError
+    ? purgeVault.error instanceof ApiError
+      ? purgeVault.error.message
+      : String(purgeVault.error)
+    : null;
 
   return (
     <>
@@ -1283,7 +1291,7 @@ export function VaultsPage(): ReactElement | null {
           busyLabel={t('settings:vaults.busy')}
           canSubmit
           pending={purgeVault.isPending}
-          error={null}
+          error={purgeError}
           onClose={() => setDialog(null)}
           onSubmit={() => purgeVault.mutate(dialog.vault.id)}
           scrimClassName="dialog-scrim--users"

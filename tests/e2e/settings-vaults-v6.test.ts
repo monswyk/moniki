@@ -140,6 +140,28 @@ describe('Settings > Vaults end to end (card V6)', () => {
     return page.getByRole('row').filter({ hasText: name }).first();
   }
 
+  /** The knob sits on the side the state points to (V6 review finding: the
+   * mock moves it right when on via justify-content; the rect comparison is
+   * red the moment that CSS rule disappears). */
+  async function expectKnobSide(expected: 'left' | 'right'): Promise<void> {
+    const geometry = await page.evaluate(() => {
+      const track = document.querySelector('.mcp-switch__track');
+      const knob = track === null ? null : track.querySelector('.mcp-switch__knob');
+      if (track === null || knob === null) {
+        throw new Error('switch track or knob missing');
+      }
+      const t = track.getBoundingClientRect();
+      const k = knob.getBoundingClientRect();
+      return {
+        on: track.classList.contains('mcp-switch__track--on'),
+        knobCenter: k.left + k.width / 2,
+        trackCenter: t.left + t.width / 2,
+      };
+    });
+    expect(geometry.on).toBe(expected === 'right');
+    expect(geometry.knobCenter > geometry.trackCenter).toBe(expected === 'right');
+  }
+
   async function openRowMenu(name: string): Promise<void> {
     await row(name).getByRole('button', { name: 'Actions' }).click();
   }
@@ -202,10 +224,12 @@ describe('Settings > Vaults end to end (card V6)', () => {
     // the switch is off by default: only the switch and its explanation are there
     const switchButton = page.getByRole('switch', { name: 'Use vaults' });
     await expect.poll(async () => switchButton.getAttribute('aria-checked')).toBe('false');
+    await expectKnobSide('left');
     expect(await page.getByRole('button', { name: 'New vault' }).count()).toBe(0);
 
     await waitJson(async () => switchButton.click(), '/api/tenant/settings', 'PUT');
     await page.waitForSelector('.vaults-toolbar');
+    await expectKnobSide('right');
     expect(await page.getByRole('button', { name: 'Import folder' }).count()).toBe(1);
 
     // menu entry sits after Backup in the tenant group

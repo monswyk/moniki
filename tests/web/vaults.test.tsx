@@ -479,4 +479,30 @@ describe('Settings > Vaults (card V6)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Purge' }));
     await waitFor(() => expect(paths(fetchMock, 'POST')).toContain('/api/vaults/v9/purge'));
   });
+
+  it('a failing purge stays open and shows the reason inside the dialog', async () => {
+    const fetchMock = renderVaults({
+      trash: [TRASH_ROW],
+      extra: {
+        'POST /api/vaults/v9/purge': {
+          status: 500,
+          body: { error: { code: 'storage_error', message: 'The vault folder is locked.' } },
+        },
+      },
+    });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Trash' })).toBeTruthy();
+    openRowMenu('Old vault');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Purge' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Purge' }));
+    await waitFor(() => expect(paths(fetchMock, 'POST')).toContain('/api/vaults/v9/purge'));
+
+    // the dialog did not close (it only closes onSuccess) and carries the
+    // reason itself — behind the scrim the page-level ErrorNote is invisible
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText('The vault folder is locked.', { exact: false }),
+    ).toBeTruthy();
+    // and the user can retry from there
+    expect(within(dialog).getByRole('button', { name: 'Purge' })).toBeTruthy();
+  });
 });
