@@ -14,7 +14,7 @@ import { MediaUpload, mediaUploadApi, type MediaUploadOptions } from './media-up
 import { PasteCleanup } from './paste-clean';
 import { FormatToolbar } from './format-toolbar';
 import { VoiceInputButton } from './voice-input';
-import { SlashMenu } from './slash-menu';
+import { SlashMenu, type SlashMediaActions } from './slash-menu';
 import { BubbleToolbar, applyLinkPrompt } from './toolbar';
 import { TableMenu, shouldShowTableMenu } from './table-menu';
 import { PanelMenu, shouldShowPanelMenu } from './panel-menu';
@@ -42,7 +42,7 @@ import { ColumnsNodeView } from './columns-node-view';
 /** The toolbar only shows for a real text selection outside code blocks and
  * outside tables — inside a table the floating table menu owns that slot
  * (card 22), so one anchor never carries two popups. */
-function shouldShowToolbar({
+export function shouldShowToolbar({
   editor,
   from,
   to,
@@ -68,6 +68,15 @@ export function pageEditorExtensions(
   injected: Extensions = [],
   media?: MediaUploadOptions,
   collab = false,
+  /** Card V8: the vault document reuses this setup with a narrower slash
+   * menu (Markdown cannot carry two columns, merged cells, status pills or
+   * file entries) and wider headings (1-6). Everything else — shortcuts,
+   * paste cleanup, drag handle, code highlighting — is identical. */
+  options?: {
+    slashHidden?: readonly string[];
+    headingLevels?: number[];
+    slashMedia?: SlashMediaActions;
+  },
 ): Extensions {
   const shortcuts = Extension.create({
     name: 'pageEditorShortcuts',
@@ -145,14 +154,18 @@ export function pageEditorExtensions(
       // Card 24 (spec 04): in Yjs mode the collaboration extension drives
       // undo/redo off the shared document, so the local history is off.
       history: collab ? false : undefined,
+      ...(options?.headingLevels === undefined ? {} : { headingLevels: options.headingLevels }),
     }),
     Placeholder.configure({ placeholder: t('editor:placeholder') }),
     SlashMenu(
       t,
-      media && {
-        pickImage: (editor) => mediaUploadApi(editor)?.openPicker('image'),
-        pickFile: (editor) => mediaUploadApi(editor)?.openPicker('file'),
-      },
+      media !== undefined
+        ? {
+            pickImage: (editor) => mediaUploadApi(editor)?.openPicker('image'),
+            pickFile: (editor) => mediaUploadApi(editor)?.openPicker('file'),
+          }
+        : options?.slashMedia,
+      options?.slashHidden,
     ),
     shortcuts,
     taskShortcut,

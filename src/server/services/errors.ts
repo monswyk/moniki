@@ -241,12 +241,21 @@ export class ConflictError extends ServiceError {
  * content (card D4, docs/spec/06 "Content format"). HTTP 409; `details`
  * carries the current version so the caller can re-read and retry. */
 export class VersionConflictError extends ServiceError {
-  constructor(readonly currentVersion: number) {
+  constructor(
+    readonly currentVersion: number,
+    /** Display name of the author of the newer content, when the writer of
+     * the losing change may see it (card V8: the vault editor names the
+     * person who won the race). `details.changed_by` stays absent without it. */
+    readonly changedBy?: string | null,
+  ) {
     super(
       `The page changed since it was read (current version ${currentVersion}); re-read it and retry.`,
       409,
       'version_conflict',
-      { current_version: currentVersion },
+      {
+        current_version: currentVersion,
+        ...(changedBy === null || changedBy === undefined ? {} : { changed_by: changedBy }),
+      },
     );
   }
 }

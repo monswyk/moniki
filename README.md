@@ -47,7 +47,7 @@ Implemented:
   list, read, write, exact-text edit, append, mkdir, move, delete/restore, search, backlinks
   and versions (`docs/spec/13-vaults.md` §11); every write names the content hash it is based
   on and files are also readable as `moniki://vault/<vault id>/<path>`.
-- Vaults in the tree: when vaults are enabled, the left tree shows the collapsible areas SPACES and VAULTS (names untranslated); vault folders and files are created, renamed, moved and deleted inline, and a file opens read-only at `/t/<tenant>/v/<vault id>/<node id>` (`docs/spec/13-vaults.md`).
+- Vaults in the tree: when vaults are enabled, the left tree shows the collapsible areas SPACES and VAULTS (names untranslated); vault folders and files are created, renamed, moved and deleted inline, and a file opens at `/t/<tenant>/v/<vault id>/<node id>` as an editable wiki-style page (`docs/spec/13-vaults.md`): the file stays Markdown, untouched text keeps its bytes, changes autosave 1.5 s after the last keystroke, "View Markdown" shows the stored source verbatim, and readers or protected folders open read-only.
 - Vaults in Settings (`Settings > Vaults`, tenant admins only): a switch turns vaults on and off
   for the tenant — off keeps all files and only takes away agent access. While on: create and
   rename vaults, grant users and groups admin, editor or reader per vault, import a ZIP or a

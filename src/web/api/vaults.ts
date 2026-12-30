@@ -7,7 +7,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { api } from './client';
+import { api, apiUpload } from './client';
 
 export type VaultRole = 'admin' | 'editor' | 'reader';
 
@@ -65,6 +65,19 @@ export interface VaultFileResponse {
   contentHash: string;
   version: number;
   updatedAt: number;
+  /** Display name of the last author (card V8 page bar). */
+  updatedBy: string | null;
+}
+
+/** Result of `vaults.write_file` — the editor keeps these as its new base. */
+export interface VaultWriteResult {
+  id: string;
+  name: string;
+  path: string;
+  contentHash: string;
+  version: number;
+  updatedAt: number;
+  coalesced: boolean;
 }
 
 export interface VaultNodeResult {
@@ -183,6 +196,37 @@ export function createVaultFile(
     method: 'POST',
     body: { parentId, name, content: '' },
   });
+}
+
+/** Stores markdown content for an existing file (card V8): `baseHash` must be
+ * the hash the editor read; a stale hash answers ApiError code
+ * `version_conflict` (409) whose `details.changed_by` names the winner. */
+export function writeVaultFile(
+  vaultId: string,
+  parentId: string | null,
+  name: string,
+  content: string,
+  baseHash: string,
+): Promise<VaultWriteResult> {
+  return api<VaultWriteResult>(`/api/vaults/${vaultId}/files`, {
+    method: 'POST',
+    body: { parentId, name, content, baseHash },
+  });
+}
+
+/** Uploads one file into a vault folder as an attachment (card V8: pasted
+ * and dropped images). The target folder travels as the `parentId` query
+ * parameter (omitted: the vault root); the server keeps the name unique in
+ * the folder. */
+export function uploadVaultAttachment(
+  vaultId: string,
+  parentId: string | null,
+  file: File,
+): Promise<VaultNodeResult> {
+  const form = new FormData();
+  form.append('file', file);
+  const query = parentId === null ? '' : `?parentId=${encodeURIComponent(parentId)}`;
+  return apiUpload<VaultNodeResult>(`/api/vaults/${vaultId}/attachments${query}`, form);
 }
 
 export function renameVaultNode(

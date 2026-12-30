@@ -19,3 +19,7 @@ The two-column block splits the page into two halves, left and right, in a fixed
 ## Titles
 
 The page title stands above the content and is edited in place like the text below it.
+
+## Vault files
+
+A Markdown file in a vault opens like a wiki page: the editor shows the text as blocks and keeps the file itself as Markdown. If the file starts with a top-level heading, that heading is the title; otherwise the file name shows as the title and is never written into the file. Changes save automatically about a second and a half after the last keystroke and again when you leave the page; opening and closing a file alone changes nothing. "View Markdown" shows the stored text verbatim in a mono font, with Copy; clicking again returns to the editor. Frontmatter at the top of the file stays hidden and untouched. Wiki links such as `[[topic]]` and embedded images appear in the text and survive editing around them; a click opens the target file. Readers and files in protected folders open read-only, without the toolbar. If someone else saved in the meantime, nothing is lost: you can reload the current text or copy your own before deciding.

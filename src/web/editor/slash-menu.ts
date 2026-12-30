@@ -640,11 +640,20 @@ function createSlashRenderer(t: TFunction): SlashRenderer {
  * is created per editor instance together with the other page-editor
  * extensions, so a language switch simply rebuilds the editor.
  */
-export function SlashMenu(t: TFunction, media?: SlashMediaActions): Extension {
+export function SlashMenu(
+  t: TFunction,
+  media?: SlashMediaActions,
+  /** Card V8: contexts whose document format cannot carry certain blocks
+   * pass their ids here; hidden items neither appear nor run, while their
+   * keyboard shortcuts stay alive for text the user pastes in. */
+  hiddenIds?: readonly string[],
+): Extension {
   return Extension.create({
     name: 'slashMenu',
     addProseMirrorPlugins() {
-      const items = slashItems(t, media);
+      const items = slashItems(t, media).filter(
+        (item) => hiddenIds === undefined || !hiddenIds.includes(item.id),
+      );
       return [
         Suggestion<SlashItem, SlashItem>({
           editor: this.editor,

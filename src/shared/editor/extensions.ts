@@ -41,6 +41,10 @@ const EXTERNAL_PROTOCOLS = ['http', 'https'];
 export const lowlight = createLowlight(common);
 
 export interface CoreExtensionsOptions {
+  /** Heading levels the schema accepts; default {@link HEADING_LEVELS}.
+   * Card V8: the vault editor widens this to 1–6 because Markdown carries
+   * `#####`/`######` while space pages stay at 1–4 (docs/spec/04). */
+  headingLevels?: number[];
   /** `false` leaves undo/redo out of the schema — the collaboration view
    * replaces it with Yjs history (docs/spec/04, later card). Default: on. */
   history?: boolean;
@@ -78,7 +82,11 @@ export interface CoreExtensionsOptions {
 }
 
 function headingExtension(options: CoreExtensionsOptions): Extensions[number] {
-  const heading = Heading.configure({ levels: HEADING_LEVELS });
+  // The widened list is validated by the Markdown side (parse clamps levels
+  // to 1-6), so the cast over the local union is deliberate.
+  const heading = Heading.configure({
+    levels: (options.headingLevels ?? HEADING_LEVELS) as number[] as Level[],
+  });
   if (options.headingAnchorIds !== true) {
     return heading;
   }

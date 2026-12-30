@@ -4,5 +4,21 @@
   "retry": "Retry",
   "download": "Download",
   "attachmentHint": "This is an attachment, not a page.",
-  "emptyFile": "This file has no content yet."
+  "folderHint": "Open a file from the tree to edit it.",
+  "saving": "Saving",
+  "saved": "Saved",
+  "notSaved": "Not saved",
+  "viewMarkdown": "View Markdown",
+  "editDocument": "Edit",
+  "lastChangeBy": "{{name}}, {{when}}",
+  "rawBlockHint": "Source text — Moniki shows this block but does not understand it.",
+  "wikiBroken": "No file with this name in the vault.",
+  "sourceHint": "Stored text, read-only.",
+  "copy": "Copy",
+  "copiedText": "Copied to the clipboard.",
+  "conflictChangedBy": "Changed by {{name}}. Your change was not saved.",
+  "conflictAnonymous": "Changed by someone else. Your change was not saved.",
+  "reload": "Reload",
+  "copyMyText": "Copy my text",
+  "uploadFailed": "Upload failed: {{name}}"
 }

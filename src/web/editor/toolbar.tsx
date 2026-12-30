@@ -59,7 +59,15 @@ const BUBBLE_ICON_PATHS: Record<string, string[]> = {
   ],
 };
 
-export function BubbleToolbar({ editor }: { editor: Editor }) {
+export function BubbleToolbar({
+  editor,
+  /** Card V8: mark keys the context's format cannot express (the vault
+   * editor hides highlight and underline — neither exists in Markdown). */
+  hiddenKeys,
+}: {
+  editor: Editor;
+  hiddenKeys?: readonly string[];
+}) {
   const { t } = useTranslation();
   // The toolbar reflects active marks and the heading state, so it must
   // re-render on every transaction the BubbleMenu is open for.
@@ -129,40 +137,42 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
 
   return (
     <div className="bubble-toolbar" role="toolbar" aria-label={t('editor:selectionToolbarLabel')}>
-      {marks.map((button) => (
-        <button
-          key={button.key}
-          type="button"
-          className={
-            button.active
-              ? `bubble-toolbar__button bubble-toolbar__button--${button.key} is-active`
-              : `bubble-toolbar__button bubble-toolbar__button--${button.key}`
-          }
-          aria-label={button.label}
-          aria-pressed={button.active}
-          onMouseDown={(event) => event.preventDefault() /* keep the selection */}
-          onClick={button.run}
-        >
-          {button.glyph ?? (
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              {(BUBBLE_ICON_PATHS[button.icon as string] ?? []).map((d) => (
-                <path key={d} d={d} />
-              ))}
-            </svg>
-          )}
-        </button>
-      ))}
+      {marks
+        .filter((button) => hiddenKeys === undefined || !hiddenKeys.includes(button.key))
+        .map((button) => (
+          <button
+            key={button.key}
+            type="button"
+            className={
+              button.active
+                ? `bubble-toolbar__button bubble-toolbar__button--${button.key} is-active`
+                : `bubble-toolbar__button bubble-toolbar__button--${button.key}`
+            }
+            aria-label={button.label}
+            aria-pressed={button.active}
+            onMouseDown={(event) => event.preventDefault() /* keep the selection */}
+            onClick={button.run}
+          >
+            {button.glyph ?? (
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                {(BUBBLE_ICON_PATHS[button.icon as string] ?? []).map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </svg>
+            )}
+          </button>
+        ))}
     </div>
   );
 }

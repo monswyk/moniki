@@ -8,7 +8,7 @@ Spaces hold the human wiki. Vaults (if enabled) hold the files for AI agents.
 
 ## The SPACES and VAULTS areas
 
-When vaults are enabled for your tenant, the tree splits into two collapsible areas with a line between them: SPACES on top, VAULTS below. The area names stay English in every language. Each area header has a `+`: a new space, or a new vault for tenant admins. Without vaults the tree looks exactly as before. In vaults, folders sit above files and both are sorted by name; Markdown files are shown without their `.md` extension. Clicking a vault file opens it read-only; images open in a viewer, other attachments download.
+When vaults are enabled for your tenant, the tree splits into two collapsible areas with a line between them: SPACES on top, VAULTS below. The area names stay English in every language. Each area header has a `+`: a new space, or a new vault for tenant admins. Without vaults the tree looks exactly as before. In vaults, folders sit above files and both are sorted by name; Markdown files are shown without their `.md` extension. Clicking a vault file opens it as a wiki-like page you can edit when you have write access (see the help entry on vault files in Editing); readers and protected folders open it read-only. Images open in a viewer, other attachments download.
 
 ## The navigation tree
 

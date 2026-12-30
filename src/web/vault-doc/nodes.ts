@@ -1,0 +1,276 @@
+/**
+ * Vault-only editor nodes (card V8, spec 13 §7). Both exist in Markdown
+ * files only — the space schema never sees them:
+ *
+ * - `vaultWikiLink`: an inline atom for `[[target|alias]]` and `![[target]]`.
+ *   It renders as a clickable chip or, for image attachments, as the image
+ *   itself; clicking routes to the target file. An unresolvable target is
+ *   marked but stays exactly where it was in the text.
+ * - `vaultRaw`: an atom block holding the source of a construct Moniki
+ *   shows as a source block (V2 raw blocks, callouts with titles). The user
+ *   can edit the source in place; untouched blocks round-trip byte for
+ *   byte because the text equals the parsed node.
+ */
+
+import type { Editor } from '@tiptap/core';
+import { Node } from '@tiptap/core';
+import type { NodeView } from '@tiptap/pm/view';
+
+export interface VaultWikiTargetInfo {
+  nodeId: string;
+  name: string;
+  /** Image attachments embed (spec 13 §7). */
+  isImage: boolean;
+}
+
+/** What the node view asks the page about a target. The page keeps this
+ * object current through a stable ref, so tree updates never rebuild the
+ * editor. */
+export interface VaultWikiContext {
+  resolve(target: string): VaultWikiTargetInfo | null;
+  open(target: string): void;
+  attachmentUrl(nodeId: string): string;
+  /** Label for a chip: file name without extension (Obsidian convention). */
+  chipLabel(node: VaultWikiTargetInfo): string;
+}
+
+export interface VaultWikiLinkOptions {
+  ctx: { current: VaultWikiContext };
+}
+
+function targetLabel(ctx: VaultWikiContext, target: string): string {
+  const found = ctx.resolve(target);
+  return found === null ? target : ctx.chipLabel(found);
+}
+
+export const VaultWikiLink = Node.create<VaultWikiLinkOptions>({
+  name: 'vaultWikiLink',
+  group: 'inline',
+  inline: true,
+  atom: true,
+
+  addOptions() {
+    return {
+      ctx: {
+        current: {
+          resolve: () => null,
+          open: () => {},
+          attachmentUrl: () => '',
+          chipLabel: (n) => n.name,
+        },
+      },
+    };
+  },
+
+  addAttributes() {
+    return {
+      target: { default: '' },
+      alias: { default: null },
+      heading: { default: null },
+      embed: { default: false },
+    };
+  },
+
+  parseHTML() {
+    return [];
+  },
+
+  renderHTML({ node }) {
+    const attrs = node.attrs;
+    return [
+      'span',
+      {
+        'data-vault-wiki': String(attrs['target'] ?? ''),
+        'data-embed': attrs['embed'] === true ? 'true' : 'false',
+        class: 'vault-wiki',
+      },
+      String(attrs['alias'] ?? attrs['target'] ?? ''),
+    ];
+  },
+
+  addNodeView() {
+    const ctx = this.options.ctx;
+    return ({ node, editor }): NodeView => {
+      let current = node;
+
+      const dom = document.createElement('span');
+      dom.setAttribute('data-vault-wiki', '');
+
+      const paint = (): void => {
+        const attrs = current.attrs;
+        const target = typeof attrs['target'] === 'string' ? attrs['target'] : '';
+        const embed = attrs['embed'] === true;
+        const found = ctx.current.resolve(target);
+        dom.replaceChildren();
+        if (embed && found !== null && found.isImage) {
+          dom.className = 'vault-wiki vault-wiki--embed';
+          const img = document.createElement('img');
+          img.src = ctx.current.attachmentUrl(found.nodeId);
+          img.alt = found.name;
+          img.className = 'vault-wiki__embed-img';
+          dom.append(img);
+          return;
+        }
+        const label =
+          typeof attrs['alias'] === 'string' && attrs['alias'] !== ''
+            ? attrs['alias']
+            : targetLabel(ctx.current, target);
+        const heading = typeof attrs['heading'] === 'string' ? attrs['heading'] : null;
+        const chip = document.createElement('span');
+        chip.className = 'vault-wiki__chip';
+        if (embed) {
+          chip.classList.add('vault-wiki__chip--embed');
+        }
+        if (found === null) {
+          chip.classList.add('vault-wiki__chip--broken');
+          chip.title = BROKEN_HINT.get(editor) ?? '';
+        }
+        chip.textContent = heading === null ? label : `${label} · ${heading}`;
+        dom.append(chip);
+      };
+      paint();
+
+      dom.addEventListener('click', (event) => {
+        const target = current.attrs['target'];
+        if (typeof target !== 'string' || target === '') {
+          return;
+        }
+        if (ctx.current.resolve(target) === null) {
+          return; // broken link: stays put, V8b offers creating it
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        ctx.current.open(target);
+      });
+
+      return {
+        dom,
+        ignoreMutation: () => true,
+        update: (next) => {
+          if (next.type.name !== 'vaultWikiLink') {
+            return false;
+          }
+          current = next;
+          paint();
+          return true;
+        },
+        selectNode: () => dom.classList.add('ProseMirror-selectednode'),
+        deselectNode: () => dom.classList.remove('ProseMirror-selectednode'),
+      };
+    };
+  },
+});
+
+/** Broken-link tooltips are per-language strings; the page registers them
+ * per editor right after creation (NodeViews run outside React). */
+const BROKEN_HINT = new WeakMap<Editor, string>();
+
+export function setVaultWikiBrokenHint(editor: Editor, text: string): void {
+  BROKEN_HINT.set(editor, text);
+}
+
+export interface VaultRawBlockOptions {
+  /** Translated hint shown above the source. */
+  hint: string;
+}
+
+export const VaultRawBlock = Node.create<VaultRawBlockOptions>({
+  name: 'vaultRaw',
+  group: 'block',
+  atom: true,
+
+  addOptions() {
+    return { hint: '' };
+  },
+
+  addAttributes() {
+    return {
+      text: { default: '' },
+      // the V2 block id: `blockId` belongs to the shared BlockId machinery
+      // and this node is deliberately not one of its types.
+      srcId: { default: null },
+    };
+  },
+
+  parseHTML() {
+    return [];
+  },
+
+  renderHTML({ node }) {
+    return [
+      'div',
+      { 'data-vault-raw': '', class: 'vault-raw' },
+      ['pre', { class: 'vault-raw__code' }, String(node.attrs['text'] ?? '')],
+    ];
+  },
+
+  addNodeView() {
+    const hint = this.options.hint;
+    return ({ node, editor, getPos }): NodeView => {
+      let current = node;
+
+      const dom = document.createElement('div');
+      dom.className = 'vault-raw';
+      const hintRow = document.createElement('div');
+      hintRow.className = 'vault-raw__hint';
+      hintRow.textContent = hint;
+      const code = document.createElement('textarea');
+      code.className = 'vault-raw__code';
+      code.spellcheck = false;
+      dom.append(hintRow, code);
+
+      const paintValue = (): void => {
+        const text =
+          typeof current.attrs['text'] === 'string' ? (current.attrs['text'] as string) : '';
+        if (document.activeElement !== code) {
+          code.value = text;
+        }
+        code.rows = Math.min(30, Math.max(2, text.split('\n').length + 1));
+        code.readOnly = !editor.isEditable;
+      };
+      paintValue();
+
+      // keys belong to the textarea, not to ProseMirror
+      for (const type of ['keydown', 'keyup', 'input', 'beforeinput']) {
+        code.addEventListener(type, (event) => event.stopPropagation());
+      }
+      code.addEventListener('input', () => {
+        if (!editor.isEditable) {
+          return;
+        }
+        const pos = getPos();
+        if (typeof pos !== 'number') {
+          return;
+        }
+        editor.view.dispatch(
+          editor.view.state.tr.setNodeMarkup(pos, undefined, {
+            ...current.attrs,
+            text: code.value,
+          }),
+        );
+      });
+      code.addEventListener('focus', () => dom.classList.add('is-focused'));
+      code.addEventListener('blur', () => {
+        dom.classList.remove('is-focused');
+        code.value =
+          typeof current.attrs['text'] === 'string' ? (current.attrs['text'] as string) : '';
+      });
+
+      return {
+        dom,
+        stopEvent: (event) => event.type !== 'selectionchange',
+        ignoreMutation: () => true,
+        update: (next) => {
+          if (next.type.name !== 'vaultRaw') {
+            return false;
+          }
+          current = next;
+          paintValue();
+          return true;
+        },
+        selectNode: () => dom.classList.add('ProseMirror-selectednode'),
+        deselectNode: () => dom.classList.remove('ProseMirror-selectednode'),
+      };
+    };
+  },
+});

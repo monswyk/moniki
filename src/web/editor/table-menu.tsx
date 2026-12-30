@@ -26,7 +26,12 @@ export interface TableMenuItem {
 /** The command set of card 22. `enabled` mirrors `editor.can()` so a button
  * that cannot apply at the current position (merge without a multi-cell
  * selection, split on a plain cell) is visibly disabled. */
-export function tableMenuItems(t: TFunction): TableMenuItem[] {
+export function tableMenuItems(
+  t: TFunction,
+  /** Card V8: Markdown tables have no cell spans — the vault editor drops
+   * merge/split from the menu instead of silently losing them on save. */
+  options?: { mergeSplit?: boolean },
+): TableMenuItem[] {
   // The command chain is assembled per click so the current selection is
   // the one the command sees; `focus()` first keeps the visible caret with
   // the editor after the button took mousedown focus. `enabled` runs the
@@ -43,7 +48,7 @@ export function tableMenuItems(t: TFunction): TableMenuItem[] {
       apply(editor.chain().focus()).run();
     },
   });
-  return [
+  const items = [
     command('addRowAbove', t('editor:addRowAbove'), (chain) => chain.addRowBefore()),
     command('addRowBelow', t('editor:addRowBelow'), (chain) => chain.addRowAfter()),
     command('deleteRow', t('editor:deleteRow'), (chain) => chain.deleteRow()),
@@ -55,6 +60,9 @@ export function tableMenuItems(t: TFunction): TableMenuItem[] {
     command('splitCell', t('editor:splitCell'), (chain) => chain.splitCell()),
     command('deleteTable', t('editor:deleteTable'), (chain) => chain.deleteTable()),
   ];
+  return options?.mergeSplit === false
+    ? items.filter((item) => item.id !== 'mergeCells' && item.id !== 'splitCell')
+    : items;
 }
 
 /** The floating menu replaces the bubble toolbar while the cursor is in a
@@ -63,7 +71,7 @@ export function shouldShowTableMenu({ editor }: { editor: Editor }): boolean {
   return editor.isEditable && editor.isActive('table');
 }
 
-export function TableMenu({ editor }: { editor: Editor }) {
+export function TableMenu({ editor, mergeSplit }: { editor: Editor; mergeSplit?: boolean }) {
   const { t } = useTranslation();
   // Enabled/disabled state follows the selection, so the menu re-renders on
   // every transaction while the BubbleMenu is open (same pattern as the
@@ -79,7 +87,7 @@ export function TableMenu({ editor }: { editor: Editor }) {
 
   return (
     <div className="table-menu" role="toolbar" aria-label={t('editor:tableMenuLabel')}>
-      {tableMenuItems(t).map((item) => (
+      {tableMenuItems(t, { mergeSplit }).map((item) => (
         <button
           key={item.id}
           type="button"

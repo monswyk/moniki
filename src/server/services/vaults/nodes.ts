@@ -97,6 +97,7 @@ async function siblingByName(
       'version',
       'position',
       'updated_at',
+      'updated_by',
     ])
     .where('vault_id', '=', vaultId)
     .where('deleted_at', 'is', null)
@@ -281,6 +282,9 @@ export const vaultsReadFileService = defineService({
     contentHash: z.string(),
     version: z.number().int(),
     updatedAt: z.number().int(),
+    // Card V8: the page bar shows "last changed … by <author>"; users is an
+    // instance table, resolved like the vault overview does.
+    updatedBy: z.string().nullable(),
   }),
   permission: {
     action: 'read',
@@ -306,6 +310,16 @@ export const vaultsReadFileService = defineService({
     if (path === null) {
       throw new NotFoundError();
     }
+    // Display name of the last author (users is an instance table — the
+    // principalNames precedent from the vault overview applies).
+    const authorRow =
+      node.updated_by === null
+        ? undefined
+        : await ctx.db
+            .selectFrom('users')
+            .select(['name', 'email'])
+            .where('id', '=', node.updated_by)
+            .executeTakeFirst();
     return {
       id: node.id,
       parentId: node.parent_id,
@@ -317,6 +331,12 @@ export const vaultsReadFileService = defineService({
       contentHash: node.content_hash ?? '',
       version: node.version,
       updatedAt: node.updated_at,
+      updatedBy:
+        authorRow === undefined
+          ? null
+          : authorRow.name !== null && authorRow.name.trim() !== ''
+            ? authorRow.name
+            : authorRow.email,
     };
   },
 });
@@ -493,7 +513,22 @@ export const vaultsWriteFileService = defineService({
         if (current === undefined) {
           throw new NotFoundError();
         }
-        throw new VersionConflictError(current.version);
+        // Card V8: the losing editor names the winner ("Changed by <name>").
+        const winnerRow =
+          current.updated_by === null
+            ? undefined
+            : await ctx.db
+                .selectFrom('users')
+                .select(['name', 'email'])
+                .where('id', '=', current.updated_by)
+                .executeTakeFirst();
+        const changedBy =
+          winnerRow === undefined
+            ? null
+            : winnerRow.name !== null && winnerRow.name.trim() !== ''
+              ? winnerRow.name
+              : winnerRow.email;
+        throw new VersionConflictError(current.version, changedBy);
       }
       if (coalesce) {
         await db

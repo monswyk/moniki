@@ -8,7 +8,7 @@ Spaces halten das Wiki für Menschen. Vaults (falls aktiviert) halten die Dateie
 
 ## Die Bereiche SPACES und VAULTS
 
-Wenn Vaults für den Tenant aktiviert sind, teilt sich der Baum in zwei einklappbare Bereiche mit einer Linie dazwischen: oben SPACES, darunter VAULTS. Die Bereichsnamen bleiben in jeder Sprache englisch. Jeder Bereichskopf hat ein `+`: neuer Space bzw. (für Tenant-Admins) neuer Vault. Ohne Vaults sieht der Baum genau aus wie vorher. In Vaults stehen Ordner über den Dateien, beide nach Name sortiert; Markdown-Dateien erscheinen ohne Endung `.md`. Ein Klick auf eine Vault-Datei öffnet sie schreibgeschützt; Bilder öffnen in einem Betrachter, andere Anhänge laden sich herunter.
+Wenn Vaults für den Tenant aktiviert sind, teilt sich der Baum in zwei einklappbare Bereiche mit einer Linie dazwischen: oben SPACES, darunter VAULTS. Die Bereichsnamen bleiben in jeder Sprache englisch. Jeder Bereichskopf hat ein `+`: neuer Space bzw. (für Tenant-Admins) neuer Vault. Ohne Vaults sieht der Baum genau aus wie vorher. In Vaults stehen Ordner über den Dateien, beide nach Name sortiert; Markdown-Dateien erscheinen ohne Endung `.md`. Ein Klick auf eine Vault-Datei öffnet sie als Wiki-Seite zum Lesen und – mit Schreibrecht – zum Bearbeiten (siehe Hilfe-Abschnitt Vault-Dateien beim Thema Bearbeiten); Leser und geschützte Ordner öffnen sie schreibgeschützt. Bilder öffnen in einem Betrachter, andere Anhänge laden sich herunter.
 
 ## Der Navigationsbaum
 

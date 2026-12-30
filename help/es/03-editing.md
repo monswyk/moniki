@@ -19,3 +19,7 @@ El bloque de dos columnas divide la página en dos mitades, izquierda y derecha,
 ## Títulos
 
 El título de la página está sobre el contenido y se edita en el sitio, igual que el texto de debajo.
+
+## Archivos del vault
+
+Un archivo Markdown de un vault se abre como una página wiki: el editor muestra el texto en bloques y el archivo sigue siendo Markdown. Si el archivo empieza con un encabezado de primer nivel, ese encabezado es el título; si no, el título muestra el nombre del archivo y nunca se escribe en él. Los cambios se guardan automáticamente unas mil quinientas milésimas de segundo después de la última pulsación y otra vez al salir de la página; abrir y cerrar un archivo no cambia nada. "Ver Markdown" muestra el texto guardado tal cual en fuente monoespaciada, con Copiar; un nuevo clic vuelve al editor. La frontmatter al inicio del archivo queda oculta e intacta. Los enlaces wiki como `[[tema]]` y las imágenes incrustadas aparecen en el texto y sobreviven a las ediciones alrededor; un clic abre el archivo de destino. Los lectores y los archivos en carpetas protegidas se abren en solo lectura, sin barra de herramientas. Si alguien más guardó mientras tanto, no se pierde nada: puedes recargar el estado actual o copiar tu propio texto antes de decidir.

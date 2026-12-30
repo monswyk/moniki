@@ -133,6 +133,9 @@ export interface VaultNodeRow {
   version: number;
   position: number;
   updated_at: number;
+  /** Card V8: the file endpoint names the last author; the conflict path
+   * names the winner of a lost race. */
+  updated_by: string | null;
 }
 
 const NODE_COLUMNS = [
@@ -147,6 +150,7 @@ const NODE_COLUMNS = [
   'version',
   'position',
   'updated_at',
+  'updated_by',
 ] as const;
 
 /** The live node of this vault, or undefined for foreign, wrong-vault,
