@@ -341,6 +341,21 @@ export const vaultsReadFileService = defineService({
   },
 });
 
+/** The base-hash guard lost inside the write transaction (spec 13 §5).
+ * Pure control flow: it carries the winner id out of `execute()` so the
+ * handler can resolve the display name AFTER the transaction ended — the
+ * SQLite dialect (deployment mode 1) shares the one connection the
+ * transaction holds, and a root `ctx.db` read from inside it would wait
+ * forever (transaction doctrine at the top of this file). */
+class BaseHashConflictSignal extends Error {
+  constructor(
+    readonly currentVersion: number,
+    readonly winnerId: string | null,
+  ) {
+    super('the write lost the base-hash guard');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // vaults.write_file
 // ---------------------------------------------------------------------------
@@ -390,137 +405,183 @@ export const vaultsWriteFileService = defineService({
       throw new FileTooLargeError(`Markdown files are limited to ${MAX_FILE_BYTES} bytes`);
     }
     await requireVaultWrite(ctx, tenantId, vault.id, parentId);
-    return ctx.db.transaction().execute(async (trx) => {
-      const db = scoped(trx, tenantId);
-      await assertNotProtectedWrite(ctx, db, vault.id, parentId);
-      const prefix = await folderPrefix(db, vault.id, parentId);
-      if (prefix === null) {
-        throw new NotFoundError('Target folder not found');
-      }
-      const path = prefix === '' ? name : `${prefix}${name}`;
-      assertPathLength(path);
-      const hash = sha256Hex(content);
-      const now = ctx.now().getTime();
-      const authorId = ctx.user!.id;
-      const existing = await siblingByName(db, vault.id, parentId, nameKeyOf(name));
-      if (existing === undefined) {
-        if (baseHash !== undefined) {
+    // Review round 1 (card V8): the winner lookup runs AFTER the transaction
+    // has ended — on the shared SQLite connection (deployment mode 1) a root
+    // ctx.db read from inside an open transaction deadlocks the server. The
+    // transaction raises a signal, this catch resolves it outside.
+    try {
+      return await ctx.db.transaction().execute(async (trx) => {
+        const db = scoped(trx, tenantId);
+        await assertNotProtectedWrite(ctx, db, vault.id, parentId);
+        const prefix = await folderPrefix(db, vault.id, parentId);
+        if (prefix === null) {
+          throw new NotFoundError('Target folder not found');
+        }
+        const path = prefix === '' ? name : `${prefix}${name}`;
+        assertPathLength(path);
+        const hash = sha256Hex(content);
+        const now = ctx.now().getTime();
+        const authorId = ctx.user!.id;
+        const existing = await siblingByName(db, vault.id, parentId, nameKeyOf(name));
+        if (existing === undefined) {
+          if (baseHash !== undefined) {
+            throw new ValidationError([
+              {
+                path: 'baseHash',
+                message: 'A new file has no hash to base on; omit baseHash to create it',
+              },
+            ]);
+          }
+          const nodeId = newId();
+          const position = await siblingPosition(db, vault.id, parentId);
+          await db
+            .insertInto('vault_nodes', {
+              id: nodeId,
+              vault_id: vault.id,
+              parent_id: parentId,
+              kind: 'file',
+              name,
+              name_key: nameKeyOf(name),
+              protected: false,
+              content,
+              content_hash: hash,
+              version: 1,
+              mime: 'text/markdown',
+              size: bytes,
+              storage_key: null,
+              sha256: null,
+              position,
+              created_at: now,
+              updated_at: now,
+              created_by: authorId,
+              updated_by: authorId,
+            })
+            .execute();
+          await insertFileVersion(db, {
+            nodeId,
+            version: 1,
+            content,
+            authorId,
+            source: ctx.source,
+            tokenName: ctx.tokenName,
+            now,
+          });
+          // links are tracked from every write (spec 13 §7); the reresolve
+          // also lets older files resolve to this new file (V3b)
+          await syncFileLinks(db, nodeId, content, { now, userId: authorId });
+          await reresolveVaultLinks(db, vault.id);
+          return {
+            id: nodeId,
+            name,
+            path,
+            contentHash: hash,
+            version: 1,
+            updatedAt: now,
+            coalesced: false,
+          };
+        }
+        if (existing.kind !== 'file' || existing.content === null) {
+          throw new NameTakenError();
+        }
+        // The stored display name stays untouched by a content write; a
+        // differently-cased payload name addresses the file (name_key match)
+        // but renaming is the rename service's job.
+        const displayName = existing.name;
+        const displayPath = prefix === '' ? displayName : `${prefix}${displayName}`;
+        if (baseHash === undefined) {
           throw new ValidationError([
             {
               path: 'baseHash',
-              message: 'A new file has no hash to base on; omit baseHash to create it',
+              message: 'Updating an existing file must name the content hash it is based on',
             },
           ]);
         }
-        const nodeId = newId();
-        const position = await siblingPosition(db, vault.id, parentId);
-        await db
-          .insertInto('vault_nodes', {
-            id: nodeId,
-            vault_id: vault.id,
-            parent_id: parentId,
-            kind: 'file',
-            name,
-            name_key: nameKeyOf(name),
-            protected: false,
+        // Coalescing (spec 13 §4): same author, same source, within the window
+        // of the newest version — that version is updated instead of a new one
+        // added. Any other author or source always adds a version.
+        const latest = await latestFileVersionRow(db, existing.id);
+        const coalesce =
+          latest !== undefined &&
+          latest.author_id === authorId &&
+          latest.source === ctx.source &&
+          now - latest.created_at <= COALESCE_WINDOW_MS;
+        const newVersion =
+          latest === undefined
+            ? existing.version + 1
+            : coalesce
+              ? latest.version
+              : latest.version + 1;
+        // Atomic base-hash guard (spec 13 §5): the update lands only while the
+        // row still carries the base hash, so exactly one of two racing
+        // writers wins on every supported dialect.
+        const update = await db
+          .updateTable('vault_nodes')
+          .set({
             content,
             content_hash: hash,
-            version: 1,
-            mime: 'text/markdown',
             size: bytes,
-            storage_key: null,
-            sha256: null,
-            position,
-            created_at: now,
+            version: newVersion,
             updated_at: now,
-            created_by: authorId,
             updated_by: authorId,
           })
-          .execute();
-        await insertFileVersion(db, {
-          nodeId,
-          version: 1,
-          content,
-          authorId,
-          source: ctx.source,
-          tokenName: ctx.tokenName,
-          now,
-        });
+          .where('id', '=', existing.id)
+          .where('content_hash', '=', baseHash)
+          .where('deleted_at', 'is', null)
+          .executeTakeFirst();
+        if (Number(update.numUpdatedRows) === 0) {
+          const current = await liveNodeRow(db, vault.id, existing.id);
+          if (current === undefined) {
+            throw new NotFoundError();
+          }
+          // Card V8: the losing editor names the winner ("Changed by <name>").
+          // The lookup must NOT run here (review round 1): the SQLite dialect
+          // shares the one connection this transaction holds, so a root ctx.db
+          // read would wait forever. The signal carries the winner id out of
+          // execute(); the handler resolves the name after the rollback.
+          throw new BaseHashConflictSignal(current.version, current.updated_by);
+        }
+        if (coalesce) {
+          await db
+            .updateTable('vault_file_versions')
+            .set({ content, updated_at: now })
+            .where('node_id', '=', existing.id)
+            .where('version', '=', newVersion)
+            .execute();
+        } else {
+          await insertFileVersion(db, {
+            nodeId: existing.id,
+            version: newVersion,
+            content,
+            authorId,
+            source: ctx.source,
+            tokenName: ctx.tokenName,
+            now,
+          });
+        }
         // links are tracked from every write (spec 13 §7); the reresolve
-        // also lets older files resolve to this new file (V3b)
-        await syncFileLinks(db, nodeId, content, { now, userId: authorId });
+        // covers targets this write created, removed or left ambiguous (V3b)
+        await syncFileLinks(db, existing.id, content, { now, userId: authorId });
         await reresolveVaultLinks(db, vault.id);
         return {
-          id: nodeId,
-          name,
-          path,
+          id: existing.id,
+          name: displayName,
+          path: displayPath,
           contentHash: hash,
-          version: 1,
-          updatedAt: now,
-          coalesced: false,
-        };
-      }
-      if (existing.kind !== 'file' || existing.content === null) {
-        throw new NameTakenError();
-      }
-      // The stored display name stays untouched by a content write; a
-      // differently-cased payload name addresses the file (name_key match)
-      // but renaming is the rename service's job.
-      const displayName = existing.name;
-      const displayPath = prefix === '' ? displayName : `${prefix}${displayName}`;
-      if (baseHash === undefined) {
-        throw new ValidationError([
-          {
-            path: 'baseHash',
-            message: 'Updating an existing file must name the content hash it is based on',
-          },
-        ]);
-      }
-      // Coalescing (spec 13 §4): same author, same source, within the window
-      // of the newest version — that version is updated instead of a new one
-      // added. Any other author or source always adds a version.
-      const latest = await latestFileVersionRow(db, existing.id);
-      const coalesce =
-        latest !== undefined &&
-        latest.author_id === authorId &&
-        latest.source === ctx.source &&
-        now - latest.created_at <= COALESCE_WINDOW_MS;
-      const newVersion =
-        latest === undefined
-          ? existing.version + 1
-          : coalesce
-            ? latest.version
-            : latest.version + 1;
-      // Atomic base-hash guard (spec 13 §5): the update lands only while the
-      // row still carries the base hash, so exactly one of two racing
-      // writers wins on every supported dialect.
-      const update = await db
-        .updateTable('vault_nodes')
-        .set({
-          content,
-          content_hash: hash,
-          size: bytes,
           version: newVersion,
-          updated_at: now,
-          updated_by: authorId,
-        })
-        .where('id', '=', existing.id)
-        .where('content_hash', '=', baseHash)
-        .where('deleted_at', 'is', null)
-        .executeTakeFirst();
-      if (Number(update.numUpdatedRows) === 0) {
-        const current = await liveNodeRow(db, vault.id, existing.id);
-        if (current === undefined) {
-          throw new NotFoundError();
-        }
-        // Card V8: the losing editor names the winner ("Changed by <name>").
+          updatedAt: now,
+          coalesced: coalesce,
+        };
+      });
+    } catch (err) {
+      if (err instanceof BaseHashConflictSignal) {
+        // The transaction has rolled back; reading the winner is safe now.
         const winnerRow =
-          current.updated_by === null
+          err.winnerId === null
             ? undefined
             : await ctx.db
                 .selectFrom('users')
                 .select(['name', 'email'])
-                .where('id', '=', current.updated_by)
+                .where('id', '=', err.winnerId)
                 .executeTakeFirst();
         const changedBy =
           winnerRow === undefined
@@ -528,40 +589,10 @@ export const vaultsWriteFileService = defineService({
             : winnerRow.name !== null && winnerRow.name.trim() !== ''
               ? winnerRow.name
               : winnerRow.email;
-        throw new VersionConflictError(current.version, changedBy);
+        throw new VersionConflictError(err.currentVersion, changedBy);
       }
-      if (coalesce) {
-        await db
-          .updateTable('vault_file_versions')
-          .set({ content, updated_at: now })
-          .where('node_id', '=', existing.id)
-          .where('version', '=', newVersion)
-          .execute();
-      } else {
-        await insertFileVersion(db, {
-          nodeId: existing.id,
-          version: newVersion,
-          content,
-          authorId,
-          source: ctx.source,
-          tokenName: ctx.tokenName,
-          now,
-        });
-      }
-      // links are tracked from every write (spec 13 §7); the reresolve
-      // covers targets this write created, removed or left ambiguous (V3b)
-      await syncFileLinks(db, existing.id, content, { now, userId: authorId });
-      await reresolveVaultLinks(db, vault.id);
-      return {
-        id: existing.id,
-        name: displayName,
-        path: displayPath,
-        contentHash: hash,
-        version: newVersion,
-        updatedAt: now,
-        coalesced: coalesce,
-      };
-    });
+      throw err;
+    }
   },
 });
 

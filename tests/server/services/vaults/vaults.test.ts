@@ -374,6 +374,12 @@ describe('vaults.read_file / vaults.write_file', () => {
     });
     expect(staleUpdate.statusCode).toBe(409);
     expect(errorCode(staleUpdate)).toBe('version_conflict');
+    // Card V8: the loser learns who won ("Changed by <name>"). The name is
+    // resolved after the write transaction, never on the shared SQLite
+    // connection from inside it (review round 1, nodes.ts).
+    expect(
+      jsonOf<{ error: { details?: Record<string, unknown> } }>(staleUpdate).error.details,
+    ).toEqual({ current_version: 2, changed_by: 'Vault Admin' });
     // the file still carries the winner's content
     const after = await app.inject({
       method: 'GET',
