@@ -83,7 +83,8 @@ export const accountGetService = defineService({
       email: row.email,
       name: row.name,
       locale: row.locale ?? null,
-      isInstanceAdmin: row.is_instance_admin,
+      // Boolean(): better-sqlite3 hands 0/1 for boolean columns (card t_11b727d5).
+      isInstanceAdmin: Boolean(row.is_instance_admin),
     };
   },
 });

@@ -103,7 +103,11 @@ export async function insertFileVersion(
     .execute();
 }
 
-/** The node payload every node write service returns. */
+/** The node payload every node write service returns. The `protected`
+ * coercion is deliberate: better-sqlite3 returns 0/1 numbers for boolean
+ * columns (the PostgreSQL gate hides this), and the zod output schema —
+ * like every other output with a boolean column — would reject them
+ * (card t_11b727d5, precedent content/books.ts). */
 export interface NodeSummary {
   id: string;
   parentId: string | null;
@@ -123,7 +127,7 @@ export function nodeSummary(node: VaultNodeRow, path: string, updatedAt: number)
     kind: node.kind,
     name: node.name,
     path,
-    protected: node.protected,
+    protected: Boolean(node.protected),
     version: node.version,
     contentHash: node.content_hash,
     updatedAt,

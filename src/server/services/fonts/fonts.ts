@@ -260,7 +260,7 @@ function toJson(row: CustomFontRow, userId: string, files: Manifest['files']): C
   return {
     id: row.id,
     name: row.name,
-    shared: row.shared,
+    shared: Boolean(row.shared),
     mine: row.owner_user_id === userId,
     headingFamily: row.heading_family,
     bodyFamily: row.body_family,
@@ -706,7 +706,9 @@ export const fontsFileService = defineService({
   handler: async (ctx, { id, file }) => {
     const { tenantId } = requireTenantContext(ctx, 'Reading custom font files');
     const row = await fontRow(ctx, tenantId, id);
-    const visible = row.owner_user_id === ctx.user!.id || row.shared === true;
+    // Boolean(): better-sqlite3 hands 0/1 for boolean columns, so a bare
+    // `=== true` would hide shared rows on that dialect (card t_11b727d5).
+    const visible = row.owner_user_id === ctx.user!.id || Boolean(row.shared);
     if (!visible) {
       // A private combination of someone else does not exist for this caller.
       throw new NotFoundError();
@@ -761,7 +763,9 @@ export const fontsCssService = defineService({
   handler: async (ctx, { id }) => {
     const { tenantId } = requireTenantContext(ctx, 'Reading custom font CSS');
     const row = await fontRow(ctx, tenantId, id);
-    const visible = row.owner_user_id === ctx.user!.id || row.shared === true;
+    // Boolean(): better-sqlite3 hands 0/1 for boolean columns, so a bare
+    // `=== true` would hide shared rows on that dialect (card t_11b727d5).
+    const visible = row.owner_user_id === ctx.user!.id || Boolean(row.shared);
     if (!visible) {
       throw new NotFoundError();
     }

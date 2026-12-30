@@ -291,7 +291,8 @@ export const vaultsTreeService = defineService({
         kind: row.kind,
         name: row.name,
         path: paths.get(row.id) ?? row.name,
-        protected: row.protected,
+        // Boolean(): better-sqlite3 hands 0/1 for boolean columns (card t_11b727d5).
+        protected: Boolean(row.protected),
         version: row.version,
         contentHash: row.content_hash,
         mime: row.mime,

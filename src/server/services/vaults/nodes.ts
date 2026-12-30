@@ -326,7 +326,8 @@ export const vaultsReadFileService = defineService({
       kind: 'file' as const,
       name: node.name,
       path,
-      protected: node.protected,
+      // Boolean(): better-sqlite3 hands 0/1 for boolean columns (card t_11b727d5).
+      protected: Boolean(node.protected),
       content: node.content,
       contentHash: node.content_hash ?? '',
       version: node.version,
