@@ -63,7 +63,7 @@ import {
   type VaultRole,
   type VaultRow,
 } from '../api/vaults';
-import { vaultFileHref } from '../routes';
+import { vaultAttachmentUrl, vaultFileHref } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import {
   IconChevron,
@@ -907,7 +907,12 @@ function VaultRow({
       entries.push({
         id: 'rename',
         label: t('common:rename'),
-        onSelect: () => actions.startRename(vaultId, node),
+        // Parity with the spaces menu (spec 10 §2): a selection closes the
+        // menu — otherwise it would linger over the tree after the action.
+        onSelect: () => {
+          actions.closeMenu();
+          actions.startRename(vaultId, node);
+        },
       });
     }
     if (node.kind === 'folder' && isVaultAdmin(role)) {
@@ -916,6 +921,7 @@ function VaultRow({
         label: node.protected ? t('tree:lockUnprotect') : t('tree:lockProtect'),
         icon: <IconLock />,
         onSelect: () => {
+          actions.closeMenu();
           void protectVaultNode(vaultId, node.id, !node.protected)
             .then(() => {
               actions.invalidateTree(vaultId);
@@ -937,6 +943,7 @@ function VaultRow({
         label: t('common:delete'),
         danger: true,
         onSelect: () => {
+          actions.closeMenu();
           const rect = rowRef.current?.getBoundingClientRect();
           actions.openDelete({
             vaultId,
@@ -1075,6 +1082,16 @@ function VaultRow({
               </span>
             )}
           </button>
+        ) : node !== null && node.kind === 'attachment' && !isImageAttachment(node) ? (
+          <AttachmentRowLabel
+            vaultId={vaultId}
+            node={node}
+            title={title}
+            depth={depth}
+            isCurrent={isCurrent}
+            labelTabIndex={labelTabIndex}
+            canRename={canRename}
+          />
         ) : (
           node !== null && (
             <Link
@@ -1118,13 +1135,19 @@ function VaultRow({
                     id: 'file',
                     label: t('tree:newFile'),
                     icon: <IconVaultFile />,
-                    onSelect: () => actions.startCreate(vaultId, parentId, 'file'),
+                    onSelect: () => {
+                      actions.closeMenu();
+                      actions.startCreate(vaultId, parentId, 'file');
+                    },
                   },
                   {
                     id: 'folder',
                     label: t('tree:newFolder'),
                     icon: <IconVaultFolder />,
-                    onSelect: () => actions.startCreate(vaultId, parentId, 'folder'),
+                    onSelect: () => {
+                      actions.closeMenu();
+                      actions.startCreate(vaultId, parentId, 'folder');
+                    },
                   },
                 ],
               });
@@ -1160,6 +1183,96 @@ function VaultRow({
         </ul>
       )}
     </li>
+  );
+}
+
+/** Images open in the viewer page; every other attachment downloads (card
+ * V7 point 6) — the same mime rule the viewer page applies. */
+function isImageAttachment(node: VaultNodeRow): boolean {
+  return node.kind === 'attachment' && node.mime !== null && node.mime.startsWith('image/');
+}
+
+/** Row label of a non-image attachment: a plain download anchor, so one
+ * click fetches the file (no viewer page, no second click). The native
+ * anchor would fire twice on the double click that opens the inline rename
+ * (spec 10 §2), so with rename permission the click is held for a short
+ * grace period and a double click cancels it and renames instead. */
+function AttachmentRowLabel({
+  vaultId,
+  node,
+  title,
+  depth,
+  isCurrent,
+  labelTabIndex,
+  canRename,
+}: {
+  vaultId: string;
+  node: VaultNodeRow;
+  title: string;
+  depth: number;
+  isCurrent: boolean;
+  labelTabIndex: number;
+  canRename: boolean;
+}): ReactElement {
+  const actions = useVaultActions();
+  const downloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const href = vaultAttachmentUrl(vaultId, node.id);
+  useEffect(
+    () => () => {
+      if (downloadTimer.current !== null) {
+        clearTimeout(downloadTimer.current);
+      }
+    },
+    [],
+  );
+  const startDownload = (): void => {
+    const anchor = document.createElement('a');
+    anchor.href = href;
+    anchor.download = node.name;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+  };
+  return (
+    <a
+      href={href}
+      download={node.name}
+      className="tree-link"
+      role="treeitem"
+      aria-level={depth}
+      aria-selected={isCurrent}
+      tabIndex={labelTabIndex}
+      onFocus={() => actions.setFocusId(node.id)}
+      onClick={
+        canRename
+          ? (event) => {
+              event.preventDefault();
+              if (downloadTimer.current !== null) {
+                clearTimeout(downloadTimer.current);
+              }
+              downloadTimer.current = setTimeout(() => {
+                downloadTimer.current = null;
+                startDownload();
+              }, 220);
+            }
+          : undefined
+      }
+      onDoubleClick={
+        canRename
+          ? (event) => {
+              event.preventDefault();
+              if (downloadTimer.current !== null) {
+                clearTimeout(downloadTimer.current);
+                downloadTimer.current = null;
+              }
+              actions.startRename(vaultId, node);
+            }
+          : undefined
+      }
+    >
+      <VaultNodeIcon kind={node.kind} />
+      <span className="tree-title">{title}</span>
+    </a>
   );
 }
 

@@ -181,6 +181,9 @@ describe('Vaults area of the left tree (card V7)', () => {
   async function capture(expected: LightOrDark, width: number, height: number): Promise<void> {
     await page.setViewportSize({ width, height });
     await ensureTheme(expected);
+    // A picture of the tree must show the tree: no open menu may linger in
+    // any capture (menu item clicks close it — spec 10 §2 parity).
+    await pollCount(page.locator('[role="menu"]'), 0, 5_000);
     const background = await pageBackground();
     const name = `v7-${expected === 'moniki' ? 'dark' : 'light'}-${String(width)}`;
     const path = join(SHOTS, `${name}.png`);
@@ -411,8 +414,23 @@ describe('Vaults area of the left tree (card V7)', () => {
       'POST',
     );
     await pollCount(vRow('folder', 'sealed').locator('[aria-label="Protected"]'), 1);
+    // The selection closed the menu (parity with the spaces menu); wait for
+    // it so the first capture can never catch it open.
+    await page.waitForSelector('[role="menu"]', { state: 'detached', timeout: 5_000 });
     // keep the branch showing folders and the moved file for the pictures
     await pollCount(vRow('file', 'summary'), 1);
+
+    // The area header's "+" hugs the panel edge like the pre-V7 NAVIGATION
+    // header's (VaultDoc.dc.html): the toggle button fills the header line.
+    for (const header of await page.locator('.tree-area-header').all()) {
+      const hb = await header.boundingBox();
+      const pb = await header.locator('.tree-add').first().boundingBox();
+      expect(hb).not.toBeNull();
+      expect(pb).not.toBeNull();
+      if (hb !== null && pb !== null) {
+        expect(pb.x + pb.width).toBeGreaterThanOrEqual(hb.x + hb.width - 8);
+      }
+    }
 
     await capture('monikihell', 1440, 1000);
     await page.setViewportSize({ width: 375, height: 800 });

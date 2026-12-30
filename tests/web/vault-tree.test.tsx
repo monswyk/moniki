@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { installCleanup, mockFetch, renderApp, scrolledIntoView } from './helpers';
+import { installCleanup, locationText, mockFetch, renderApp, scrolledIntoView } from './helpers';
 
 installCleanup();
 
@@ -25,6 +25,7 @@ const fileB10 = '01927abf-0000-7000-8000-000000000012';
 const fileB2 = '01927abf-0000-7000-8000-000000000013';
 const picPng = '01927abf-0000-7000-8000-000000000014';
 const fileInner = '01927abf-0000-7000-8000-000000000015';
+const docPdf = '01927abf-0000-7000-8000-000000000016';
 
 const me = {
   user: { id: 'u-1', email: 'ada@example.com', name: 'Ada', isInstanceAdmin: false, locale: 'en' },
@@ -384,5 +385,101 @@ describe('vault areas in the tree (card V7)', () => {
     expect(scrolledIntoView.some((el) => el === row)).toBe(true);
     // And the viewer page shows the stored text read-only (until card V8).
     expect(await screen.findByText('Hello vault.')).toBeTruthy();
+  });
+
+  it('downloads a non-image attachment on click and links an image to the viewer', async () => {
+    const tree = vaultTree();
+    mockFetch({
+      ...baseStubs(),
+      'GET /api/vaults': { body: vaultList('admin') },
+      [`GET /api/vaults/${vault1}/tree`]: {
+        body: {
+          ...tree,
+          nodes: [
+            ...tree.nodes,
+            {
+              id: docPdf,
+              parentId: null,
+              kind: 'attachment',
+              name: 'report.pdf',
+              path: 'report.pdf',
+              protected: false,
+              version: 1,
+              contentHash: null,
+              mime: 'application/pdf',
+              size: 500,
+              updatedAt: 1,
+            },
+          ],
+        },
+      },
+    });
+    renderApp(`/t/acme/b/${book1}`);
+    await screen.findByText('Release Notes');
+    const area = await openVault();
+    // Point 6: the non-image row is a plain download anchor, not a router
+    // link — one click fetches the bytes, no viewer page in between.
+    const pdfLabel = area
+      .querySelector<HTMLElement>(`.tree-row[data-node-id="${docPdf}"]`)
+      ?.querySelector<HTMLAnchorElement>('.tree-link');
+    expect(pdfLabel?.tagName).toBe('A');
+    expect(pdfLabel?.getAttribute('href')).toBe(`/api/vaults/${vault1}/attachments/${docPdf}`);
+    expect(pdfLabel?.getAttribute('download')).toBe('report.pdf');
+    // With write permission the click is held against the double click, so
+    // its default is prevented and the SPA stays put; the download itself
+    // fires from the grace timer, never as a navigation.
+    expect(fireEvent.click(pdfLabel!)).toBe(false);
+    expect(locationText()).toBe(`/t/acme/b/${book1}`);
+    // ...while the double click opens the inline rename instead (spec 10 §2).
+    fireEvent.dblClick(pdfLabel!);
+    expect(await screen.findByLabelText('Rename', { selector: 'input' })).toBeTruthy();
+    // Images keep their viewer route.
+    const picLabel = area
+      .querySelector<HTMLElement>(`.tree-row[data-node-id="${picPng}"]`)
+      ?.querySelector<HTMLAnchorElement>('.tree-link');
+    expect(picLabel?.getAttribute('href')).toBe(`/t/acme/v/${vault1}/${picPng}`);
+    fireEvent.click(picLabel!);
+    expect(locationText()).toBe(`/t/acme/v/${vault1}/${picPng}`);
+  });
+
+  it('hands readers the download anchor without the rename branch', async () => {
+    const tree = vaultTree();
+    mockFetch({
+      ...baseStubs(),
+      'GET /api/vaults': { body: vaultList('reader') },
+      [`GET /api/vaults/${vault1}/tree`]: {
+        body: {
+          ...tree,
+          nodes: [
+            ...tree.nodes,
+            {
+              id: docPdf,
+              parentId: null,
+              kind: 'attachment',
+              name: 'report.pdf',
+              path: 'report.pdf',
+              protected: false,
+              version: 1,
+              contentHash: null,
+              mime: 'application/pdf',
+              size: 500,
+              updatedAt: 1,
+            },
+          ],
+        },
+      },
+    });
+    renderApp(`/t/acme/b/${book1}`);
+    await screen.findByText('Release Notes');
+    const area = await openVault();
+    const pdfLabel = area
+      .querySelector<HTMLElement>(`.tree-row[data-node-id="${docPdf}"]`)
+      ?.querySelector<HTMLAnchorElement>('.tree-link');
+    expect(pdfLabel?.getAttribute('download')).toBe('report.pdf');
+    // No write permission: the click is purely native (nothing prevented),
+    // and the double click opens no rename field.
+    fireEvent.dblClick(pdfLabel!);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByLabelText('Rename', { selector: 'input' })).toBeNull();
   });
 });
