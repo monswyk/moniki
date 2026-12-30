@@ -1,4 +1,10 @@
-import type { VaultEditedDoc, VaultFrontmatter, VaultSourceDoc, VaultStyle } from './types.js';
+import type {
+  VaultEditedDoc,
+  VaultFrontmatter,
+  VaultPropertyValue,
+  VaultSourceDoc,
+  VaultStyle,
+} from './types.js';
 import { canonical } from './utils.js';
 import { defaultGap, renderNode, renderSpliced } from './render.js';
 
@@ -94,65 +100,180 @@ function serializeFrontmatter(
   }
   if (!original) {
     const eol = style.eol;
-    const lines = edited.props.map(
-      (prop) => `${prop.key}: ${renderScalar(prop.value, 'auto')}${eol}`,
+    const lines = edited.props.flatMap((prop) =>
+      renderPropertyLines(prop.key, prop.value, style, 'none', undefined, eol),
     );
     return `---${eol}${lines.join('')}---${eol}`;
   }
   const props = new Map(edited.props.map((prop) => [prop.key, prop.value]));
+  const complex = new Map((edited.complex ?? []).map((entry) => [entry.id, entry.text]));
   const seen = new Set<string>();
   const lines: string[] = [];
-  for (const line of original.lines) {
-    if (line.key !== undefined && line.value !== undefined) {
-      if (props.has(line.key)) {
-        seen.add(line.key);
-        const value = props.get(line.key)!;
-        if (sameScalar(value, line.value)) {
-          lines.push(line.raw); // unchanged property: byte for byte
-        } else {
-          lines.push(
-            rewritePropertyLine(line.raw, line.quote ?? 'none', value, style, line.comment),
-          );
-        }
-      } else {
-        continue; // editable property removed
-      }
+  const src = original.lines;
+  let i = 0;
+  while (i < src.length) {
+    const line = src[i]!;
+    if (line.listContinuation === true) {
+      i += 1; // belongs to the `key:` line above, handled with its span
       continue;
     }
-    // comments, blank lines and structural lines (block scalars, nested
-    // values) are never touched by the property editor
-    lines.push(line.raw);
+    if (line.key === undefined || line.value === undefined) {
+      // complex YAML region: a maximal run of lines the property row
+      // cannot show as chips — replaced as text, or kept byte for byte
+      const start = i;
+      let end = i;
+      while (
+        end < src.length &&
+        (src[end]!.key === undefined || src[end]!.value === undefined) &&
+        src[end]!.listContinuation !== true
+      ) {
+        end += 1;
+      }
+      if (complex.has(start)) {
+        const text = complex.get(start)!;
+        if (text !== '') {
+          const eol = eolOf(line.raw) || style.eol;
+          for (const replacement of text.split(/\r\n|\r|\n/)) {
+            lines.push(replacement + eol);
+          }
+        }
+      } else {
+        for (let j = start; j < end; j += 1) {
+          lines.push(src[j]!.raw);
+        }
+      }
+      i = end;
+      continue;
+    }
+    const span = typeof line.value === 'object' ? line.value.span : 1;
+    if (props.has(line.key)) {
+      seen.add(line.key);
+      const value = props.get(line.key)!;
+      if (sameValue(value, line.value)) {
+        for (let j = i; j < i + span && j < src.length; j += 1) {
+          lines.push(src[j]!.raw); // unchanged property: byte for byte
+        }
+      } else {
+        lines.push(
+          ...renderPropertyLines(
+            line.key,
+            value,
+            style,
+            line.quote ?? 'none',
+            line.comment,
+            eolOf(line.raw) || style.eol,
+          ),
+        );
+      }
+    }
+    // a property not present in `props` is removed: its whole span is dropped
+    i += span;
   }
   for (const prop of edited.props) {
     if (!seen.has(prop.key)) {
-      lines.push(`${prop.key}: ${renderScalar(prop.value, 'auto')}${style.eol}`);
+      lines.push(...renderPropertyLines(prop.key, prop.value, style, 'none', undefined, style.eol));
     }
   }
   return original.opening + lines.join('') + original.closing;
 }
 
-/** Unchanged means identical type and value, compared by content. */
+/** Complex YAML regions of a parsed file (card V8b): the maximal runs of
+ * frontmatter lines that are no editable property — shown and edited as
+ * text by the properties row. `id` is the frontmatter line index the region
+ * starts at; `text` holds the region without end-of-line markers. */
+export function frontmatterRegions(doc: VaultSourceDoc): { id: number; text: string }[] {
+  if (doc.frontmatter === undefined) {
+    return [];
+  }
+  const regions: { id: number; text: string }[] = [];
+  const src = doc.frontmatter.lines;
+  let i = 0;
+  while (i < src.length) {
+    if (
+      (src[i]!.key !== undefined && src[i]!.value !== undefined) ||
+      src[i]!.listContinuation === true
+    ) {
+      i += 1;
+      continue;
+    }
+    const start = i;
+    const parts: string[] = [];
+    while (
+      i < src.length &&
+      (src[i]!.key === undefined || src[i]!.value === undefined) &&
+      src[i]!.listContinuation !== true
+    ) {
+      parts.push(src[i]!.raw.replace(/(?:\r\n|\r|\n)$/, ''));
+      i += 1;
+    }
+    regions.push({ id: start, text: parts.join('\n') });
+  }
+  return regions;
+}
+
+function eolOf(raw: string): string {
+  return /(\r\n|\r|\n)$/.exec(raw)?.[1] ?? '';
+}
+
+/** Unchanged means identical type and value, compared by content; lists
+ * compare item by item. */
+function sameValue(a: VaultPropertyValue, b: VaultPropertyValue | undefined): boolean {
+  if (b === undefined) {
+    return false;
+  }
+  if (typeof a === 'object') {
+    return (
+      typeof b === 'object' &&
+      a.items.length === b.items.length &&
+      a.items.every((item, index) => sameScalar(item, b.items[index]))
+    );
+  }
+  if (typeof b === 'object') {
+    return false;
+  }
+  return sameScalar(a, b);
+}
+
 function sameScalar(
-  a: string | number | boolean,
-  b: string | number | boolean | undefined,
+  a: string | number | boolean | null,
+  b: string | number | boolean | null | undefined,
 ): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
   return b !== undefined && (typeof a === typeof b ? a === b : String(a) === String(b));
 }
 
-function rewritePropertyLine(
-  raw: string,
-  quote: 'single' | 'double' | 'none',
-  value: string | number | boolean,
+/** The source lines of one property, each ending in `eol`. Scalars keep
+ * their quote style; lists keep their flow or block shape. */
+function renderPropertyLines(
+  key: string,
+  value: VaultPropertyValue,
   style: VaultStyle,
-  comment?: string,
-): string {
-  const eolMatch = /(\r\n|\r|\n)$/.exec(raw);
-  const eol = eolMatch ? eolMatch[1]! : '';
-  const body = raw.slice(0, raw.length - eol.length);
-  const head = /^([A-Za-z][A-Za-z0-9_.-]*:[ \t]*)/.exec(body)?.[1] ?? '';
-  void style;
+  quote: 'single' | 'double' | 'none',
+  comment: string | undefined,
+  eol: string,
+): string[] {
+  const suffix = comment !== undefined && comment !== '' ? ` ${comment}` : '';
+  if (typeof value === 'object') {
+    const items = value.items.map((item) => {
+      if (item === null) {
+        return 'null';
+      }
+      if (typeof item === 'string' && /[,#[\]]/.test(item)) {
+        // commas and comment/flow markers must survive the next parse
+        return renderScalar(item, 'double');
+      }
+      return renderScalar(item, 'auto');
+    });
+    if (value.style === 'flow' || items.length === 0) {
+      return [`${key}: [${items.join(', ')}]${suffix}${eol}`];
+    }
+    const marker = ' '.repeat(Math.max(style.indent, 1)) + `${style.bullet} `;
+    return [`${key}:${suffix}${eol}`, ...items.map((item) => `${marker}${item}${eol}`)];
+  }
   const scalar = renderScalar(value, quote === 'none' ? 'auto' : quote);
-  return `${head}${scalar}${comment ? ` ${comment}` : ''}${eol}`;
+  return [`${key}: ${scalar}${suffix}${eol}`];
 }
 
 export function renderScalar(

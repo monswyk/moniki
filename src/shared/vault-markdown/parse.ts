@@ -140,13 +140,39 @@ function splitFrontmatter(text: string): {
     const bare = line.replace(/(?:\r\n|\r|\n)$/, '');
     const match = /^[A-Za-z]/.test(bare) ? bare.match(/^([A-Za-z][A-Za-z0-9_.-]*):(.*)$/) : null;
     if (match) {
-      const scalar = scalarValue(match[2] ?? '');
+      const rest = match[2] ?? '';
+      const scalar = scalarValue(rest);
       entry.key = match[1];
-      if (scalar.kind === 'scalar') {
+      // a plain `[..]` value is a flow list whether scalarValue saw it as
+      // structural or kept it as a plain string; quoted strings win
+      const flow =
+        scalar.kind === 'other'
+          ? flowListValue(rest)
+          : scalar.quote === 'none'
+            ? flowListValue(String(scalar.value))
+            : null;
+      if (flow !== null) {
+        entry.value = { items: flow, style: 'flow', span: 1 };
+        if (scalar.kind === 'scalar' && scalar.comment !== undefined) {
+          entry.comment = scalar.comment;
+        }
+      } else if (scalar.kind === 'scalar') {
         entry.value = scalar.value;
         entry.quote = scalar.quote;
         if (scalar.comment) {
           entry.comment = scalar.comment;
+        }
+      } else if (rest.trim() === '') {
+        // possible block sequence: simple `- item` lines below the key
+        const block = blockListValue(lines, i + 1, closingIndex);
+        if (block !== null) {
+          entry.value = { items: block.items, style: 'block', span: 1 + block.count };
+          out.push(entry); // key line first, then its `- item` lines
+          for (const cont of block.lines) {
+            out.push({ raw: cont, listContinuation: true });
+          }
+          i += block.count;
+          continue;
         }
       }
     }
@@ -201,6 +227,95 @@ function scalarValue(rest: string):
     return { kind: 'scalar', value: v.slice(0, ci), quote: 'none', comment: v.slice(ci + 1) };
   }
   return { kind: 'scalar', value: v, quote: 'none' };
+}
+
+/** `[a, b, "c d"]` — a one-line flow list of plain scalars; anything the
+ * property row could not show as chips answers null (stays complex). */
+function flowListValue(rest: string): (string | number | boolean | null)[] | null {
+  const v = rest.trim();
+  if (!v.startsWith('[') || !v.endsWith(']')) {
+    return null;
+  }
+  const inner = v.slice(1, -1);
+  if (inner.trim() === '') {
+    return [];
+  }
+  const items: (string | number | boolean | null)[] = [];
+  let current = '';
+  let quote: string | null = null;
+  const parts: string[] = [];
+  for (const ch of inner) {
+    if (quote !== null) {
+      current += ch;
+      if (ch === quote) {
+        quote = null;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+    } else if (ch === ',') {
+      parts.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  if (quote !== null) {
+    return null; // unterminated quote — too complex for chips
+  }
+  parts.push(current);
+  for (const part of parts) {
+    const scalar = scalarValue(part);
+    if (scalar.kind !== 'scalar' || scalar.comment !== undefined) {
+      return null;
+    }
+    if (scalar.value === 'null' || scalar.value === '~') {
+      items.push(null);
+    } else {
+      items.push(scalar.value);
+    }
+  }
+  return items;
+}
+
+/** Simple block sequence below an empty-valued `key:` line: every line an
+ * un-commented single-line `- scalar`, same indent. Anything else ends the
+ * scan; a list of zero items is not a list (the key stays complex). */
+function blockListValue(
+  lines: string[],
+  start: number,
+  closingIndex: number,
+): { items: (string | number | boolean | null)[]; count: number; lines: string[] } | null {
+  const items: (string | number | boolean | null)[] = [];
+  const raws: string[] = [];
+  let indent = -1;
+  for (let i = start; i < closingIndex; i += 1) {
+    const bare = lines[i]!.replace(/(?:\r\n|\r|\n)$/, '');
+    const m = bare.match(/^(\s+)-(.*)$/);
+    if (m === null) {
+      break;
+    }
+    const lineIndent = m[1]!.length;
+    if (indent === -1) {
+      indent = lineIndent;
+    } else if (lineIndent !== indent) {
+      return null; // nested or dedented content — stays complex
+    }
+    const text = m[2]!.trim();
+    if (text === '' || text.startsWith('#')) {
+      return null; // empty or commented item — stays complex
+    }
+    const scalar = scalarValue(text);
+    if (scalar.kind !== 'scalar' || scalar.comment !== undefined) {
+      return null;
+    }
+    items.push(scalar.value === 'null' || scalar.value === '~' ? null : scalar.value);
+    raws.push(lines[i]!);
+  }
+  if (items.length === 0) {
+    return null;
+  }
+  return { items, count: raws.length, lines: raws };
 }
 
 // ---------------------------------------------------------------------------

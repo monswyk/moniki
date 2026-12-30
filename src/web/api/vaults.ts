@@ -266,3 +266,93 @@ export function protectVaultNode(
     body: { protected: isProtected },
   });
 }
+
+// --- V8b: versions, backlinks ---------------------------------------------
+
+/** One stored version of a vault file (`vaults.list_versions`, spec 13 §4). */
+export interface VaultVersionMeta {
+  version: number;
+  authorId: string | null;
+  /** Display name of the author; null when the author account is gone. */
+  authorName: string | null;
+  source: 'ui' | 'mcp' | 'import';
+  tokenName: string | null;
+  createdAt: number;
+}
+
+export interface VaultVersionListResponse {
+  versions: VaultVersionMeta[];
+}
+
+export interface VaultVersionContent extends VaultVersionMeta {
+  content: string;
+}
+
+export function vaultVersionsQueryKey(vaultId: string, nodeId: string): readonly string[] {
+  return [...vaultsQueryKey, vaultId, 'versions', nodeId] as const;
+}
+
+export function vaultBacklinksQueryKey(vaultId: string, nodeId: string): readonly string[] {
+  return [...vaultsQueryKey, vaultId, 'backlinks', nodeId] as const;
+}
+
+/** Version list of one file, newest first (card V8b "Versions" panel). */
+export function useVaultVersions(vaultId: string | undefined, nodeId: string | undefined) {
+  return useQuery({
+    queryKey:
+      vaultId === undefined || nodeId === undefined
+        ? ['vaults', 'versions', 'none']
+        : vaultVersionsQueryKey(vaultId, nodeId),
+    queryFn: () =>
+      api<VaultVersionListResponse>(`/api/vaults/${vaultId}/versions?nodeId=${nodeId}`),
+    enabled: vaultId !== undefined && nodeId !== undefined,
+    retry: false,
+    staleTime: 5_000,
+  });
+}
+
+/** One stored version including its Markdown text, for the diff. */
+export function fetchVaultVersion(
+  vaultId: string,
+  nodeId: string,
+  version: number,
+): Promise<VaultVersionContent> {
+  return api<VaultVersionContent>(`/api/vaults/${vaultId}/versions/${version}?nodeId=${nodeId}`);
+}
+
+/** Restore writes a NEW version with the old text (spec 13 §4); a file that
+ * changed in the meantime answers 409 `version_conflict` like every write. */
+export function restoreVaultVersion(
+  vaultId: string,
+  nodeId: string,
+  version: number,
+): Promise<VaultWriteResult> {
+  return api<VaultWriteResult>(`/api/vaults/${vaultId}/nodes/${nodeId}/restore`, {
+    method: 'POST',
+    body: { version },
+  });
+}
+
+/** Backlink row of `vaults.backlinks`: one live file linking to this node. */
+export interface VaultBacklinkRow {
+  fileId: string;
+  name: string;
+  path: string;
+  targetPath: string;
+  anchor: string | null;
+}
+
+/** Files that link to this node (card V8b backlinks section). */
+export function useVaultBacklinks(vaultId: string | undefined, nodeId: string | undefined) {
+  return useQuery({
+    queryKey:
+      vaultId === undefined || nodeId === undefined
+        ? ['vaults', 'backlinks', 'none']
+        : vaultBacklinksQueryKey(vaultId, nodeId),
+    queryFn: () =>
+      api<{ links: VaultBacklinkRow[] }>(`/api/vaults/${vaultId}/nodes/${nodeId}/backlinks`),
+    enabled: vaultId !== undefined && nodeId !== undefined,
+    retry: false,
+    staleTime: 5_000,
+  });
+}

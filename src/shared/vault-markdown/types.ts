@@ -112,16 +112,32 @@ export interface VaultBlock {
   rawKind?: string;
 }
 
+/** Scalar frontmatter value, or a simple list (card V8b): one flow line
+ * `key: [a, b]` or a block sequence of `- item` lines below the key. */
+export type VaultPropertyValue = string | number | boolean | VaultPropertyList;
+
+export interface VaultPropertyList {
+  items: (string | number | boolean | null)[];
+  /** How the source wrote the list; a rewrite keeps the same shape. */
+  style: 'flow' | 'block';
+  /** Source lines the list occupies, INCLUDING the `key:` line (block
+   * style only; flow lists span one line). */
+  span: number;
+}
+
 export interface VaultFrontmatterLine {
   raw: string;
   /** Top-level `key:` of the line, when it is a simple scalar property. */
   key?: string;
-  /** Parsed scalar value of an editable property line. */
-  value?: string | number | boolean;
+  /** Parsed value of an editable property line. */
+  value?: VaultPropertyValue;
   /** 'single' | 'double' | 'none' — the quote style of the original line. */
   quote?: 'single' | 'double' | 'none';
   /** Trailing `#` comment of a plain scalar, preserved on rewrite. */
   comment?: string;
+  /** True on the `- item` lines a block list continues over; they belong
+   * to the property of the `key:` line above and are never regions. */
+  listContinuation?: boolean;
 }
 
 export interface VaultFrontmatter {
@@ -165,6 +181,12 @@ export interface VaultSourceDoc {
 /** What the editor hands back: the edited blocks, identified by the ids of
  * the parsed doc. */
 export interface VaultEditedDoc {
-  frontmatter?: { props: { key: string; value: string | number | boolean }[] };
+  frontmatter?: {
+    props: { key: string; value: VaultPropertyValue }[];
+    /** Edited complex YAML regions, keyed by the source line index the
+     * region starts at (card V8b); `text` holds the replacement lines
+     * without their end-of-line markers, `''` deletes the region. */
+    complex?: { id: number; text: string }[];
+  };
   blocks: { id: string; node: VaultBlockNode }[];
 }

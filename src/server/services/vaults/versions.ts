@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { scoped } from '../../db/repositories/scoped.js';
-import { defineService } from '../define.js';
+import { defineService, type ServiceContext } from '../define.js';
 import { NotFoundError, VersionConflictError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/spaces.js';
 import {
@@ -40,10 +40,34 @@ const versionSchema = z.coerce.number().int().min(1);
 const versionMetaSchema = z.object({
   version: z.number().int(),
   authorId: z.string().nullable(),
+  /** Display name of the author (card V8b); null when the author is gone. */
+  authorName: z.string().nullable(),
   source: z.enum(['ui', 'mcp', 'import']),
   tokenName: z.string().nullable(),
   createdAt: z.number().int(),
 });
+
+/**
+ * Display names of version authors (users is an instance table — the
+ * principalNames precedent from the vault overview applies).
+ */
+async function authorNames(
+  ctx: ServiceContext,
+  ids: (string | null)[],
+): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => id !== null))];
+  if (unique.length === 0) {
+    return new Map();
+  }
+  const rows = await ctx.db
+    .selectFrom('users')
+    .select(['id', 'name', 'email'])
+    .where('id', 'in', unique)
+    .execute();
+  return new Map(
+    rows.map((row) => [row.id, row.name !== null && row.name.trim() !== '' ? row.name : row.email]),
+  );
+}
 
 export const vaultsListVersionsService = defineService({
   name: 'vaults.list_versions',
@@ -73,10 +97,15 @@ export const vaultsListVersionsService = defineService({
       throw new NotFoundError();
     }
     const rows = await listFileVersionRows(db, node.id);
+    const names = await authorNames(
+      ctx,
+      rows.map((row) => row.author_id),
+    );
     return {
       versions: rows.map((row) => ({
         version: row.version,
         authorId: row.author_id,
+        authorName: row.author_id === null ? null : (names.get(row.author_id) ?? null),
         source: row.source,
         tokenName: row.token_name,
         createdAt: row.created_at,
@@ -114,9 +143,11 @@ export const vaultsGetVersionService = defineService({
     if (row === undefined) {
       throw new NotFoundError('Version not found');
     }
+    const names = await authorNames(ctx, [row.author_id]);
     return {
       version: row.version,
       authorId: row.author_id,
+      authorName: row.author_id === null ? null : (names.get(row.author_id) ?? null),
       source: row.source,
       tokenName: row.token_name,
       createdAt: row.created_at,

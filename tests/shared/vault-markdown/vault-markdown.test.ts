@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  frontmatterRegions,
   parseVaultMarkdown,
   serializeVaultMarkdown,
 } from '../../../src/shared/vault-markdown/index.js';
@@ -243,5 +244,133 @@ describe('vault-markdown property test', () => {
   it('rejects a source doc parsed from a different text', () => {
     const doc = parseVaultMarkdown('# A\n');
     expect(() => serializeVaultMarkdown('# B\n', doc, { blocks: [] })).toThrow(/different text/);
+  });
+});
+
+describe('frontmatter property editing (card V8b)', () => {
+  const source = [
+    '---',
+    'title: "Beta" # keep',
+    'rank: 42',
+    'due: 2026-05-01',
+    'tags: [alpha, "b c"]',
+    'owners:',
+    '  - ann',
+    '  - bob',
+    'nested:',
+    '  a: 1',
+    '  b: [2, 3]',
+    '---',
+    '',
+    'Body text',
+    '',
+  ].join('\n');
+
+  it('parses scalars, flow lists and block lists as chips', () => {
+    const doc = parseVaultMarkdown(source);
+    const props = frontmatterProps(doc.frontmatter);
+    expect(props).toEqual([
+      { key: 'title', value: 'Beta' },
+      { key: 'rank', value: 42 },
+      { key: 'due', value: '2026-05-01' },
+      { key: 'tags', value: { items: ['alpha', 'b c'], style: 'flow', span: 1 } },
+      { key: 'owners', value: { items: ['ann', 'bob'], style: 'block', span: 3 } },
+    ]);
+  });
+
+  it('keeps non-chip YAML as text regions', () => {
+    const doc = parseVaultMarkdown(source);
+    expect(frontmatterRegions(doc)).toEqual([{ id: 7, text: 'nested:\n  a: 1\n  b: [2, 3]' }]);
+  });
+
+  it('rewrites one scalar line and nothing else', () => {
+    const doc = parseVaultMarkdown(source);
+    const props = frontmatterProps(doc.frontmatter).map((p) => ({ ...p }));
+    props[0]!.value = 'Gamma';
+    const out = serializeVaultMarkdown(source, doc, {
+      frontmatter: { props },
+      blocks: doc.blocks.map((b) => ({ id: b.id, node: b.node })),
+    });
+    expect(out.split('\n')[1]).toBe('title: "Gamma" # keep');
+    expect(out.replace('title: "Gamma"', 'title: "Beta"')).toBe(source);
+  });
+
+  it('rewrites a flow list value and keeps the block shape of another', () => {
+    const doc = parseVaultMarkdown(source);
+    const props = frontmatterProps(doc.frontmatter).map((p) => ({ ...p }));
+    props[3] = { key: 'tags', value: { items: ['alpha', 'b c', 'd'], style: 'flow', span: 1 } };
+    const out = serializeVaultMarkdown(source, doc, {
+      frontmatter: { props },
+      blocks: doc.blocks.map((b) => ({ id: b.id, node: b.node })),
+    });
+    expect(out.split('\n')[4]).toBe('tags: [alpha, b c, d]');
+    const untouched = out.replace('tags: [alpha, b c, d]', 'tags: [alpha, "b c"]');
+    expect(untouched).toBe(source);
+  });
+
+  it('rewrites a block list over its whole span and removes one', () => {
+    const doc = parseVaultMarkdown(source);
+    let props = frontmatterProps(doc.frontmatter).map((p) => ({ ...p }));
+    props[4] = { key: 'owners', value: { items: ['ann'], style: 'block', span: 3 } };
+    let out = serializeVaultMarkdown(source, doc, {
+      frontmatter: { props },
+      blocks: doc.blocks.map((b) => ({ id: b.id, node: b.node })),
+    });
+    expect(out.split('\n').slice(5, 7)).toEqual(['owners:', '  - ann']);
+    props = frontmatterProps(doc.frontmatter)
+      .map((p) => ({ ...p }))
+      .filter((p) => p.key !== 'owners');
+    out = serializeVaultMarkdown(source, doc, {
+      frontmatter: { props },
+      blocks: doc.blocks.map((b) => ({ id: b.id, node: b.node })),
+    });
+    expect(out).not.toContain('owners:');
+    expect(out).not.toContain('- ann');
+    expect(out).not.toContain('- bob');
+    expect(out).toContain('nested:');
+  });
+
+  it('edits a complex region as text and can delete it', () => {
+    const doc = parseVaultMarkdown(source);
+    const props = frontmatterProps(doc.frontmatter);
+    const blocks = doc.blocks.map((b) => ({ id: b.id, node: b.node }));
+    const replaced = serializeVaultMarkdown(source, doc, {
+      frontmatter: { props, complex: [{ id: 7, text: 'nested:\n  a: 2' }] },
+      blocks,
+    });
+    expect(replaced).toContain('nested:\n  a: 2\n---');
+    expect(replaced).not.toContain('b: [2, 3]');
+    const deleted = serializeVaultMarkdown(source, doc, {
+      frontmatter: { props, complex: [{ id: 7, text: '' }] },
+      blocks,
+    });
+    expect(deleted).not.toContain('nested:');
+    expect(deleted).toContain('owners:');
+  });
+
+  it('adds a first property to a file without frontmatter', () => {
+    const plain = 'Body text\n';
+    const doc = parseVaultMarkdown(plain);
+    expect(frontmatterRegions(doc)).toEqual([]);
+    const out = serializeVaultMarkdown(plain, doc, {
+      frontmatter: { props: [{ key: 'title', value: '' }] },
+      blocks: doc.blocks.map((b) => ({ id: b.id, node: b.node })),
+    });
+    expect(out).toBe('---\ntitle: ""\n---\nBody text\n');
+  });
+
+  it('keeps CRLF files CRLF when a list chip changes', () => {
+    const crlf = source.replaceAll('\n', '\r\n');
+    const doc = parseVaultMarkdown(crlf);
+    const props = frontmatterProps(doc.frontmatter).map((p) => ({ ...p }));
+    props[3] = { key: 'tags', value: { items: ['x'], style: 'flow', span: 1 } };
+    const out = serializeVaultMarkdown(crlf, doc, {
+      frontmatter: { props },
+      blocks: doc.blocks.map((b) => ({ id: b.id, node: b.node })),
+    });
+    expect(out.split('\r\n')[4]).toBe('tags: [x]');
+    expect(out).not.toContain('\r\r');
+    const line5 = out.split('\r\n')[5];
+    expect(line5).toBe('owners:');
   });
 });

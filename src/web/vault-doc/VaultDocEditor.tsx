@@ -35,19 +35,21 @@ import { VaultRawBlock, VaultWikiLink, setVaultWikiBrokenHint } from './nodes';
 import { VaultBlockIds } from './block-ids';
 import type { VaultWikiContext } from './nodes';
 import { VaultMediaUpload, vaultMediaApi } from './media';
+import type { VaultUploadResult } from './media';
+import { VaultWikiSuggest } from './wiki-suggest';
 import { pmDocToVaultBlocks, titleBlockOf, vaultDocToPmDoc } from './mapping';
 import type { VaultLinkContext } from './mapping';
 
 /** Slash entries the vault editor hides (card V8 §3): structures Markdown
  * cannot express. The keyboard shortcuts stay — pasted Markdown of the
- * same shapes keeps working through the code/quote fallbacks. */
+ * same shapes keeps working through the code/quote fallbacks. V8b gave
+ * `file` back: other files arrive as attachment links. */
 export const VAULT_SLASH_HIDDEN: readonly string[] = [
   'twoColumn',
   'toc',
   'status',
   'details',
   'bpmn',
-  'file',
 ];
 
 /** Bubble-toolbar marks without a Markdown spelling. */
@@ -69,8 +71,9 @@ export interface VaultDocEditorProps {
   reloadToken: number;
   toolbarHost: HTMLElement | null;
   wikiRef: { current: VaultWikiContext };
-  /** uploads an image, resolves to the attachment node id */
-  onUploadImage: (file: File) => Promise<string>;
+  /** uploads one file as a vault attachment into this folder; resolves with
+   * the stored name — a taken name becomes a numbered free name (card V8b) */
+  onUpload: (file: File) => Promise<VaultUploadResult>;
   onUploadError: (filename: string) => void;
   /** latest unsaved text for the conflict dialog's "Copy my text" */
   draftRef: { current: string | null };
@@ -78,6 +81,25 @@ export interface VaultDocEditorProps {
   /** performs the write against the current base hash */
   onSave: (text: string) => Promise<VaultSaveResult>;
   onAttachmentUrl: (nodeId: string) => string;
+  /** slash "Properties": the page creates the frontmatter block (card V8b) */
+  onAddProperties: () => void;
+  /** imperative handle for page-side text edits (properties, restore) */
+  editorApiRef: { current: VaultDocEditorApi | null };
+}
+
+/**
+ * Imperative surface for page-level file text changes that must not fight
+ * the autosave (card V8b): the properties row and the version restore read
+ * the editor's current text, save it through the page, and hand the stored
+ * text back so the editor re-anchors its parse base — keeping the open
+ * document for frontmatter-only edits, reloading it after a restore.
+ */
+export interface VaultDocEditorApi {
+  /** the text the editor currently represents (draft when dirty) */
+  currentText(): string;
+  /** adopt the stored text as the new parse base; `reloadDoc` re-sets the
+   * document (version restore), frontmatter-only edits keep it open */
+  adopt(text: string, reloadDoc: boolean): void;
 }
 
 export function VaultDocEditor({
@@ -87,22 +109,26 @@ export function VaultDocEditor({
   reloadToken,
   toolbarHost,
   wikiRef,
-  onUploadImage,
+  onUpload,
   onUploadError,
   draftRef,
   onStatus,
   onSave,
   onAttachmentUrl,
+  onAddProperties,
+  editorApiRef,
 }: VaultDocEditorProps): ReactElement | null {
   const { t } = useTranslation();
 
   // Callbacks ride refs so the editor keeps one stable extension set.
-  const uploadRef = useRef(onUploadImage);
-  uploadRef.current = onUploadImage;
+  const uploadRef = useRef(onUpload);
+  uploadRef.current = onUpload;
   const uploadErrorRef = useRef(onUploadError);
   uploadErrorRef.current = onUploadError;
   const attachmentUrlRef = useRef(onAttachmentUrl);
   attachmentUrlRef.current = onAttachmentUrl;
+  const addPropertiesRef = useRef(onAddProperties);
+  addPropertiesRef.current = onAddProperties;
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
   const onStatusRef = useRef(onStatus);
@@ -142,10 +168,10 @@ export function VaultDocEditor({
           VaultWikiLink.configure({ ctx: wikiRef }),
           VaultRawBlock.configure({ hint: t('vaults:rawBlockHint') }),
           VaultMediaUpload({
-            upload: (image) => uploadRef.current(image),
-            urlFor: (nodeId) => attachmentUrlRef.current(nodeId),
+            upload: (file) => uploadRef.current(file),
             onError: (name) => uploadErrorRef.current(name),
           }),
+          VaultWikiSuggest({ nodesRef }),
         ],
         undefined,
         false,
@@ -154,7 +180,8 @@ export function VaultDocEditor({
           headingLevels: [1, 2, 3, 4, 5, 6],
           slashMedia: {
             pickImage: (editor) => vaultMediaApi(editor)?.openPicker(),
-            pickFile: () => undefined, // other files arrive with card V8b
+            pickFile: (editor) => vaultMediaApi(editor)?.openFilePicker(),
+            openProperties: () => addPropertiesRef.current(),
           },
         },
       ),
@@ -195,7 +222,26 @@ export function VaultDocEditor({
       return null;
     }
     const edited = pmDocToVaultBlocks(editor.getJSON(), parsed.doc, linkContext);
-    return serializeVaultMarkdown(parsed.doc.text, parsed.doc, edited);
+    // TipTap normalizes a document that ends in a raw block or embed by
+    // appending an empty paragraph; it is an editing affordance, not a
+    // change — dropping it keeps a pure open byte-identical to the file
+    // so the autosave stays silent (card V8b, mirrors V8 behaviour).
+    const blocks = [...edited.blocks];
+    while (blocks.length > parsed.doc.blocks.length) {
+      const last = blocks[blocks.length - 1];
+      if (
+        last === undefined ||
+        last.node.type !== 'paragraph' ||
+        (last.node.content?.length ?? 0) > 0
+      ) {
+        break;
+      }
+      blocks.pop();
+    }
+    return serializeVaultMarkdown(parsed.doc.text, parsed.doc, {
+      ...edited,
+      blocks: blocks as typeof edited.blocks,
+    });
   }
 
   function setStatus(status: VaultDocStatus): void {
@@ -276,6 +322,49 @@ export function VaultDocEditor({
     }
     editor.setEditable(editable);
   }, [editor, editable]);
+
+  // Page-side text changes (properties row, version restore) drive the
+  // editor through this handle so the autosave never races them (card V8b).
+  useEffect(() => {
+    if (editor === null) {
+      return;
+    }
+    editorApiRef.current = {
+      currentText: () => currentDraft() ?? baseRef.current.content,
+      adopt: (text, reloadDoc) => {
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        dirtyRef.current = false;
+        draftRef.current = null;
+        conflictRef.current = false;
+        const parsed = parseVaultMarkdown(text);
+        const token = parsedRef.current?.token ?? reloadToken;
+        parsedRef.current = { token, content: text, doc: parsed };
+        if (reloadDoc) {
+          appliedTokenRef.current = token;
+          editor.commands.setContent(vaultDocToPmDoc(parsed, linkContext));
+        }
+        setStatus('saved');
+      },
+    };
+    return () => {
+      editorApiRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  // The vault tree changed (an upload landed, a file was created or
+  // renamed): repaint every wiki chip so broken links settle (card V8b).
+  useEffect(() => {
+    if (editor === null) {
+      return;
+    }
+    // a meta transaction only: the document itself stays untouched, so
+    // the autosave never sees a phantom edit (open-only must send nothing)
+    editor.view.dispatch(editor.state.tr.setMeta('vaultWikiRepaint', true));
+  }, [nodes, editor]);
 
   // Reload (conflict dialog or external change): rebuild the document from
   // the stored text and drop every local draft.

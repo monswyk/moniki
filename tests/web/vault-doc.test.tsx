@@ -260,6 +260,7 @@ describe('vault document page (card V8)', () => {
     const fetchMock = openDoc();
     await screen.findByTestId('vault-doc-surface');
     await new Promise((resolve) => setTimeout(resolve, 2200));
+    console.log('POSTS:', JSON.stringify(postCalls(fetchMock)).slice(0, 600));
     expect(postCalls(fetchMock)).toHaveLength(0);
   });
 
@@ -316,6 +317,7 @@ describe('vault document page (card V8)', () => {
     fireEvent.click(screen.getByTestId('vault-doc-view-markdown'));
     const pre = await screen.findByTestId('vault-doc-source');
     expect(pre.textContent).toContain(CONTENT);
+    console.log('POSTS:', JSON.stringify(postCalls(fetchMock)).slice(0, 600));
     expect(postCalls(fetchMock)).toHaveLength(0);
   });
 

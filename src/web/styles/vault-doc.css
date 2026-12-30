@@ -207,3 +207,392 @@
     margin-left: 0;
   }
 }
+
+/* --- V8b: properties row ------------------------------------------------- */
+/* Values fixed against VaultDoc.dc.html (line 116-117): bordered card box,
+   keys as muted labels, values as borderless pills on --soft. */
+.vault-props {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin: 0 0 28px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.vault-prop-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-prop-chip {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 260px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.vault-prop-chip:hover {
+  background: color-mix(in srgb, var(--soft) 82%, var(--text));
+}
+
+.vault-prop-chip__key {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.vault-prop-chip__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-prop-chip--complex .vault-prop-chip__value {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.vault-prop-chip__menu-btn {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vault-prop-chip__menu-btn:hover {
+  color: var(--accent);
+}
+
+.vault-prop-chip--editing {
+  gap: 5px;
+  cursor: text;
+}
+
+.vault-prop-chip__input {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  width: 140px;
+  outline: none;
+}
+
+.vault-prop-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface, var(--bg));
+  box-shadow: var(--bubble-shadow);
+}
+
+.vault-prop-menu button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.vault-prop-menu button:hover {
+  background: var(--removed-bg);
+  color: var(--removed-text);
+}
+
+.vault-props__add {
+  width: 24px;
+  height: 24px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vault-props__add:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.vault-prop-region-editor {
+  flex-basis: 100%;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--code-bg);
+}
+
+.vault-prop-region-editor__text {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--code-ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  resize: vertical;
+  outline: none;
+}
+
+.vault-prop-region-editor__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+/* --- V8b: `[[` suggestion popup ------------------------------------------- */
+.vault-suggest {
+  position: fixed;
+  z-index: 60;
+  min-width: 240px;
+  max-width: 380px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface, var(--bg));
+  box-shadow: var(--slash-shadow);
+}
+
+.vault-suggest__row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vault-suggest__row.is-selected {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.vault-suggest__row.is-selected .vault-suggest__path {
+  color: var(--bg);
+  opacity: 0.75;
+}
+
+.vault-suggest__name {
+  font-size: 13px;
+  color: inherit;
+}
+
+.vault-suggest__path {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.vault-suggest__empty {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* --- V8b: versions panel --------------------------------------------------- */
+.vault-versions {
+  flex: 0 0 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface, var(--bg));
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+}
+
+.vault-versions__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vault-versions__header h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.vault-versions__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 6px;
+}
+
+.vault-versions__row.is-selected {
+  border-color: var(--accent);
+}
+
+.vault-versions__pick {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.vault-versions__number {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.vault-versions__author,
+.vault-versions__source,
+.vault-versions__time {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.vault-versions__restore {
+  font-size: 11.5px;
+}
+
+.vault-versions__empty {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.vault-versions__diff {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.vault-versions__diff-head {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.vault-versions__diff-body {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+.vault-diff__line {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.vault-diff__line--add {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.vault-diff__line--del {
+  background: var(--removed-bg);
+  color: var(--removed-text);
+}
+
+.vault-diff__gap {
+  display: block;
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+/* --- V8b: backlinks -------------------------------------------------------- */
+.vault-backlinks {
+  margin-top: 26px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.vault-backlinks__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vault-backlinks__list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.vault-backlinks__link {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vault-backlinks__link:hover {
+  background: var(--code-bg);
+}
+
+.vault-backlinks__path {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .vault-versions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}

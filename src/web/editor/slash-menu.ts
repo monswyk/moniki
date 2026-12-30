@@ -38,6 +38,9 @@ export interface SlashItem {
 export interface SlashMediaActions {
   pickImage: (editor: Editor) => void;
   pickFile: (editor: Editor) => void;
+  /** Vault editors offer "Properties" (card V8b): creates the frontmatter
+   * block when the file has none. Without it the entry is not offered. */
+  openProperties?: (editor: Editor) => void;
 }
 
 /** Panel entry of card 25: the kind is the only difference between the four
@@ -260,6 +263,19 @@ export function slashItems(t: TFunction, media?: SlashMediaActions): SlashItem[]
         },
       },
     );
+    if (media.openProperties !== undefined) {
+      const open = media.openProperties;
+      // vault editors only (card V8b): a file without frontmatter gets its
+      // properties row through this entry
+      items.push({
+        id: 'properties',
+        title: t('vaults:propertiesSlash'),
+        run: (editor, range) => {
+          editor.chain().focus().deleteRange(range).run();
+          open(editor);
+        },
+      });
+    }
   }
   return items;
 }

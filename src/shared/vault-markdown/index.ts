@@ -13,7 +13,7 @@
  * for tables, task-list items, strikethrough and footnotes (all MIT).
  */
 export { parseVaultMarkdown, profileStyle } from './parse.js';
-export { serializeVaultMarkdown } from './serialize.js';
+export { frontmatterRegions, serializeVaultMarkdown } from './serialize.js';
 export { renderNode } from './render.js';
 export { canonical } from './utils.js';
 export type {
@@ -25,6 +25,8 @@ export type {
   VaultInline,
   VaultInlineNode,
   VaultListItemNode,
+  VaultPropertyList,
+  VaultPropertyValue,
   VaultSegments,
   VaultSourceDoc,
   VaultStyle,

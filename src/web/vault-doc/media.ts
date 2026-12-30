@@ -1,10 +1,15 @@
 /**
- * Image upload for the vault editor (card V8). The page editor's media
- * extension (card 22b) is welded to page attachments; vault images are
- * vault attachments with folder context (spec 13 §7), so this is the
+ * Attachment upload for the vault editor (cards V8/V8b). The page editor's
+ * media extension (card 22b) is welded to page attachments; vault uploads
+ * are vault attachments with folder context (spec 13 §7), so this is the
  * vault-shaped sibling: paste, drop, toolbar button and slash entry all
- * upload through the vault endpoint and insert the image node at the caret
- * or drop point. Non-image files arrive with V8b (link insertion).
+ * upload through the vault endpoint into the folder of the open file and
+ * insert the result at the caret or drop point.
+ *
+ * Card V8b writes the result the way a vault file spells it: images become
+ * `![[name]]` (an embedded wiki link), any other file `[[name]]` (a chip
+ * linking to the attachment). A taken name is renamed by the server to a
+ * numbered free name — the insertion uses the name the server reports.
  */
 
 import { Extension } from '@tiptap/core';
@@ -13,17 +18,25 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 
 const PENDING_PREFIX = 'moniki-vault-pending-';
 
+export interface VaultUploadResult {
+  /** Node id of the stored attachment. */
+  nodeId: string;
+  /** Stored name — differs from the file name when it was taken. */
+  name: string;
+}
+
 export interface VaultMediaOptions {
-  /** Uploads the file as a vault attachment; resolves to its node id. */
-  upload: (file: File) => Promise<string>;
-  /** Serving URL of an attachment node. */
-  urlFor: (nodeId: string) => string;
+  /** Uploads the file as a vault attachment into the current folder. */
+  upload: (file: File) => Promise<VaultUploadResult>;
   /** Called with the file name when the upload failed. */
   onError: (filename: string) => void;
 }
 
 export interface VaultMediaApi {
+  /** Picker restricted to images (toolbar button). */
   openPicker: () => void;
+  /** Picker without a file-type filter (slash "File"). */
+  openFilePicker: () => void;
 }
 
 interface VaultMediaStorage {
@@ -38,20 +51,43 @@ export function VaultMediaUpload(options: VaultMediaOptions): Extension {
       return;
     }
     for (const file of files) {
-      if (!file.type.startsWith('image/')) {
-        options.onError(file.name); // other files arrive with card V8b
+      const isImage = file.type.startsWith('image/');
+      const marker = `${PENDING_PREFIX}${(storage.pending += 1)}`;
+      const nodeType = editor.schema.nodes['vaultWikiLink'];
+      if (nodeType === undefined) {
+        options.onError(file.name);
         continue;
       }
-      const marker = `${PENDING_PREFIX}${(storage.pending += 1)}`;
-      editor.chain().focus().setTextSelection(pos).setImage({ src: marker, alt: file.name }).run();
+      // the placeholder is an unresolved embed chip; it becomes the real
+      // target when the upload answers, and disappears when it fails
+      editor
+        .chain()
+        .focus()
+        .setTextSelection(pos)
+        .insertContent({ type: 'vaultWikiLink', attrs: { target: marker, embed: isImage } })
+        .run();
       try {
-        const nodeId = await options.upload(file);
-        replacePending(editor, marker, options.urlFor(nodeId));
+        const stored = await options.upload(file);
+        replacePending(editor, marker, stored.name);
       } catch {
         dropPending(editor, marker);
         options.onError(file.name);
       }
     }
+  }
+
+  function openPicker(editor: Editor, accept: string): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.multiple = accept !== '';
+    input.addEventListener('change', () => {
+      const files = input.files;
+      if (files !== null && files.length > 0) {
+        void startUploads(editor, Array.from(files), editor.state.selection.from);
+      }
+    });
+    input.click();
   }
 
   return Extension.create<VaultMediaStorage>({
@@ -64,18 +100,8 @@ export function VaultMediaUpload(options: VaultMediaOptions): Extension {
     addProseMirrorPlugins() {
       const editor = this.editor;
       this.storage.api = {
-        openPicker: () => {
-          const input = document.createElement('input');
-          input.type = 'file';
-          input.accept = 'image/*';
-          input.addEventListener('change', () => {
-            const files = input.files;
-            if (files !== null && files.length > 0) {
-              void startUploads(editor, Array.from(files), editor.state.selection.from);
-            }
-          });
-          input.click();
-        },
+        openPicker: () => openPicker(editor, 'image/*'),
+        openFilePicker: () => openPicker(editor, ''),
       };
       return [
         new Plugin({
@@ -122,12 +148,12 @@ function storageOf(editor: Editor): VaultMediaStorage | null {
   return null;
 }
 
-function replacePending(editor: Editor, marker: string, url: string): void {
+function replacePending(editor: Editor, marker: string, name: string): void {
   const { state } = editor.view;
   let tr = state.tr;
   state.doc.descendants((node, pos) => {
-    if (node.type.name === 'image' && node.attrs['src'] === marker) {
-      tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, src: url });
+    if (node.type.name === 'vaultWikiLink' && node.attrs['target'] === marker) {
+      tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, target: name });
     }
     return true;
   });
@@ -140,7 +166,7 @@ function dropPending(editor: Editor, marker: string): void {
   const { state } = editor.view;
   let tr = state.tr;
   state.doc.descendants((node, pos) => {
-    if (node.type.name === 'image' && node.attrs['src'] === marker) {
+    if (node.type.name === 'vaultWikiLink' && node.attrs['target'] === marker) {
       tr = tr.delete(pos, pos + node.nodeSize);
     }
     return true;

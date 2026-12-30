@@ -646,6 +646,24 @@ export function resolveWikiTarget(target: string, nodes: VaultNodeRow[]): VaultN
   return pool.reduce((shortest, row) => (row.path.length < shortest.path.length ? row : shortest));
 }
 
+/** The shortest form that still resolves back to `node` (card V8b: the
+ * completion inserts the shortest unique spelling): the name without `.md`,
+ * then the name, then the path without `.md`, then the full path — each
+ * candidate must resolve to exactly this node under the ladder above, the
+ * full path is the last resort when a shorter form is ambiguous. */
+export function shortestWrittenTarget(node: VaultNodeRow, nodes: VaultNodeRow[]): string {
+  const name = node.name;
+  const stem = name.toLowerCase().endsWith('.md') ? name.slice(0, -3) : name;
+  const pathNoMd = node.path.toLowerCase().endsWith('.md') ? node.path.slice(0, -3) : node.path;
+  const candidates = stem === name ? [name, node.path] : [stem, name, pathNoMd, node.path];
+  for (const candidate of candidates) {
+    if (resolveWikiTarget(candidate, nodes)?.id === node.id) {
+      return candidate;
+    }
+  }
+  return node.path;
+}
+
 export function isPanelKind(kind: string): boolean {
   return PANEL_KINDS.includes(kind);
 }

@@ -17,25 +17,38 @@ import { ApiError } from '../api/client';
 import {
   canWriteVault,
   isVaultAdmin,
+  createVaultFile,
   uploadVaultAttachment,
+  useVaultBacklinks,
   useVaultFile,
+  useVaultVersions,
   useVaults,
   useVaultsEnabled,
   useVaultTree,
+  vaultBacklinksQueryKey,
   vaultDisplayName,
   vaultFileQueryKey,
   vaultTreeQueryKey,
+  vaultVersionsQueryKey,
   writeVaultFile,
 } from '../api/vaults';
 import type { VaultFileResponse, VaultNodeRow } from '../api/vaults';
 import { vaultAttachmentUrl, vaultFileHref } from '../routes';
 import { PageBar } from '../components/page-bar';
+import { FormDialog } from '../components/Dialog';
 import { lastChangeLabel } from '../components/OverviewList';
 import { IconVaultFile } from '../components/icons';
 import { useToast } from '../components/toast';
-import { parseVaultMarkdown } from '../../shared/vault-markdown';
+import { parseVaultMarkdown, serializeVaultMarkdown } from '../../shared/vault-markdown';
 import { VaultDocEditor, vaultTitleBlock } from '../vault-doc/VaultDocEditor';
-import type { VaultDocStatus, VaultSaveResult } from '../vault-doc/VaultDocEditor';
+import type {
+  VaultDocEditorApi,
+  VaultDocStatus,
+  VaultSaveResult,
+} from '../vault-doc/VaultDocEditor';
+import { PropertyRow } from '../vault-doc/PropertyRow';
+import type { FrontmatterDraft } from '../vault-doc/PropertyRow';
+import { VaultVersionsPanel } from '../vault-doc/VaultVersionsPanel';
 import { plainTitle, resolveWikiTarget } from '../vault-doc/mapping';
 import type { VaultWikiContext } from '../vault-doc/nodes';
 
@@ -97,6 +110,19 @@ export function VaultFilePage(): ReactElement {
   const ownSaveRef = useRef(false);
   const baseRef = useRef<VaultFileResponse | null>(null);
   baseRef.current = base;
+
+  // --- V8b: properties row, versions panel, backlinks, broken links -------
+  const editorApiRef = useRef<VaultDocEditorApi | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [backlinksOpen, setBacklinksOpen] = useState(false);
+  const [createTarget, setCreateTarget] = useState<string | null>(null);
+  const [creatingFile, setCreatingFile] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const isMarkdown = !isAttachment && !isFolder;
+  const versionsQuery = useVaultVersions(vaultId, isMarkdown ? nodeId : undefined);
+  const backlinksQuery = useVaultBacklinks(vaultId, isMarkdown ? nodeId : undefined);
+  const backlinks = backlinksQuery.data?.links ?? [];
+  const versionCount = versionsQuery.data?.versions.length ?? 0;
 
   const onStatus = useCallback((next: VaultDocStatus) => {
     statusDirtyRef.current = next === 'dirty' || next === 'saving';
@@ -174,6 +200,13 @@ export function VaultFilePage(): ReactElement {
           queryKey: vaultFileQueryKey(vaultId, current.id),
         });
         void queryClient.invalidateQueries({ queryKey: vaultTreeQueryKey(vaultId) });
+        // link graph and version list move with every stored text (V8b)
+        void queryClient.invalidateQueries({
+          queryKey: vaultVersionsQueryKey(vaultId, current.id),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: vaultBacklinksQueryKey(vaultId, current.id),
+        });
         return 'saved';
       } catch (error) {
         ownSaveRef.current = false;
@@ -231,15 +264,26 @@ export function VaultFilePage(): ReactElement {
     },
     attachmentUrl: (targetNodeId) => vaultAttachmentUrl(vaultId ?? '', targetNodeId),
     chipLabel: (info) => info.name.replace(/\.(md|markdown)$/i, ''),
+    create: (target) => {
+      // a broken link offers to create its file (card V8b)
+      if (isMarkdown && editable && conflictBy === null) {
+        setCreateError(null);
+        setCreateTarget(target);
+      }
+    },
   };
 
-  const onUploadImage = useCallback(
-    async (image: File): Promise<string> => {
+  const onUpload = useCallback(
+    async (file: File): Promise<{ nodeId: string; name: string }> => {
       const current = baseRef.current;
-      const result = await uploadVaultAttachment(vaultId ?? '', current?.parentId ?? null, image);
-      return result.id;
+      const result = await uploadVaultAttachment(vaultId ?? '', current?.parentId ?? null, file);
+      // the new node must be in the tree before the chip resolves it
+      if (vaultId !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: vaultTreeQueryKey(vaultId) });
+      }
+      return { nodeId: result.id, name: result.name ?? file.name };
     },
-    [vaultId],
+    [vaultId, queryClient],
   );
 
   const onUploadError = useCallback(
@@ -247,6 +291,106 @@ export function VaultFilePage(): ReactElement {
       pushToast({ text: t('vaults:uploadFailed', { name: filename }) });
     },
     [pushToast, t],
+  );
+
+  // --- properties row pipeline (card V8b) -----------------------------------
+  // A property change takes the text the editor currently represents, edits
+  // only the touched frontmatter lines through V2 serialization and stores
+  // the result; the editor then re-anchors its parse base without a reload.
+  const applyFrontmatter = useCallback(
+    async (next: FrontmatterDraft): Promise<void> => {
+      const api = editorApiRef.current;
+      if (api === null) {
+        return;
+      }
+      const text = api.currentText();
+      const doc = parseVaultMarkdown(text);
+      try {
+        const updated = serializeVaultMarkdown(text, doc, {
+          frontmatter: { props: next.props, complex: next.complex },
+          blocks: doc.blocks.map((block) => ({ id: block.id, node: block.node })),
+        });
+        if (updated === text) {
+          return;
+        }
+        const result = await onSave(updated);
+        if (result === 'saved') {
+          editorApiRef.current?.adopt(updated, false);
+        }
+      } catch {
+        pushToast({ text: t('vaults:error') });
+      }
+    },
+    [onSave, pushToast, t],
+  );
+
+  // slash "Properties": without frontmatter the row is hidden, this entry
+  // creates a `title:` property so it appears
+  const addProperties = useCallback(() => {
+    const api = editorApiRef.current;
+    if (api === null) {
+      return;
+    }
+    const doc = parseVaultMarkdown(api.currentText());
+    if (doc.frontmatter !== undefined) {
+      return; // the row is already visible
+    }
+    void applyFrontmatter({ props: [{ key: 'title', value: '' }], complex: [] });
+  }, [applyFrontmatter]);
+
+  // --- broken link -> create the file (card V8b) -----------------------------
+  const submitCreateFile = useCallback(async (): Promise<boolean> => {
+    if (createTarget === null || vaultId === undefined) {
+      return false;
+    }
+    const leaf = (createTarget.split('/').pop() ?? '').replace(/\.md$/i, '').trim();
+    if (leaf === '') {
+      return false;
+    }
+    setCreatingFile(true);
+    setCreateError(null);
+    try {
+      await createVaultFile(vaultId, baseRef.current?.parentId ?? null, `${leaf}.md`);
+      setCreateTarget(null);
+      void queryClient.invalidateQueries({ queryKey: vaultTreeQueryKey(vaultId) });
+      return true;
+    } catch (error) {
+      setCreateError(
+        error instanceof ApiError && error.code === 'conflict'
+          ? t('vaults:createExists')
+          : t('vaults:error'),
+      );
+      return false;
+    } finally {
+      setCreatingFile(false);
+    }
+  }, [createTarget, vaultId, queryClient, t]);
+
+  // --- version restore (card V8b) --------------------------------------------
+  // The server wrote a NEW version holding the old text; the editor adopts
+  // it as a reload — its own (possibly newer) draft is discarded by design.
+  const onVersionRestored = useCallback(
+    (text: string, meta: { contentHash: string; version: number; updatedAt: number }): void => {
+      const current = baseRef.current;
+      if (current === null || vaultId === undefined) {
+        return;
+      }
+      ownSaveRef.current = true;
+      setBase({
+        ...current,
+        content: text,
+        contentHash: meta.contentHash,
+        version: meta.version,
+        updatedAt: meta.updatedAt,
+      });
+      editorApiRef.current?.adopt(text, true);
+      setVersionsOpen(false);
+      void queryClient.invalidateQueries({
+        queryKey: vaultVersionsQueryKey(vaultId, current.id),
+      });
+      void queryClient.invalidateQueries({ queryKey: vaultTreeQueryKey(vaultId) });
+    },
+    [vaultId, queryClient],
   );
 
   const toolbarHostRef = useRef<HTMLDivElement | null>(null);
@@ -318,6 +462,17 @@ export function VaultFilePage(): ReactElement {
               : t('tree:lastChanged', { when: lastChangeLabel(base.updatedAt, t) })}
           </span>
         )}
+        {isMarkdown && versionCount > 0 && (
+          <button
+            type="button"
+            className={`btn btn--icon page-bar__versions${versionsOpen ? ' is-active' : ''}`}
+            data-testid="vault-versions-btn"
+            aria-pressed={versionsOpen}
+            onClick={() => setVersionsOpen((open) => !open)}
+          >
+            {t('vaults:versionsButton', { count: versionCount })}
+          </button>
+        )}
         {!isAttachment && !isFolder && (
           <button
             type="button"
@@ -372,6 +527,11 @@ export function VaultFilePage(): ReactElement {
             <p className="vault-doc__hint">{t('vaults:loading')}</p>
           ) : (
             <>
+              <PropertyRow
+                text={draftRef.current ?? base!.content}
+                editable={editable && conflictBy === null}
+                onChange={(next) => void applyFrontmatter(next)}
+              />
               {virtualTitle !== '' && titleBlock === null && (
                 <h1 className="vault-doc__virtual-title" data-testid="vault-doc-virtual-title">
                   {virtualTitle}
@@ -386,11 +546,13 @@ export function VaultFilePage(): ReactElement {
                   reloadToken={reloadToken}
                   toolbarHost={toolbarHost}
                   wikiRef={wikiRef}
-                  onUploadImage={onUploadImage}
+                  onUpload={onUpload}
                   onUploadError={onUploadError}
                   draftRef={draftRef}
                   onStatus={onStatus}
                   onSave={onSave}
+                  onAddProperties={addProperties}
+                  editorApiRef={editorApiRef}
                   onAttachmentUrl={(attachmentId) =>
                     vaultAttachmentUrl(vaultId ?? '', attachmentId)
                   }
@@ -417,10 +579,66 @@ export function VaultFilePage(): ReactElement {
                   </pre>
                 </div>
               )}
+              {backlinks.length > 0 && (
+                <section className="vault-backlinks" data-testid="vault-backlinks">
+                  <button
+                    type="button"
+                    className="vault-backlinks__toggle"
+                    data-testid="vault-backlinks-toggle"
+                    aria-expanded={backlinksOpen}
+                    onClick={() => setBacklinksOpen((open) => !open)}
+                  >
+                    <span>{t('vaults:backlinksTitle', { count: backlinks.length })}</span>
+                    <span aria-hidden>{backlinksOpen ? '▾' : '▸'}</span>
+                  </button>
+                  {backlinksOpen && (
+                    <ul className="vault-backlinks__list">
+                      {backlinks.map((link) => (
+                        <li key={`${link.fileId}:${link.anchor ?? ''}`}>
+                          <button
+                            type="button"
+                            className="vault-backlinks__link"
+                            onClick={() =>
+                              navigate(vaultFileHref(tenantKey ?? '', vaultId ?? '', link.fileId))
+                            }
+                          >
+                            <span>{link.name.replace(/\.md$/i, '')}</span>
+                            <span className="vault-backlinks__path">{link.path}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
             </>
           )}
         </div>
+        {versionsOpen && versionsQuery.data !== undefined && (
+          <VaultVersionsPanel
+            vaultId={vaultId ?? ''}
+            nodeId={nodeId ?? ''}
+            versions={versionsQuery.data.versions}
+            editable={editable}
+            onClose={() => setVersionsOpen(false)}
+            onRestored={onVersionRestored}
+          />
+        )}
       </div>
+      {createTarget !== null && (
+        <FormDialog
+          title={t('vaults:createFromFile')}
+          submitLabel={t('vaults:createFileConfirm')}
+          busyLabel={t('common:creating')}
+          canSubmit
+          pending={creatingFile}
+          error={createError}
+          onClose={() => setCreateTarget(null)}
+          onSubmit={() => void submitCreateFile()}
+        >
+          <p>{t('vaults:createFromFileHint', { target: createTarget })}</p>
+        </FormDialog>
+      )}
       <span data-testid="vault-doc-heading-title" hidden>
         {headingTitle}
       </span>

@@ -14,6 +14,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { Node } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 
 export interface VaultWikiTargetInfo {
@@ -32,6 +33,8 @@ export interface VaultWikiContext {
   attachmentUrl(nodeId: string): string;
   /** Label for a chip: file name without extension (Obsidian convention). */
   chipLabel(node: VaultWikiTargetInfo): string;
+  /** Offers to create the file behind a broken target (card V8b). */
+  create?: (target: string) => void;
 }
 
 export interface VaultWikiLinkOptions {
@@ -62,6 +65,35 @@ export const VaultWikiLink = Node.create<VaultWikiLinkOptions>({
     };
   },
 
+  addStorage() {
+    // repaints of every live chip, run when the vault tree changed — a
+    // pure view refresh through a meta transaction, never a document edit
+    return { repaints: new Set<() => void>() };
+  },
+
+  addProseMirrorPlugins() {
+    const storage = this.storage as { repaints: Set<() => void> };
+    const key = new PluginKey('vaultWikiRepaint');
+    return [
+      new Plugin<number>({
+        key,
+        state: {
+          init: () => 0,
+          apply: (tr, value) => (tr.getMeta('vaultWikiRepaint') === true ? value + 1 : value),
+        },
+        view: () => ({
+          update: (view, oldState) => {
+            if (key.getState(view.state) !== key.getState(oldState)) {
+              for (const repaint of storage.repaints) {
+                repaint();
+              }
+            }
+          },
+        }),
+      }),
+    ];
+  },
+
   addAttributes() {
     return {
       target: { default: '' },
@@ -90,6 +122,7 @@ export const VaultWikiLink = Node.create<VaultWikiLinkOptions>({
 
   addNodeView() {
     const ctx = this.options.ctx;
+    const repaints = (this.storage as { repaints: Set<() => void> }).repaints;
     return ({ node, editor }): NodeView => {
       let current = node;
 
@@ -136,13 +169,18 @@ export const VaultWikiLink = Node.create<VaultWikiLinkOptions>({
           return;
         }
         if (ctx.current.resolve(target) === null) {
-          return; // broken link: stays put, V8b offers creating it
+          // broken link: clicking offers to create the file (card V8b)
+          event.preventDefault();
+          event.stopPropagation();
+          ctx.current.create?.(target);
+          return;
         }
         event.preventDefault();
         event.stopPropagation();
         ctx.current.open(target);
       });
 
+      repaints.add(paint);
       return {
         dom,
         ignoreMutation: () => true,
@@ -156,6 +194,9 @@ export const VaultWikiLink = Node.create<VaultWikiLinkOptions>({
         },
         selectNode: () => dom.classList.add('ProseMirror-selectednode'),
         deselectNode: () => dom.classList.remove('ProseMirror-selectednode'),
+        destroy: () => {
+          repaints.delete(paint);
+        },
       };
     };
   },
