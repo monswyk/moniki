@@ -7,6 +7,7 @@ import { startSessionCleanup } from './auth/sessions.js';
 import { registerCollab, type CollabOptions } from './collab/server.js';
 import { startImportJobSweeper } from './services/vaults/archive-import.js';
 import { startRestoreJobSweeper } from './services/backup/restore.js';
+import { closeVaultEventStreams, resetVaultEventStreams } from './services/vaults/live.js';
 import type { AppConfig } from './config.js';
 import { createDb, type DatabaseHandle } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
@@ -162,6 +163,15 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
   app.addHook('onClose', async () => {
     await stopRestoreSweeper();
   });
+
+  // Live event channels (card V9): terminate open SSE streams on shutdown.
+  // Fastify's close() waits for open replies, and a browser holding an
+  // EventSource keeps one open until the client goes away — without this
+  // hook every graceful shutdown (and every e2e teardown) would idle on it.
+  app.addHook('preClose', async () => {
+    closeVaultEventStreams();
+  });
+  resetVaultEventStreams();
 
   app.get('/healthz', async () => {
     return { status: 'ok', version, commit };

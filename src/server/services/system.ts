@@ -34,6 +34,7 @@ import { spaceServices } from './hierarchy/spaces.js';
 import { nodeServices } from './hierarchy/nodes.js';
 import { vaultLevelServices } from './vaults/vaults.js';
 import { vaultNodeServices } from './vaults/nodes.js';
+import { vaultLiveServices } from './vaults/live.js';
 import { vaultVersionServices } from './vaults/versions.js';
 import { vaultLinkServices } from './vaults/links.js';
 import { vaultAttachmentServices } from './vaults/attachments.js';
@@ -222,6 +223,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...languageServices,
   ...vaultLevelServices,
   ...vaultNodeServices,
+  ...vaultLiveServices,
   ...vaultVersionServices,
   ...vaultLinkServices,
   ...vaultAttachmentServices,

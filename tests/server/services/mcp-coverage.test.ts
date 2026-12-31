@@ -75,6 +75,9 @@ describe('MCP coverage', () => {
     'vaults.restore': 'vault-level trash is admin work in the web UI',
     'vaults.purge': 'vault-level trash is admin work in the web UI',
     'vaults.trash_list': 'agents restore by the path they deleted',
+    // Card V9: the live channel notifies browsers; agents learn about
+    // changes by reading, and the strict MCP write rule stays untouched.
+    'vaults.events': 'SSE channel for browsers, not an agent tool',
   };
 
   it('registry audit sees every service buildApp registers', () => {
@@ -120,8 +123,12 @@ describe('MCP coverage', () => {
   it('every stream service is callable over MCP (card D3 point 3)', () => {
     const streaming = services.filter((service) => service.http?.stream === true);
     expect(streaming.length).toBeGreaterThan(0);
+    // Card V9 exemption: `vaults.events` is the browser's SSE channel — a
+    // stream by design, deliberately not an agent tool (the reviewed
+    // opt-out above pins the reason).
+    const browserStreams = ['vaults.events'];
     const missing = streaming
-      .filter((service) => service.mcp === false)
+      .filter((service) => service.mcp === false && !browserStreams.includes(service.name))
       .map((service) => service.name);
     expect(missing).toEqual([]);
   });

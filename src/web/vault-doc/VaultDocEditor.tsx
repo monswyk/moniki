@@ -33,11 +33,14 @@ import { pageEditorExtensions, shouldShowToolbar } from '../editor/PageEditor';
 import type { VaultFileResponse, VaultNodeRow } from '../api/vaults';
 import { VaultRawBlock, VaultWikiLink, setVaultWikiBrokenHint } from './nodes';
 import { VaultBlockIds } from './block-ids';
+import { VaultLiveFlash, setLiveFlash } from './live-flash';
 import type { VaultWikiContext } from './nodes';
 import { VaultMediaUpload, vaultMediaApi } from './media';
 import type { VaultUploadResult } from './media';
 import { VaultWikiSuggest } from './wiki-suggest';
 import { pmDocToVaultBlocks, titleBlockOf, vaultDocToPmDoc } from './mapping';
+import { TextSelection } from '@tiptap/pm/state';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import type { VaultLinkContext } from './mapping';
 
 /** Slash entries the vault editor hides (card V8 §3): structures Markdown
@@ -85,6 +88,16 @@ export interface VaultDocEditorProps {
   onAddProperties: () => void;
   /** imperative handle for page-side text edits (properties, restore) */
   editorApiRef: { current: VaultDocEditorApi | null };
+  /** V9: translated labels and the decision handler for merge markers */
+  conflictUiRef: {
+    current: {
+      ownLabel: string;
+      foreignLabel: string;
+      useMine: string;
+      discard: string;
+      resolve: (index: number, decision: 'mine' | 'theirs') => void;
+    } | null;
+  };
 }
 
 /**
@@ -100,6 +113,10 @@ export interface VaultDocEditorApi {
   /** adopt the stored text as the new parse base; `reloadDoc` re-sets the
    * document (version restore), frontmatter-only edits keep it open */
   adopt(text: string, reloadDoc: boolean): void;
+  /** V9: adopt an external change in place — same editor instance, scroll
+   * position and cursor restored as near as possible, `flashIndexes` are the
+   * top-level block indexes that changed (they flash shortly) */
+  liveAdopt(text: string, flashIndexes: number[]): void;
 }
 
 export function VaultDocEditor({
@@ -117,6 +134,7 @@ export function VaultDocEditor({
   onAttachmentUrl,
   onAddProperties,
   editorApiRef,
+  conflictUiRef,
 }: VaultDocEditorProps): ReactElement | null {
   const { t } = useTranslation();
 
@@ -165,8 +183,9 @@ export function VaultDocEditor({
         t,
         [
           VaultBlockIds,
+          VaultLiveFlash,
           VaultWikiLink.configure({ ctx: wikiRef }),
-          VaultRawBlock.configure({ hint: t('vaults:rawBlockHint') }),
+          VaultRawBlock.configure({ hint: t('vaults:rawBlockHint'), conflicts: conflictUiRef }),
           VaultMediaUpload({
             upload: (file) => uploadRef.current(file),
             onError: (name) => uploadErrorRef.current(name),
@@ -191,6 +210,9 @@ export function VaultDocEditor({
   const timerRef = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const conflictRef = useRef(false);
+  // set while `liveAdopt` replaces the document: the resulting onUpdate is
+  // an external change landing, not an edit — autosave must stay silent
+  const adoptedExternallyRef = useRef(false);
   const statusRef = useRef<VaultDocStatus>('saved');
   const appliedTokenRef = useRef(reloadToken);
 
@@ -252,7 +274,7 @@ export function VaultDocEditor({
   }
 
   function handleUpdate(): void {
-    if (conflictRef.current || !editable) {
+    if (conflictRef.current || adoptedExternallyRef.current || !editable) {
       return;
     }
     const draft = currentDraft();
@@ -331,6 +353,45 @@ export function VaultDocEditor({
     }
     editorApiRef.current = {
       currentText: () => currentDraft() ?? baseRef.current.content,
+      liveAdopt: (text, flashIndexes) => {
+        const view = editor.view;
+        const scrollEl = scrollContainer(view.dom);
+        const scrollTop = scrollEl?.scrollTop ?? 0;
+        // character offset of the cursor in the CURRENT document text —
+        // the position it maps to in the new text is as near as it gets
+        const headChar = view.state.doc.textBetween(
+          0,
+          view.state.selection.from,
+          '\n',
+          '\n',
+        ).length;
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        dirtyRef.current = false;
+        draftRef.current = null;
+        conflictRef.current = false;
+        const parsed = parseVaultMarkdown(text);
+        const token = parsedRef.current?.token ?? reloadToken;
+        parsedRef.current = { token, content: text, doc: parsed };
+        adoptedExternallyRef.current = true;
+        try {
+          editor.commands.setContent(vaultDocToPmDoc(parsed, linkContext));
+        } finally {
+          adoptedExternallyRef.current = false;
+        }
+        const state = editor.view.state;
+        const pos = charPosition(state.doc, headChar);
+        editor.view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(pos))));
+        if (scrollEl !== null) {
+          scrollEl.scrollTop = scrollTop;
+        }
+        if (flashIndexes.length > 0) {
+          setLiveFlash(editor.view, flashIndexes);
+        }
+        setStatus('saved');
+      },
       adopt: (text, reloadDoc) => {
         if (timerRef.current !== null) {
           window.clearTimeout(timerRef.current);
@@ -466,6 +527,50 @@ function buildLinkContext(
       return renderNode(node, parsed.doc.style);
     },
   };
+}
+
+/** Nearest scrollable ancestor of the editor DOM (the page body in the
+ * vault document screen). */
+function scrollContainer(dom: HTMLElement): HTMLElement | null {
+  let node: HTMLElement | null = dom.parentElement;
+  while (node !== null) {
+    const style = window.getComputedStyle(node);
+    if (
+      (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+      node.scrollHeight > node.clientHeight
+    ) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/** PM position that best matches a plain-text offset of the document (used
+ * to restore the cursor after an in-place live reload; block boundaries
+ * count as one newline, mirroring `textBetween`). */
+function charPosition(doc: PMNode, headChar: number): number {
+  let acc = 0;
+  let found = 1;
+  doc.descendants((node, pos) => {
+    if (found !== 1 || acc >= headChar) {
+      return false;
+    }
+    if (node.isText) {
+      const text = node.text ?? '';
+      if (acc + text.length >= headChar) {
+        found = Math.max(1, Math.min(doc.content.size, pos + (headChar - acc)));
+        return false;
+      }
+      acc += text.length;
+      return false;
+    }
+    if (node.isBlock) {
+      acc += 1;
+    }
+    return true;
+  });
+  return found;
 }
 
 /** The heading the page shows as title (card V8 §2). */

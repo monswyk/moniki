@@ -11,6 +11,7 @@ import {
   VersionConflictError,
 } from '../errors.js';
 import { nextPosition } from '../hierarchy/position.js';
+import { publishVaultNodeEvent } from './live.js';
 import { requireTenantContext } from '../hierarchy/spaces.js';
 import {
   ancestorIds,
@@ -210,7 +211,7 @@ export const vaultsCreateFolderService = defineService({
     }
     validateNodeName(name, 'name');
     await requireVaultWrite(ctx, tenantId, vault.id, parentId);
-    return ctx.db.transaction().execute(async (trx) => {
+    const folder = await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       await assertNotProtectedWrite(ctx, db, vault.id, parentId);
       const prefix = await folderPrefix(db, vault.id, parentId);
@@ -260,6 +261,12 @@ export const vaultsCreateFolderService = defineService({
         updatedAt: now,
       };
     });
+    publishVaultNodeEvent(ctx, 'created', {
+      vaultId: vault.id,
+      nodeId: folder.id,
+      path: folder.path,
+    });
+    return folder;
   },
 });
 
@@ -410,8 +417,10 @@ export const vaultsWriteFileService = defineService({
     // has ended — on the shared SQLite connection (deployment mode 1) a root
     // ctx.db read from inside an open transaction deadlocks the server. The
     // transaction raises a signal, this catch resolves it outside.
+    // what a successful transaction must publish afterwards (card V9)
+    let wrote: { kind: 'created' | 'changed'; nodeId: string; path: string } | undefined;
     try {
-      return await ctx.db.transaction().execute(async (trx) => {
+      const written = await ctx.db.transaction().execute(async (trx) => {
         const db = scoped(trx, tenantId);
         await assertNotProtectedWrite(ctx, db, vault.id, parentId);
         const prefix = await folderPrefix(db, vault.id, parentId);
@@ -471,6 +480,7 @@ export const vaultsWriteFileService = defineService({
           // also lets older files resolve to this new file (V3b)
           await syncFileLinks(db, nodeId, content, { now, userId: authorId });
           await reresolveVaultLinks(db, vault.id);
+          wrote = { kind: 'created', nodeId, path };
           return {
             id: nodeId,
             name,
@@ -563,6 +573,7 @@ export const vaultsWriteFileService = defineService({
         // covers targets this write created, removed or left ambiguous (V3b)
         await syncFileLinks(db, existing.id, content, { now, userId: authorId });
         await reresolveVaultLinks(db, vault.id);
+        wrote = { kind: 'changed', nodeId: existing.id, path: displayPath };
         return {
           id: existing.id,
           name: displayName,
@@ -573,6 +584,15 @@ export const vaultsWriteFileService = defineService({
           coalesced: coalesce,
         };
       });
+      if (wrote !== undefined) {
+        publishVaultNodeEvent(ctx, wrote.kind, {
+          vaultId: vault.id,
+          nodeId: wrote.nodeId,
+          path: wrote.path,
+          version: written.version,
+        });
+      }
+      return written;
     } catch (err) {
       if (err instanceof BaseHashConflictSignal) {
         // The transaction has rolled back; reading the winner is safe now.
@@ -643,7 +663,8 @@ export const vaultsRenameNodeService = defineService({
     // covers every ancestor through node.parent_id).
     await requireVaultWrite(ctx, tenantId, vault.id, node.id);
     const role = await requireVaultRole(ctx, vault.id, 'editor');
-    return ctx.db.transaction().execute(async (trx) => {
+    let renamedPath: string | undefined;
+    const renamed = await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       await assertNotProtectedWrite(ctx, db, vault.id, node.id);
       const prefix = await folderPrefix(db, vault.id, node.parent_id);
@@ -671,12 +692,21 @@ export const vaultsRenameNodeService = defineService({
       // follow through the V2 library, only their target text changing
       const affected = await subtreeIds(db, vault.id, node.id);
       const links = await applyLinkUpdates(ctx, db, vault.id, affected, role, now);
+      renamedPath = newPath;
       return {
         ...nodeSummary({ ...node, name }, newPath, now),
         linksUpdated: links.updated,
         linksSkipped: links.skipped,
       };
     });
+    if (renamedPath !== undefined) {
+      publishVaultNodeEvent(ctx, 'renamed', {
+        vaultId: vault.id,
+        nodeId: node.id,
+        path: renamedPath,
+      });
+    }
+    return renamed;
   },
 });
 
@@ -742,7 +772,7 @@ export const vaultsMoveNodeService = defineService({
     await requireVaultWrite(ctx, tenantId, vault.id, node.id);
     await requireVaultWrite(ctx, tenantId, dest.id, targetParentId);
     const role = await requireVaultRole(ctx, vault.id, 'editor');
-    return ctx.db.transaction().execute(async (trx) => {
+    const moved = await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       if (targetParentId !== null) {
         if (targetParentId === node.id) {
@@ -818,6 +848,22 @@ export const vaultsMoveNodeService = defineService({
         linksSkipped: links.skipped,
       };
     });
+    if (dest.id === vault.id) {
+      publishVaultNodeEvent(ctx, 'moved', { vaultId: dest.id, nodeId: node.id, path: moved.path });
+    } else {
+      // a cross-vault move leaves the source tree and joins another one
+      publishVaultNodeEvent(ctx, 'deleted', {
+        vaultId: vault.id,
+        nodeId: node.id,
+        path: moved.path,
+      });
+      publishVaultNodeEvent(ctx, 'created', {
+        vaultId: dest.id,
+        nodeId: node.id,
+        path: moved.path,
+      });
+    }
+    return moved;
   },
 });
 

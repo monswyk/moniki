@@ -15,6 +15,7 @@ import {
   requireVaultsEnabled,
   type VaultDb,
 } from './guard.js';
+import { publishVaultNodeEvent } from './live.js';
 import { reresolveVaultLinks } from './links.js';
 import { uniqueName } from './naming.js';
 
@@ -138,7 +139,9 @@ export const vaultsDeleteNodeService = defineService({
     }
     await requireVaultWrite(ctx, tenantId, vault.id, node.id);
     const role = await requireVaultRole(ctx, vault.id, 'editor');
-    return ctx.db.transaction().execute(async (trx) => {
+    // the path is gone once the trash landed — resolve it while it exists
+    const deletedPath = (await nodePath(db0, vault.id, node.id)) ?? node.name;
+    const trashed = await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       await assertNotProtectedWriteChain(ctx, db, vault.id, node.id);
       const subtree = await trashSubtree(db, vault.id, node.id);
@@ -159,6 +162,12 @@ export const vaultsDeleteNodeService = defineService({
       await reresolveVaultLinks(db, vault.id);
       return { id: node.id, deletedAt: now, deletedNodes: count };
     });
+    publishVaultNodeEvent(ctx, 'deleted', {
+      vaultId: vault.id,
+      nodeId: node.id,
+      path: deletedPath,
+    });
+    return trashed;
   },
 });
 
@@ -231,7 +240,7 @@ export const vaultsRestoreNodeService = defineService({
     // protected folder inside the subtree) is admin-only
     await requireVaultWrite(ctx, tenantId, vault.id, node.id);
     const role = await requireVaultRole(ctx, vault.id, 'editor');
-    return ctx.db.transaction().execute(async (trx) => {
+    const restoredNode = await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       await assertNotProtectedWriteChain(ctx, db, vault.id, node.id);
       const subtree = await trashSubtree(db, vault.id, node.id);
@@ -327,6 +336,12 @@ export const vaultsRestoreNodeService = defineService({
         restoredNodes: ordered.length,
       };
     });
+    publishVaultNodeEvent(ctx, 'restored', {
+      vaultId: vault.id,
+      nodeId: node.id,
+      path: restoredNode.path,
+    });
+    return restoredNode;
   },
 });
 

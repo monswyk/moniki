@@ -18,6 +18,7 @@ import {
   canWriteVault,
   isVaultAdmin,
   createVaultFile,
+  fetchVaultFile,
   uploadVaultAttachment,
   useVaultBacklinks,
   useVaultFile,
@@ -39,7 +40,15 @@ import { FormDialog } from '../components/Dialog';
 import { lastChangeLabel } from '../components/OverviewList';
 import { IconVaultFile } from '../components/icons';
 import { useToast } from '../components/toast';
-import { parseVaultMarkdown, serializeVaultMarkdown } from '../../shared/vault-markdown';
+import {
+  changedVaultBlocks,
+  parseVaultMarkdown,
+  resolveVaultConflict,
+  serializeVaultMarkdown,
+  mergeVaultText,
+} from '../../shared/vault-markdown';
+import { subscribeVaultLive } from '../vault-doc/live';
+import { restoreVaultNode } from '../api/vaults';
 import { VaultDocEditor, vaultTitleBlock } from '../vault-doc/VaultDocEditor';
 import type {
   VaultDocEditorApi,
@@ -111,6 +120,20 @@ export function VaultFilePage(): ReactElement {
   const baseRef = useRef<VaultFileResponse | null>(null);
   baseRef.current = base;
 
+  // --- V9 live: SSE events land without a page reload --------------------
+  /** set right before the base changes through liveAdopt: the base effect
+   * must not rebuild (remount) the editor for a change it adopted itself */
+  const liveAdoptRef = useRef(false);
+  // onSave runs while the callbacks below may not exist yet (render order),
+  // so the merge is reached through a ref
+  const liveMergeRef = useRef<
+    ((current: VaultFileResponse, own: string) => Promise<boolean>) | null
+  >(null);
+  const fileQueryRef = useRef(fileQuery);
+  fileQueryRef.current = fileQuery;
+  const [liveNote, setLiveNote] = useState<{ author: string; count: number } | null>(null);
+  const [deletedBy, setDeletedBy] = useState<string | null>(null);
+
   // --- V8b: properties row, versions panel, backlinks, broken links -------
   const editorApiRef = useRef<VaultDocEditorApi | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -166,9 +189,10 @@ export function VaultFilePage(): ReactElement {
     if (hash === null || hash === lastHashRef.current) {
       return;
     }
-    const known = lastHashRef.current === null || ownSaveRef.current;
+    const known = lastHashRef.current === null || ownSaveRef.current || liveAdoptRef.current;
     lastHashRef.current = hash;
     ownSaveRef.current = false;
+    liveAdoptRef.current = false;
     if (!known) {
       setReloadToken((token) => token + 1);
     }
@@ -212,7 +236,12 @@ export function VaultFilePage(): ReactElement {
         ownSaveRef.current = false;
         if (error instanceof ApiError && error.code === 'version_conflict') {
           const details = error.details as { changed_by?: string } | undefined;
-          setConflictBy(details?.changed_by !== undefined ? details.changed_by : null);
+          const by = details?.changed_by !== undefined ? details.changed_by : null;
+          // V9: try the three-way merge per block before bothering the user
+          if ((await liveMergeRef.current?.(current, text)) === true) {
+            return 'saved';
+          }
+          setConflictBy(by);
           void queryClient.invalidateQueries({
             queryKey: vaultFileQueryKey(vaultId, current.id),
           });
@@ -239,6 +268,194 @@ export function VaultFilePage(): ReactElement {
     void navigator.clipboard.writeText(text);
     pushToast({ text: t('vaults:copiedText') });
   }, [pushToast, t]);
+
+  const invalidateFileSiblings = useCallback(
+    (fileId: string) => {
+      if (vaultId === undefined) {
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: vaultTreeQueryKey(vaultId) });
+      void queryClient.invalidateQueries({ queryKey: vaultVersionsQueryKey(vaultId, fileId) });
+      void queryClient.invalidateQueries({ queryKey: vaultBacklinksQueryKey(vaultId, fileId) });
+    },
+    [queryClient, vaultId],
+  );
+
+  /** Store `text` and hand it back to the editor without a remount. */
+  const storeAndAdopt = useCallback(
+    async (current: VaultFileResponse, text: string, baseHash: string): Promise<boolean> => {
+      if (vaultId === undefined) {
+        return false;
+      }
+      try {
+        const result = await writeVaultFile(
+          vaultId,
+          current.parentId,
+          current.name,
+          text,
+          baseHash,
+        );
+        const flash = changedVaultBlocks(baseRef.current?.content ?? current.content, text);
+        liveAdoptRef.current = true;
+        ownSaveRef.current = true;
+        editorApiRef.current?.liveAdopt(text, flash);
+        setBase({
+          ...current,
+          content: text,
+          contentHash: result.contentHash,
+          version: result.version,
+          updatedAt: result.updatedAt,
+        });
+        invalidateFileSiblings(current.id);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [invalidateFileSiblings, vaultId],
+  );
+
+  /** Three-way merge per block (card V9): base = text the editor started
+   * from, own = the draft, foreign = what the server stores now. Different
+   * blocks merge and save silently; a shared block keeps the foreign text
+   * and shows the own text above it as a marked region — also saved. */
+  const liveMerge = useCallback(
+    async (current: VaultFileResponse, own: string): Promise<boolean> => {
+      if (vaultId === undefined) {
+        return false;
+      }
+      const refetched = await fileQueryRef.current.refetch();
+      const foreign = refetched.data;
+      if (foreign === undefined || foreign.contentHash === current.contentHash) {
+        return false; // the server did not actually move on
+      }
+      const merged = mergeVaultText(current.content, own, foreign.content);
+      if (merged.text === foreign.content) {
+        // own changes were empty after the merge: adopt the foreign file
+        liveAdoptRef.current = true;
+        editorApiRef.current?.liveAdopt(
+          foreign.content,
+          changedVaultBlocks(current.content, foreign.content),
+        );
+        setBase(foreign);
+        invalidateFileSiblings(foreign.id);
+        return true;
+      }
+      const saved = await storeAndAdopt(current, merged.text, foreign.contentHash);
+      if (saved) {
+        pushToast({
+          text:
+            merged.conflicts > 0
+              ? t('vaults:mergeConflictSaved', { name: foreign.updatedBy ?? '' })
+              : t('vaults:mergeSaved', { name: foreign.updatedBy ?? '' }),
+        });
+      }
+      return saved;
+    },
+    [invalidateFileSiblings, pushToast, storeAndAdopt, t, vaultId],
+  );
+  liveMergeRef.current = liveMerge;
+
+  // --- merge marker decisions (card V9) ------------------------------------
+  const resolveConflict = useCallback(
+    (index: number, decision: 'mine' | 'theirs'): void => {
+      const api = editorApiRef.current;
+      const current = baseRef.current;
+      if (api === null || current === null || vaultId === undefined) {
+        return;
+      }
+      const text = api.currentText();
+      const next = resolveVaultConflict(text, index, decision === 'mine' ? 'mine' : 'discard');
+      if (next === null || next === text) {
+        return;
+      }
+      void storeAndAdopt(current, next, current.contentHash);
+    },
+    [storeAndAdopt, vaultId],
+  );
+
+  const conflictUiRef = useRef<{
+    ownLabel: string;
+    foreignLabel: string;
+    useMine: string;
+    discard: string;
+    resolve: (index: number, decision: 'mine' | 'theirs') => void;
+  } | null>(null);
+  conflictUiRef.current = {
+    ownLabel: t('vaults:conflictOwnLabel'),
+    foreignLabel: t('vaults:conflictForeignLabel'),
+    useMine: t('vaults:useMine'),
+    discard: t('vaults:discardConflict'),
+    resolve: resolveConflict,
+  };
+
+  // --- the live subscription for THIS file (tree events: VaultLiveBridge) --
+  useEffect(() => {
+    if (vaultId === undefined || nodeId === undefined) {
+      return;
+    }
+    return subscribeVaultLive((event) => {
+      if (event.vaultId !== vaultId || event.nodeId !== nodeId) {
+        return;
+      }
+      if (event.kind === 'deleted') {
+        setDeletedBy(event.author);
+        return;
+      }
+      if (event.kind === 'renamed' || event.kind === 'moved') {
+        // breadcrumb and path row follow the tree
+        void fileQueryRef.current.refetch();
+        return;
+      }
+      if (event.kind !== 'changed' || statusDirtyRef.current) {
+        // a dirty editor merges when its autosave hits the 409 (card V9)
+        return;
+      }
+      // fetch past the query cache: a cache update would re-baseline the
+      // page through the fileData effect BEFORE this callback adopts, and
+      // the base-hash effect would reload the editor — wiping cursor,
+      // scroll and the flash again (card V9)
+      void fetchVaultFile(vaultId, nodeId)
+        .then((fresh) => {
+          const current = baseRef.current;
+          if (fresh.contentHash === current?.contentHash) {
+            return;
+          }
+          const flash = changedVaultBlocks(current?.content ?? '', fresh.content);
+          liveAdoptRef.current = true;
+          editorApiRef.current?.liveAdopt(fresh.content, flash);
+          setBase(fresh);
+          setLiveNote({ author: event.author, count: flash.length });
+          // keep the cache truthful WITHOUT letting it drive this adopt
+          queryClient.setQueryData(vaultFileQueryKey(vaultId, nodeId), fresh);
+          invalidateFileSiblings(fresh.id);
+        })
+        .catch(() => undefined);
+    });
+  }, [vaultId, nodeId, invalidateFileSiblings]);
+
+  // the "edited by …" chip fades on its own
+  useEffect(() => {
+    if (liveNote === null) {
+      return;
+    }
+    const timer = window.setTimeout(() => setLiveNote(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [liveNote]);
+
+  const restoreDeleted = useCallback(async () => {
+    if (vaultId === undefined || nodeId === undefined) {
+      return;
+    }
+    try {
+      await restoreVaultNode(vaultId, nodeId);
+      setDeletedBy(null);
+      void queryClient.invalidateQueries({ queryKey: vaultTreeQueryKey(vaultId) });
+      void fileQueryRef.current.refetch();
+    } catch {
+      pushToast({ text: t('vaults:error') });
+    }
+  }, [vaultId, nodeId, queryClient, pushToast, t]);
 
   // --- wiki targets (spec 13 §7) --------------------------------------------
   const wikiRef = useRef<VaultWikiContext>(null as unknown as VaultWikiContext);
@@ -452,6 +669,11 @@ export function VaultFilePage(): ReactElement {
             {statusLabel}
           </span>
         )}
+        {liveNote !== null && (
+          <span className="page-bar__changed vault-doc__live" data-testid="vault-doc-live">
+            {t('vaults:liveEditedBy', { name: liveNote.author, count: liveNote.count })}
+          </span>
+        )}
         {base !== null && (
           <span className="page-bar__changed" data-testid="vault-doc-last-change">
             {base.updatedBy !== null
@@ -506,6 +728,30 @@ export function VaultFilePage(): ReactElement {
         </div>
       )}
 
+      {deletedBy !== null && (
+        <div className="vault-doc__conflict" role="alert" data-testid="vault-doc-deleted">
+          <span>{t('vaults:fileDeletedBy', { name: deletedBy })}</span>
+          {editable && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void restoreDeleted()}
+              data-testid="vault-doc-restore"
+            >
+              {t('vaults:restore')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={copyMyText}
+            data-testid="vault-doc-copy-deleted"
+          >
+            {t('vaults:copyMyText')}
+          </button>
+        </div>
+      )}
+
       <div className="page-body">
         <div className="page-surface vault-doc__surface" data-testid="vault-doc-surface">
           {isAttachment ? (
@@ -553,6 +799,7 @@ export function VaultFilePage(): ReactElement {
                   onSave={onSave}
                   onAddProperties={addProperties}
                   editorApiRef={editorApiRef}
+                  conflictUiRef={conflictUiRef}
                   onAttachmentUrl={(attachmentId) =>
                     vaultAttachmentUrl(vaultId ?? '', attachmentId)
                   }

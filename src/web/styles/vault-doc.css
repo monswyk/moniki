@@ -596,3 +596,48 @@
     margin-left: 0;
   }
 }
+
+/* --- card V9: live changes ------------------------------------------------
+   Blocks an external change touched flash shortly after they are adopted;
+   the merge markers render as decision bars, not source boxes. All colours
+   ride the theme tokens (rule s). */
+
+.vault-block-flash {
+  animation: vault-block-flash 2.6s ease-out 1;
+  border-radius: 6px;
+}
+
+@keyframes vault-block-flash {
+  0%,
+  55% {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
+
+.vault-conflict-bar {
+  align-items: center;
+  background: var(--removed-bg);
+  border: 1px solid var(--removed-text);
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: var(--removed-text);
+  display: flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 6px 10px;
+}
+
+.vault-conflict-bar__label {
+  margin-right: auto;
+}
+
+.vault-conflict-bar--end {
+  background: transparent;
+  font-weight: 400;
+  opacity: 0.85;
+}

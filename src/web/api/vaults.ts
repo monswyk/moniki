@@ -141,13 +141,20 @@ export function useVaultTree(vaultId: string | undefined, enabled: boolean) {
 }
 
 /** Content of one vault markdown file for the viewer page. */
+/** Single read of one file, outside the query cache: the live channel
+ * fetches the adopted text this way so the cache cannot re-baseline the
+ * page under the adopt (card V9). */
+export function fetchVaultFile(vaultId: string, nodeId: string): Promise<VaultFileResponse> {
+  return api<VaultFileResponse>(`/api/vaults/${vaultId}/files/${nodeId}`);
+}
+
 export function useVaultFile(vaultId: string | undefined, nodeId: string | undefined) {
   return useQuery({
     queryKey:
       vaultId === undefined || nodeId === undefined
         ? ['vaults', 'file', 'none']
         : vaultFileQueryKey(vaultId, nodeId),
-    queryFn: () => api<VaultFileResponse>(`/api/vaults/${vaultId}/files/${nodeId}`),
+    queryFn: () => fetchVaultFile(vaultId as string, nodeId as string),
     enabled: vaultId !== undefined && nodeId !== undefined,
     retry: false,
     staleTime: 5_000,
@@ -249,6 +256,15 @@ export function moveVaultNode(
   return api<VaultNodeResult>(`/api/vaults/${vaultId}/nodes/${nodeId}/move`, {
     method: 'POST',
     body: targetVaultId === undefined ? { targetParentId } : { targetParentId, targetVaultId },
+  });
+}
+
+/** Restores a trashed node (card V9: the deleted-while-open banner offers
+ * "Restore" when the user may write). Same endpoint the trash panel uses. */
+export function restoreVaultNode(vaultId: string, nodeId: string): Promise<unknown> {
+  return api(`/api/vaults/${vaultId}/nodes/${nodeId}/trash/restore`, {
+    method: 'POST',
+    body: {},
   });
 }
 

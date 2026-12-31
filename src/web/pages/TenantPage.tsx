@@ -6,6 +6,7 @@ import { NavTree } from '../components/NavTree';
 import { NodeActionsProvider } from '../components/node-actions';
 import { PageInfoPanel, usePageToc, useTocScrollSpy } from '../components/page-info-panel';
 import { isVersionsView, pageIdFromPath, parseVersionsView } from '../components/versions-state';
+import { VaultLiveBridge } from '../vault-doc/live';
 
 /**
  * Shell for every tenant route: application layout with the navigation tree
@@ -42,6 +43,7 @@ export function TenantPage() {
   ) : undefined;
   return (
     <NodeActionsProvider>
+      <VaultLiveBridge />
       <AppLayout
         tenantKey={tenantKey ?? ''}
         tenantName={tenantName}

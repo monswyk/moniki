@@ -7,6 +7,7 @@ import { newId } from '../../db/util.js';
 import { defineService } from '../define.js';
 import { FileTooLargeError, NotFoundError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/spaces.js';
+import { publishVaultNodeEvent } from './live.js';
 import { contentDisposition, sanitizeFilename } from '../attachments/attachments.js';
 import {
   assertNotProtectedWrite,
@@ -205,6 +206,7 @@ export const vaultsUploadAttachmentService = defineService({
       // links waiting for this file become resolvable now (spec 13 §7)
       await reresolveVaultLinks(db, vault.id);
     });
+    publishVaultNodeEvent(ctx, 'created', { vaultId: vault.id, nodeId, path });
     return { id: nodeId, parentId, name, path, mime, size: stored.size, renamed };
   },
 });

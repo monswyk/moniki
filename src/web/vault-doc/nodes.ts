@@ -14,6 +14,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { Node } from '@tiptap/core';
+import { VAULT_CONFLICT_BEGIN, VAULT_CONFLICT_END } from '../../shared/vault-markdown';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 
@@ -213,6 +214,18 @@ export function setVaultWikiBrokenHint(editor: Editor, text: string): void {
 export interface VaultRawBlockOptions {
   /** Translated hint shown above the source. */
   hint: string;
+  /** Live of card V9: the conflict markers of the merge render as bars
+   * with the page's decision handlers instead of the plain source box.
+   * A ref so the extension set stays stable while the page re-renders. */
+  conflicts?: {
+    current: {
+      ownLabel: string;
+      foreignLabel: string;
+      useMine: string;
+      discard: string;
+      resolve: (index: number, decision: 'mine' | 'theirs') => void;
+    } | null;
+  };
 }
 
 export const VaultRawBlock = Node.create<VaultRawBlockOptions>({
@@ -221,7 +234,7 @@ export const VaultRawBlock = Node.create<VaultRawBlockOptions>({
   atom: true,
 
   addOptions() {
-    return { hint: '' };
+    return { hint: '', conflicts: undefined };
   },
 
   addAttributes() {
@@ -247,8 +260,101 @@ export const VaultRawBlock = Node.create<VaultRawBlockOptions>({
 
   addNodeView() {
     const hint = this.options.hint;
+    const conflicts = this.options.conflicts;
     return ({ node, editor, getPos }): NodeView => {
       let current = node;
+
+      // --- V9 merge markers: a bar with decision buttons, no source box ---
+      const markerOf = (value: string): 'begin' | 'end' | null => {
+        const trimmed = value.trim();
+        if (trimmed === VAULT_CONFLICT_BEGIN) {
+          return 'begin';
+        }
+        if (trimmed === VAULT_CONFLICT_END) {
+          return 'end';
+        }
+        return null;
+      };
+      /** 0-based number of the begin marker among this document's blocks */
+      const conflictIndex = (pos: number): number => {
+        let index = 0;
+        editor.state.doc.forEach((child, childPos) => {
+          if (childPos >= pos) {
+            return false;
+          }
+          if (
+            child.type.name === 'vaultRaw' &&
+            markerOf(String(child.attrs['text'] ?? '')) === 'begin'
+          ) {
+            index += 1;
+          }
+          return true;
+        });
+        return index;
+      };
+      const marker = conflicts !== undefined ? markerOf(String(node.attrs['text'] ?? '')) : null;
+      if (marker !== null && conflicts !== undefined) {
+        const bar = document.createElement('div');
+        bar.className = `vault-conflict-bar vault-conflict-bar--${marker}`;
+        const label = document.createElement('span');
+        label.className = 'vault-conflict-bar__label';
+        bar.appendChild(label);
+        const paintBar = (): void => {
+          const ui = conflicts.current;
+          if (ui === null) {
+            return;
+          }
+          label.textContent = marker === 'begin' ? ui.ownLabel : ui.foreignLabel;
+          for (const button of Array.from(bar.querySelectorAll('button'))) {
+            button.remove();
+          }
+          if (marker === 'begin' && editor.isEditable) {
+            const mine = document.createElement('button');
+            mine.type = 'button';
+            mine.className = 'btn btn--icon';
+            mine.dataset['testid'] = 'vault-conflict-mine';
+            mine.textContent = ui.useMine;
+            const drop = document.createElement('button');
+            drop.type = 'button';
+            drop.className = 'btn btn--icon';
+            drop.dataset['testid'] = 'vault-conflict-discard';
+            drop.textContent = ui.discard;
+            const decide = (decision: 'mine' | 'theirs'): void => {
+              const pos = getPos();
+              if (typeof pos === 'number') {
+                ui.resolve(conflictIndex(pos), decision);
+              }
+            };
+            mine.addEventListener('click', (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              decide('mine');
+            });
+            drop.addEventListener('click', (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              decide('theirs');
+            });
+            bar.append(mine, drop);
+          }
+        };
+        paintBar();
+        return {
+          dom: bar,
+          stopEvent: (event) => event.type === 'click' || event.type === 'mousedown',
+          ignoreMutation: () => true,
+          update: (next) => {
+            if (next.type.name !== 'vaultRaw') {
+              return false;
+            }
+            current = next;
+            paintBar();
+            return true;
+          },
+          selectNode: () => bar.classList.add('ProseMirror-selectednode'),
+          deselectNode: () => bar.classList.remove('ProseMirror-selectednode'),
+        };
+      }
 
       const dom = document.createElement('div');
       dom.className = 'vault-raw';

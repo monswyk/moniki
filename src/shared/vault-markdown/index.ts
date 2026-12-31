@@ -16,6 +16,16 @@ export { parseVaultMarkdown, profileStyle } from './parse.js';
 export { frontmatterRegions, serializeVaultMarkdown } from './serialize.js';
 export { renderNode } from './render.js';
 export { canonical } from './utils.js';
+export {
+  VAULT_CONFLICT_BEGIN,
+  VAULT_CONFLICT_END,
+  changedVaultBlocks,
+  countVaultConflicts,
+  findVaultConflicts,
+  mergeVaultText,
+  resolveVaultConflict,
+} from './merge.js';
+export type { VaultConflictSpan, VaultMergeResult } from './merge.js';
 export type {
   VaultBlock,
   VaultBlockNode,
