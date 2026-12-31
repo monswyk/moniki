@@ -29,6 +29,36 @@ export const VAULT_CONFLICT_BEGIN = '<!-- moniki:conflict-begin -->';
 /** Marker line that closes the "own version" block of a conflict. */
 export const VAULT_CONFLICT_END = '<!-- moniki:conflict-end -->';
 
+/**
+ * END marker for a conflict whose foreign region holds `foreignBlockCount`
+ * top-level blocks: `<!-- moniki:conflict-end blocks=2 -->`. The count makes
+ * the region self-describing — an agent that replaced one block by several
+ * must not leave orphans behind when a decision is applied. `0` is written
+ * for the frontmatter conflict (its foreign side sits *above* the begin
+ * marker, so nothing follows the END marker). A single foreign block keeps
+ * the plain marker, which is also the legacy reading of the parser.
+ */
+export function vaultConflictEndMarker(foreignBlockCount: number): string {
+  return foreignBlockCount === 1
+    ? VAULT_CONFLICT_END
+    : `<!-- moniki:conflict-end blocks=${foreignBlockCount} -->`;
+}
+
+const CONFLICT_END_RE = /^<!-- moniki:conflict-end(?: blocks=(\d+))? -->$/;
+
+/**
+ * Is this block line an END marker? Returns the declared number of foreign
+ * blocks that follow it — `1` for a marker without the attribute (the only
+ * form V9 round 1 ever wrote) — and `null` for anything else.
+ */
+export function parseVaultConflictEndMarker(raw: string): number | null {
+  const match = CONFLICT_END_RE.exec(raw.trim());
+  if (match === null) {
+    return null;
+  }
+  return match[1] === undefined ? 1 : Number.parseInt(match[1]!, 10);
+}
+
 /** One merge unit: a block raw plus the separator that preceded it. */
 interface Unit {
   raw: string;
@@ -301,7 +331,9 @@ export function mergeVaultText(base: string, own: string, foreign: string): Vaul
     if (ownFm !== undefined) {
       out.push(ownFm, gap);
     }
-    out.push(VAULT_CONFLICT_END, gap);
+    // blocks=0: the foreign frontmatter is already above the begin marker,
+    // so no foreign block follows the END marker
+    out.push(vaultConflictEndMarker(0), gap);
     pendingGap = ''; // the marker region already carries the block gap
   }
   // a changed head block (or an insertion at the very front) keeps the gap
@@ -376,7 +408,7 @@ export function mergeVaultText(base: string, own: string, foreign: string): Vaul
     ownVersion.forEach((unit, index) => {
       out.push(index === 0 ? gap : unit.gap, unit.raw);
     });
-    out.push(gap, VAULT_CONFLICT_END);
+    out.push(gap, vaultConflictEndMarker(foreignVersion.length));
     foreignVersion.forEach((unit, index) => {
       out.push(index === 0 ? gap : unit.gap, unit.raw);
     });
@@ -406,34 +438,47 @@ export function findVaultConflicts(text: string): VaultConflictSpan[] {
   const doc = parseVaultMarkdown(text);
   const spans: VaultConflictSpan[] = [];
   const blocks = doc.blocks;
+  const joinRegion = (from: number, to: number): string => {
+    // `to` exclusive; the region is rebuilt with its real separators, so a
+    // multi-block text round-trips instead of running its blocks together
+    let region = '';
+    for (let m = from; m < to; m += 1) {
+      if (m > from) {
+        region += doc.gaps[m - 1] ?? defaultGap(doc.style);
+      }
+      region += blocks[m]!.raw;
+    }
+    return region;
+  };
   for (let i = 0; i < blocks.length; i += 1) {
     const begin = blocks[i]!;
     if (begin.raw.trim() !== VAULT_CONFLICT_BEGIN) {
       continue;
     }
     let end = -1;
+    let foreignCount = 1;
     for (let j = i + 1; j < blocks.length; j += 1) {
-      if (blocks[j]!.raw.trim() === VAULT_CONFLICT_END) {
+      const declared = parseVaultConflictEndMarker(blocks[j]!.raw);
+      if (declared !== null) {
         end = j;
+        foreignCount = declared;
         break;
       }
     }
     if (end === -1) {
       continue; // malformed (hand-edited): not presented as a conflict
     }
-    const foreign = blocks[end + 1];
-    const own = blocks
-      .slice(i + 1, end)
-      .map((block) => block.raw)
-      .join('');
+    // a hand-edited file must not push the region past the document end
+    foreignCount = Math.max(0, Math.min(foreignCount, blocks.length - 1 - end));
+    const foreignLast = end + foreignCount;
     spans.push({
       index: spans.length,
       ownStart: begin.end,
-      foreignEnd: foreign?.end ?? end,
-      ownText: own,
-      foreignText: foreign?.raw ?? '',
+      foreignEnd: blocks[foreignCount > 0 ? foreignLast : end]!.end,
+      ownText: joinRegion(i + 1, end),
+      foreignText: joinRegion(end + 1, foreignLast + 1),
     });
-    i = end + 1;
+    i = foreignLast;
   }
   return spans;
 }
@@ -445,9 +490,10 @@ export function countVaultConflicts(text: string): number {
 
 /**
  * Apply one conflict decision to a marked text and return the result with
- * the markers gone: `mine` keeps the own blocks and drops the foreign one,
- * `discard` keeps the foreign block and drops the own markers and blocks.
- * Returns null when the index does not exist.
+ * the markers gone: `mine` keeps the own blocks and drops the whole foreign
+ * region, `discard` keeps the foreign region (all blocks the END marker
+ * declares) and drops the own markers and blocks. Returns null when the
+ * index does not exist.
  */
 export function resolveVaultConflict(
   text: string,
@@ -462,14 +508,18 @@ export function resolveVaultConflict(
   let seen = -1;
   let begin = -1;
   let end = -1;
+  let foreignCount = 0;
   for (let i = 0; i < blocks.length; i += 1) {
     if (blocks[i]!.raw.trim() !== VAULT_CONFLICT_BEGIN) {
       continue;
     }
     let close = -1;
+    let declared = 1;
     for (let j = i + 1; j < blocks.length; j += 1) {
-      if (blocks[j]!.raw.trim() === VAULT_CONFLICT_END) {
+      const parsed = parseVaultConflictEndMarker(blocks[j]!.raw);
+      if (parsed !== null) {
         close = j;
+        declared = parsed;
         break;
       }
     }
@@ -480,15 +530,18 @@ export function resolveVaultConflict(
     if (seen === index) {
       begin = i;
       end = close;
+      foreignCount = declared;
       break;
     }
-    i = close;
+    // skip the whole region (own blocks and foreign blocks alike)
+    i = close + Math.max(0, Math.min(declared, blocks.length - 1 - close));
   }
   if (begin === -1) {
     return null;
   }
-  const foreignIndex = end + 1;
-  const hasForeign = foreignIndex < blocks.length;
+  // a hand-edited file must not push the region past the document end
+  foreignCount = Math.max(0, Math.min(foreignCount, blocks.length - 1 - end));
+  const foreignLast = end + foreignCount;
   const own = blocks.slice(begin + 1, end);
   const ownGaps = gaps.slice(begin + 1, end);
   const kept: Unit[] = [];
@@ -499,11 +552,16 @@ export function resolveVaultConflict(
         gap: position === 0 ? (gaps[begin] ?? '') : ownGaps[position - 1]!,
       });
     });
-  } else if (hasForeign) {
-    kept.push({ raw: blocks[foreignIndex]!.raw, gap: gaps[begin] ?? '' });
+  } else {
+    for (let m = end + 1; m <= foreignLast; m += 1) {
+      kept.push({
+        raw: blocks[m]!.raw,
+        gap: m === end + 1 ? (gaps[begin] ?? '') : (gaps[m] ?? defaultGap(doc.style)),
+      });
+    }
   }
   const before = blocks.slice(0, begin);
-  const after = blocks.slice(hasForeign ? foreignIndex + 1 : end + 1);
+  const after = blocks.slice(foreignLast + 1);
   const out: string[] = [doc.frontmatter?.raw ?? ''];
   const emitUnit = (unit: Unit): void => {
     out.push(unit.gap, unit.raw);
@@ -513,8 +571,15 @@ export function resolveVaultConflict(
   });
   kept.forEach(emitUnit);
   after.forEach((block, position) => {
-    const source = hasForeign ? foreignIndex + 1 + position : end + 1 + position;
-    emitUnit({ raw: block.raw, gap: gaps[source] ?? defaultGap(doc.style) });
+    const source = foreignLast + 1 + position;
+    // when nothing replaces the region, the first surviving neighbour takes
+    // the gap that preceded the begin marker — keeping the bytes of files
+    // whose frontmatter raw already ends in a line break
+    const gap =
+      kept.length === 0 && position === 0
+        ? (gaps[begin] ?? defaultGap(doc.style))
+        : (gaps[source] ?? defaultGap(doc.style));
+    emitUnit({ raw: block.raw, gap });
   });
   out.push(doc.trailing);
   return out.join('');

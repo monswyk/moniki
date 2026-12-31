@@ -23,7 +23,9 @@ export {
   countVaultConflicts,
   findVaultConflicts,
   mergeVaultText,
+  parseVaultConflictEndMarker,
   resolveVaultConflict,
+  vaultConflictEndMarker,
 } from './merge.js';
 export type { VaultConflictSpan, VaultMergeResult } from './merge.js';
 export type {

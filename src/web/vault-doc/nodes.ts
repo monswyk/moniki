@@ -14,7 +14,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { Node } from '@tiptap/core';
-import { VAULT_CONFLICT_BEGIN, VAULT_CONFLICT_END } from '../../shared/vault-markdown';
+import { VAULT_CONFLICT_BEGIN, parseVaultConflictEndMarker } from '../../shared/vault-markdown';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 
@@ -270,7 +270,7 @@ export const VaultRawBlock = Node.create<VaultRawBlockOptions>({
         if (trimmed === VAULT_CONFLICT_BEGIN) {
           return 'begin';
         }
-        if (trimmed === VAULT_CONFLICT_END) {
+        if (parseVaultConflictEndMarker(trimmed) !== null) {
           return 'end';
         }
         return null;

@@ -13,9 +13,11 @@ import {
   VAULT_CONFLICT_END,
   changedVaultBlocks,
   countVaultConflicts,
+  findVaultConflicts,
   mergeVaultText,
   parseVaultMarkdown,
   resolveVaultConflict,
+  vaultConflictEndMarker,
 } from '../../../src/shared/vault-markdown/index.js';
 
 const EOL = '\n';
@@ -121,7 +123,39 @@ const cases: MergeCase[] = [
     base: join('---\ntitle: Old\n---', A),
     own: join('---\ntitle: Mine\n---', A),
     foreign: join('---\ntitle: Theirs\n---', A),
-    text: `---\ntitle: Theirs\n---${BLANK}${VAULT_CONFLICT_BEGIN}${BLANK}---\ntitle: Mine\n---\n${BLANK}${VAULT_CONFLICT_END}${BLANK}${A}${EOL}`,
+    // blocks=0: the foreign frontmatter sits above the begin marker, so no
+    // foreign block follows the end marker
+    text: `---\ntitle: Theirs\n---${BLANK}${VAULT_CONFLICT_BEGIN}${BLANK}---\ntitle: Mine\n---\n${BLANK}${vaultConflictEndMarker(0)}${BLANK}${A}${EOL}`,
+    conflicts: 1,
+  },
+  {
+    name: 'agent replaces one block by several: the end marker carries the count',
+    base: join(A, B, C),
+    own: join(A, 'B mine.', C),
+    foreign: join(A, 'F1', 'F2', C),
+    text: join(
+      A,
+      [VAULT_CONFLICT_BEGIN, 'B mine.', vaultConflictEndMarker(2), 'F1', 'F2'].join(BLANK),
+      C,
+    ),
+    conflicts: 1,
+  },
+  {
+    name: 'adjacent double edits collapse into one conflict with both foreign blocks',
+    base: join(A, B, C),
+    own: join(A, 'B mine.', 'C mine.'),
+    foreign: join(A, 'B theirs.', 'C theirs.'),
+    text: join(
+      A,
+      [
+        VAULT_CONFLICT_BEGIN,
+        'B mine.',
+        'C mine.',
+        vaultConflictEndMarker(2),
+        'B theirs.',
+        'C theirs.',
+      ].join(BLANK),
+    ),
     conflicts: 1,
   },
 ];
@@ -192,6 +226,85 @@ describe('conflicts in the merged text', () => {
     const deleted = mergeVaultText(join(A, B, C), join(A, C), join(A, 'B rewritten.', C)).text;
     expect(resolveVaultConflict(deleted, 0, 'mine')).toBe(join(A, C));
     expect(resolveVaultConflict(deleted, 0, 'discard')).toBe(join(A, 'B rewritten.', C));
+  });
+});
+
+describe('multi-block foreign regions (review round 1)', () => {
+  // the agent replaced one block by two: the END marker says how many blocks
+  // are foreign, so neither decision may lose or orphan the second one
+  const replaced = mergeVaultText(
+    join(A, B, C),
+    join(A, 'B mine.', C),
+    join(A, 'F1', 'F2', C),
+  ).text;
+
+  it('"use mine" drops the whole foreign region, no orphan survives', () => {
+    expect(resolveVaultConflict(replaced, 0, 'mine')).toBe(join(A, 'B mine.', C));
+    expect(countVaultConflicts(resolveVaultConflict(replaced, 0, 'mine')!)).toBe(0);
+  });
+
+  it('"discard" keeps every foreign block', () => {
+    expect(resolveVaultConflict(replaced, 0, 'discard')).toBe(join(A, 'F1', 'F2', C));
+  });
+
+  // own and foreign changed two adjacent blocks each: the LCS merges them
+  // into ONE conflict region holding two blocks on both sides
+  const adjacent = mergeVaultText(
+    join(A, B, C),
+    join(A, 'B mine.', 'C mine.'),
+    join(A, 'B theirs.', 'C theirs.'),
+  ).text;
+
+  it('adjacent double conflict: "use mine" leaves no "C theirs." orphan', () => {
+    expect(countVaultConflicts(adjacent)).toBe(1);
+    const mine = resolveVaultConflict(adjacent, 0, 'mine');
+    expect(mine).toBe(join(A, 'B mine.', 'C mine.'));
+    expect(mine).not.toContain('theirs');
+  });
+
+  it('adjacent double conflict: "discard" keeps both foreign blocks', () => {
+    expect(resolveVaultConflict(adjacent, 0, 'discard')).toBe(join(A, 'B theirs.', 'C theirs.'));
+  });
+
+  it('findVaultConflicts joins multi-block regions with their real gaps', () => {
+    const spans = findVaultConflicts(adjacent);
+    expect(spans).toHaveLength(1);
+    expect(spans[0]!.ownText).toBe(`B mine.${BLANK}C mine.`);
+    expect(spans[0]!.foreignText).toBe(`B theirs.${BLANK}C theirs.`);
+    // the span covers every foreign block, not just the first one; ownStart
+    // sits right behind the begin marker line, the gap belongs to the slice
+    expect(adjacent.slice(spans[0]!.ownStart, spans[0]!.foreignEnd)).toBe(
+      `${BLANK}B mine.${BLANK}C mine.${BLANK}${vaultConflictEndMarker(2)}${BLANK}B theirs.${BLANK}C theirs.`,
+    );
+    const oneSided = findVaultConflicts(replaced);
+    expect(oneSided[0]!.foreignText).toBe(`F1${BLANK}F2`);
+  });
+
+  it('a marker without the attribute still reads as one foreign block (legacy)', () => {
+    const legacy = join(
+      A,
+      [VAULT_CONFLICT_BEGIN, 'B mine.', VAULT_CONFLICT_END, 'F1', 'F2'].join(BLANK),
+      C,
+    );
+    expect(findVaultConflicts(legacy)[0]!.foreignText).toBe('F1');
+    // the second block is not part of the conflict and simply stays put
+    expect(resolveVaultConflict(legacy, 0, 'mine')).toBe(join(A, 'B mine.', 'F2', C));
+    expect(resolveVaultConflict(legacy, 0, 'discard')).toBe(join(A, 'F1', 'F2', C));
+  });
+
+  it('frontmatter conflict resolves without eating neighbouring blocks', () => {
+    const fm = mergeVaultText(
+      join('---\ntitle: Old\n---', A),
+      join('---\ntitle: Mine\n---', A),
+      join('---\ntitle: Theirs\n---', A),
+    ).text;
+    const discarded = resolveVaultConflict(fm, 0, 'discard');
+    expect(discarded).toBe(`---\ntitle: Theirs\n---${BLANK}${A}${EOL}`);
+    const mine = resolveVaultConflict(fm, 0, 'mine');
+    expect(mine).not.toBeNull();
+    expect(mine).toContain('title: Mine');
+    expect(mine).toContain(A);
+    expect(countVaultConflicts(mine!)).toBe(0);
   });
 });
 
