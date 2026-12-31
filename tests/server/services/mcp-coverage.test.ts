@@ -34,6 +34,7 @@ describe('MCP coverage', () => {
     'auth.me': 'session',
     'auth.selectTenant': 'session',
     'tokens.create': 'token creation',
+    'transfers.undo': 'the 10-second web toast affordance, not an agent workflow',
     'account.changePassword': 'password',
     // Card E2: the session list and the sign-out button are web-login
     // security controls; agents authenticate with tokens, not sessions,

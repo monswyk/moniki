@@ -31,6 +31,10 @@ Ziehe eine Zeile und lasse sie frei, wo sie hin soll:
 - Eine kurze Linie zwischen zwei Zeilen heisst: davor oder danach ablegen.
 - Unzulässige Zeilen verblassen. Ein zugeklappter Knoten öffnet sich von selbst, wenn Du kurz darüber bleibst, und der Baum scrollt an den Rändern mit.
 
+## Kopieren und Verschieben zwischen Spaces und Vaults
+
+Eine Zeile darf auch über den Trenner: Ziehe eine Zeile für Seite, Kapitel oder Buch auf eine Vault-Zeile oder eine Vault-Datei auf eine Zeile für Space, Projekt, Buch oder Kapitel – Vault-Ordner wandern nicht ins Wiki. Zulässige Ziele bekommen die gestrichelte Umrandung, die Zeile unter dem Zeiger wird hervorgehoben, und ein kleines Feld mit Symbol und Name folgt der Maus. Beim Ablegen öffnet sich ein Dialog: „Kopieren“ (vorausgewählt, Enter bestätigt) oder „Verschieben“, Abbrechen mit Esc. „Verschieben“ erscheint nur, wenn Du die Quelle löschen darfst, und der Dialog listet in wenigen Zeilen, was der Transfer nicht mitnimmt – zum Beispiel Inline-Kommentare, zweispaltige Blöcke oder verbundene Tabellenzellen. Eine Datei im Wiki wird eine Seite als Entwurf, betitelt von der ersten Überschrift oder dem Dateinamen; eine Seite wird eine `.md`-Datei im Vault, und ihre Unterseiten können in einem Ordner mit dem Seitennamen mitziehen. Nach dem Transfer öffnet sich das neue Objekt und ist ausgewählt, und ein Toast bietet zehn Sekunden lang „Undo“ an. Ohne Maus: Der Punkt „Kopieren oder verschieben nach …“ im Zeilenmenü öffnet eine Auswahl mit denselben Zielen und demselben Dialog.
+
 ## Löschen
 
 Öffne das Zeilenmenü (Rechtsklick oder `...` in der Zeile), wähle Löschen und bestätige. Ein Löschen erfasst alles unterhalb der Zeile.

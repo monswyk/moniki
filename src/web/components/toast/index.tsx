@@ -24,6 +24,8 @@ export interface ToastAction {
 export interface ToastMessage {
   text: string;
   action?: ToastAction;
+  /** Card V10: the transfer toast shows its Undo for 10 s instead of 6. */
+  durationMs?: number;
 }
 
 interface ToastItem extends ToastMessage {
@@ -82,7 +84,7 @@ function ToastCard({ item }: { item: ToastItem }) {
     if (dismiss === null) {
       return;
     }
-    const timer = window.setTimeout(() => dismiss(item.id), AUTO_HIDE_MS);
+    const timer = window.setTimeout(() => dismiss(item.id), item.durationMs ?? AUTO_HIDE_MS);
     return () => {
       window.clearTimeout(timer);
     };

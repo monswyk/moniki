@@ -31,6 +31,10 @@ Fais glisser une ligne et dépose-la où tu veux :
 - Un court trait entre deux lignes signifie : déposer avant ou après.
 - Les lignes non autorisées s'estompent. Un nœud replié s'ouvre tout seul si tu t'arrêtes un instant dessus, et l'arbre défile près de ses bords.
 
+## Copier et déplacer entre spaces et vaults
+
+Une ligne peut aussi traverser le séparateur : fais glisser une ligne page, chapitre ou livre sur une ligne de vault, ou un fichier de vault sur une ligne space, projet, livre ou chapitre — les dossiers d'un vault ne vont pas dans le wiki. Les cibles valides reçoivent le contour pointillé, la ligne que tu survoles est mise en évidence, et une pastille avec icône et nom suit le pointeur. Au dépôt, une boîte s'ouvre : « Copier » (présélectionnée, Entrée confirme) ou « Déplacer », avec « Annuler » sur Échap. « Déplacer » n'apparaît que si tu as le droit de supprimer la source, et la boîte énumère en quelques lignes ce que le transfert n'emporte pas — par exemple les commentaires en ligne, les blocs à deux colonnes ou les cellules de tableau fusionnées. Un fichier qui entre dans le wiki devient une page en brouillon, titrée par son premier titre ou par son nom de fichier ; une page devient un fichier `.md` dans le vault, et ses sous-pages peuvent suivre dans un dossier portant le nom de la page. Une fois le transfert terminé, le nouvel objet s'ouvre et est sélectionné, et un toast propose « Undo » pendant dix secondes. Sans souris : l'entrée « Copier ou déplacer vers … » du menu de la ligne ouvre un sélecteur avec les mêmes cibles et la même boîte.
+
 ## Supprimer
 
 Ouvre le menu de la ligne (clic droit ou les `...` de la ligne), choisis Supprimer et confirme. Supprimer une ligne supprime tout ce qu'elle contient.

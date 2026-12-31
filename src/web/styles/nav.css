@@ -716,18 +716,116 @@
 }
 
 /* DragOverlay clone (rendered in a portal — z-index above drawer/menu).
-   Type icon + label (spec 10 §3); left padding keeps the icon off the edge. */
+   Type icon + label (spec 10 §3). Card V10: the VaultDrag.dc.html ghost is
+   36 px tall, framed with the accent hairline (1 px), radius 9 px, 10 px left
+   / 14 px right padding and an 8 px gap between icon and label. */
 .drag-overlay {
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--accent);
+  border-radius: 9px;
   box-shadow: var(--shadow-lg);
   cursor: grabbing;
-  padding-left: var(--space-2);
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 14px 0 10px;
   z-index: var(--z-drag);
 }
 
+/* Card V10: the transfer dialog of VaultDrop.dc.html. 340 px card (inline
+   width/position in the component), 18 px padding, 12 px column gap, radius
+   14; Copy is the inverted primary button, Move/Cancel the secondary ones. */
+.transfer-dialog {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  box-sizing: border-box;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  z-index: var(--z-drag);
+}
+
+.transfer-dialog__title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.transfer-dialog__hint,
+.transfer-dialog__notes {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.transfer-dialog__notes {
+  padding-left: 18px;
+}
+
+.transfer-dialog__subpages {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 13px;
+  gap: var(--space-2);
+}
+
+.transfer-dialog__option {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  gap: 2px;
+  padding: 11px 14px;
+  text-align: left;
+  width: 100%;
+}
+
+/* Primary (= preselected Copy): inverted like the screen — text-coloured
+   fill, the window ground as label colour, hint muted. */
+.transfer-dialog__option--primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.transfer-dialog__option-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.transfer-dialog__option-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.transfer-dialog__cancel {
+  align-self: flex-end;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  height: 34px;
+  padding: 0 12px;
+}
+
+/* Card V10: VaultDrag.dc.html renders the ghost as a tight chip — the text
+   sits directly after the 8 px gap (no inner title padding) at weight 500. */
 .drag-overlay .tree-title {
-  padding: var(--space-1) var(--space-2);
+  font-weight: 500;
+  padding: 0;
 }
 
 /* ------------------------------------------------------------------ */

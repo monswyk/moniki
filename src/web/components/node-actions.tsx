@@ -101,6 +101,9 @@ export interface NodeCtx {
   host: 'row' | 'tile' | 'label';
   spaceKey?: string;
   projectKey?: string;
+  /** Card V10: when present, the menu gains "Copy or move to …" (wiki page
+   * rows with a vault area) — the row renderer owns the picker it opens. */
+  transfer?: (opener: HTMLElement | null) => void;
 }
 
 /** Where the inline create editor (spec 10 §2) is open. `parentId` is the
@@ -903,6 +906,18 @@ export function NodeActionsProvider({ children }: { children: ReactNode }) {
             // inline draft row the hover "+" uses, under this node.
             onSelect: () => startCreate(request, ctx.node.id),
           })),
+        });
+      }
+      // Card V10 task 6: "Copy or move to …" — also for readers (a copy only
+      // needs read on the source), hence before the rename gate.
+      if (ctx.transfer !== undefined) {
+        entries.push({
+          id: 'transfer',
+          label: t('tree:transferTo'),
+          onSelect: () => {
+            closeMenu();
+            ctx.transfer?.(opener);
+          },
         });
       }
       if (canRenameNode(ctx)) {

@@ -8,10 +8,10 @@
  *
  * Deliberate boundaries of card V7: drops only land INSIDE a folder or on a
  * vault root (alphabetical target — no before/after lines), moves between
- * vaults are regular moves (the server checks write rights on both sides),
- * and rows never cross the divider into the spaces area — the two
- * DndContexts never see each other, so cross-area targets are simply
- * unreachable (dragging across the divider is card V10).
+ * vaults are regular moves (the server checks write rights on both sides).
+ * Card V10 lifted the last boundary: the DndContext now lives in NavTree
+ * and spans both areas, so rows can cross the divider (copy/move transfer);
+ * the vault side answers the spaces side through the VaultCrossApi.
  */
 
 import {
@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MutableRefObject,
   type ReactElement,
   type RefObject,
 } from 'react';
@@ -30,18 +31,13 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import {
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  pointerWithin,
   useDraggable,
   useDroppable,
-  useSensor,
-  useSensors,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import type { VaultCrossApi } from './cross-drag';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
 import {
@@ -104,6 +100,8 @@ interface TargetEntry {
   parentId: string | null;
   writable: boolean;
   ancestorIds: readonly string[];
+  /** Row label for the keyboard target picker (card V10 task 6). */
+  label: string;
 }
 
 interface DragEntry {
@@ -186,6 +184,13 @@ interface VaultActions {
   dragId: string | undefined;
   validTargets: ReadonlySet<string>;
   overId: string | undefined;
+  /** Card V10: while a wiki page is dragged, vault rows frame themselves
+   * dashed from this foreign set (roots and writable folders only). */
+  foreignActive: boolean;
+  foreignValid: ReadonlySet<string>;
+  /** Card V10 task 6: the file menu's "Copy or move to …"; NavTree renders
+   * the picker, so the vault side only reports the request. */
+  onTransferRequest?: (source: { vaultId: string; nodeId: string; title: string }) => void;
 }
 
 const VaultActionsContext = createContext<VaultActions | null>(null);
@@ -230,6 +235,13 @@ export interface VaultTreeProps {
   ensureExpanded: (id: string) => void;
   currentVaultId: string | undefined;
   currentNodeId: string | undefined;
+  /** Card V10: the shared DndContext lives in NavTree; the vault side
+   * registers its cross-drag API here so the spaces side can forward
+   * events and read drop targets. */
+  crossApiRef: MutableRefObject<VaultCrossApi | null>;
+  /** Card V10 task 6: context menu "Copy or move to …" on a vault file —
+   * the picker itself belongs to NavTree (it lists the wiki rows). */
+  onTransferRequest: (source: { vaultId: string; nodeId: string; title: string }) => void;
 }
 
 /**
@@ -247,6 +259,8 @@ export function VaultTree({
   ensureExpanded,
   currentVaultId,
   currentNodeId,
+  crossApiRef,
+  onTransferRequest,
 }: VaultTreeProps): ReactElement {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -422,7 +436,11 @@ export function VaultTree({
     null,
   );
   const [overId, setOverId] = useState<string | undefined>(undefined);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // Card V10: while a SPACES row is dragged, NavTree tells the vault side
+  // which rows it may land on; the rows frame themselves dashed from this.
+  const [foreignDrag, setForeignDrag] = useState<{ id: string; valid: Set<string> } | null>(null);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
 
   const validFor = (entry: DragEntry, activeId: string): Set<string> => {
     const valid = new Set<string>();
@@ -455,7 +473,10 @@ export function VaultTree({
   };
 
   const onDragEnd = (event: DragEndEvent): void => {
-    const active = drag;
+    // The shared context calls this through the cross-drag API, whose memo
+    // closure is created once — read the live drag from the ref, not from
+    // the state of the render this closure came from.
+    const active = dragRef.current;
     setDrag(null);
     setOverId(undefined);
     if (active === null || event.over === null) {
@@ -485,6 +506,80 @@ export function VaultTree({
         toast({ text: error instanceof ApiError ? error.message : t('tree:moveFailed') });
       });
   };
+
+  // --- Card V10: the cross-drag API the shared DndContext in NavTree drives.
+  const crossApi = useMemo<VaultCrossApi>(
+    () => ({
+      ownsDraggable: (id) => draggables.current.has(id),
+      describe: (id) => {
+        const entry = draggables.current.get(id);
+        return entry === undefined
+          ? null
+          : { kind: entry.kind, title: entry.title, vaultId: entry.vaultId };
+      },
+      onDragStart: (event) => onDragStart(event),
+      onDragOver: (event) => onDragOver(event),
+      onDragEnd: (event) => onDragEnd(event),
+      cancel: () => {
+        setDrag(null);
+        setOverId(undefined);
+        setForeignDrag(null);
+      },
+      targetsForPage: () => {
+        const valid = new Set<string>();
+        for (const [id, target] of targets.current) {
+          if (target.writable) {
+            valid.add(id);
+          }
+        }
+        return valid;
+      },
+      targetInfo: (id) => {
+        const target = targets.current.get(id);
+        return target === undefined ? null : { vaultId: target.vaultId, parentId: target.parentId };
+      },
+      setForeignDrag: (activeId, valid) => {
+        setForeignDrag(activeId === null ? null : { id: activeId, valid: new Set(valid ?? []) });
+        if (activeId === null) {
+          setOverId(undefined);
+        }
+      },
+      listTargets: () => {
+        const out: {
+          key: string;
+          label: string;
+          depth: number;
+          vaultId: string;
+          parentId: string | null;
+        }[] = [];
+        for (const [id, target] of targets.current) {
+          if (target.writable) {
+            out.push({
+              key: id,
+              label: target.label,
+              depth: target.ancestorIds.length,
+              vaultId: target.vaultId,
+              parentId: target.parentId,
+            });
+          }
+        }
+        return out;
+      },
+    }),
+    // The handlers close over refs and stable setters only; nothing else
+    // may go stale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  useEffect(() => {
+    crossApiRef.current = crossApi;
+    return () => {
+      if (crossApiRef.current === crossApi) {
+        crossApiRef.current = null;
+      }
+    };
+  }, [crossApi, crossApiRef]);
 
   const [focusId, setFocusId] = useState<string | undefined>(undefined);
   const roleMap = useMemo(() => {
@@ -532,6 +627,9 @@ export function VaultTree({
     dragId: drag?.id,
     validTargets: drag?.valid ?? EMPTY_SET,
     overId,
+    foreignActive: foreignDrag !== null,
+    foreignValid: foreignDrag?.valid ?? EMPTY_SET,
+    onTransferRequest,
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -604,52 +702,35 @@ export function VaultTree({
           )}
         </div>
         {!collapsed && (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={pointerWithin}
-            onDragStart={onDragStart}
-            onDragOver={onDragOver}
-            onDragEnd={onDragEnd}
-            onDragCancel={() => {
-              setDrag(null);
-              setOverId(undefined);
-            }}
-          >
-            <ul className="tree" role="tree" aria-label={t('tree:areaVaults')}>
-              {vaultDraft && (
-                <li className="tree-node" role="none">
-                  <div
-                    className="tree-row tree-row--draft"
-                    data-draft="1"
-                    style={{ paddingLeft: '10px' }}
-                  >
-                    <span className="tree-twirl tree-twirl--leaf" aria-hidden="true" />
-                    <CreateField
-                      initial={t('tree:newVault')}
-                      pending={vaultPending}
-                      error={vaultError}
-                      onCommit={commitVault}
-                      onCancel={() => {
-                        setVaultDraft(false);
-                        setVaultError(null);
-                      }}
-                    />
-                  </div>
-                </li>
-              )}
-              {vaults.map((vault) => (
-                <VaultBranch key={vault.id} vault={vault} />
-              ))}
-            </ul>
-            {drag !== null && (
-              <DragOverlay dropAnimation={null}>
-                <div className="tree-row drag-overlay">
-                  {drag.entry.kind === 'folder' ? <IconVaultFolder /> : <IconVaultFile />}
-                  <span className="tree-title">{drag.entry.title}</span>
+          // Card V10: no own DndContext — the shared context in NavTree
+          // spans both areas, so the rows' useDraggable/useDroppable hooks
+          // register there and the drag handlers arrive via the crossApi.
+          <ul className="tree" role="tree" aria-label={t('tree:areaVaults')}>
+            {vaultDraft && (
+              <li className="tree-node" role="none">
+                <div
+                  className="tree-row tree-row--draft"
+                  data-draft="1"
+                  style={{ paddingLeft: '10px' }}
+                >
+                  <span className="tree-twirl tree-twirl--leaf" aria-hidden="true" />
+                  <CreateField
+                    initial={t('tree:newVault')}
+                    pending={vaultPending}
+                    error={vaultError}
+                    onCommit={commitVault}
+                    onCancel={() => {
+                      setVaultDraft(false);
+                      setVaultError(null);
+                    }}
+                  />
                 </div>
-              </DragOverlay>
+              </li>
             )}
-          </DndContext>
+            {vaults.map((vault) => (
+              <VaultBranch key={vault.id} vault={vault} />
+            ))}
+          </ul>
         )}
         {menu !== null &&
           createPortal(
@@ -872,6 +953,7 @@ function VaultRow({
         parentId: null,
         writable: writableRow,
         ancestorIds: [],
+        label: title,
       });
     } else if (node.kind === 'folder') {
       actions.registerTarget(id, {
@@ -882,6 +964,7 @@ function VaultRow({
         parentId: node.id,
         writable: writableRow,
         ancestorIds: data.chainOf.get(node.id) ?? [node.id],
+        label: title,
       });
     }
     return () => {
@@ -937,6 +1020,19 @@ function VaultRow({
         },
       });
     }
+    // Card V10 task 6 (keyboard/mouse-free path): a file can also cross the
+    // divider from the menu — the picker lists exactly the rows a drop onto
+    // them would have dashed.
+    if (node.kind === 'file' && actions.onTransferRequest !== undefined) {
+      entries.push({
+        id: 'transfer',
+        label: t('tree:transferTo'),
+        onSelect: () => {
+          actions.closeMenu();
+          actions.onTransferRequest?.({ vaultId, nodeId: node.id, title });
+        },
+      });
+    }
     if (canDelete) {
       entries.push({
         id: 'delete',
@@ -980,14 +1076,25 @@ function VaultRow({
     ? writableRow
     : node !== null && node.kind === 'folder' && writableRow;
   const dragging = actions.dragId !== undefined;
+  // Card V10: a dragged wiki page frames the legal vault rows from the
+  // foreign set — files and attachments never cross the divider, and the
+  // page may only land in a folder or on a root (spec 13 §10).
+  const foreign = actions.foreignActive && !dragging;
   const dragClass =
-    dragging && isTargetable
+    isTargetable && dragging
       ? actions.validTargets.has(id)
         ? ' drop-valid'
         : ' drop-invalid'
-      : '';
+      : isTargetable && foreign
+        ? actions.foreignValid.has(id)
+          ? ' drop-valid'
+          : ' drop-invalid'
+        : '';
   const dropClass =
-    dragging && actions.overId === id && actions.validTargets.has(id) ? ' drop-inside' : '';
+    actions.overId === id &&
+    ((dragging && actions.validTargets.has(id)) || (foreign && actions.foreignValid.has(id)))
+      ? ' drop-inside'
+      : '';
 
   const renaming = !isVaultRoot && actions.renaming?.nodeId === node.id;
   const labelTabIndex =

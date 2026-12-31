@@ -24,6 +24,7 @@ import { chapterServices } from './content/chapters.js';
 import { pageContentServices } from './content/page-content.js';
 import { pageServices } from './content/pages.js';
 import { treeServices } from './content/tree.js';
+import { transferServices } from './transfers.js';
 import { defineService, type AnyServiceDefinition, type ServiceContext } from './define.js';
 import { diagramServices } from './diagrams/validate.js';
 import { pageDiagramServices } from './diagrams/page-diagrams.js';
@@ -215,6 +216,7 @@ export const coreServices: readonly AnyServiceDefinition[] = [
   ...diagramServices,
   ...pageDiagramServices,
   ...treeServices,
+  ...transferServices,
   ...accountServices,
   ...versionServices,
   ...preferencesServices,

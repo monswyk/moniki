@@ -31,6 +31,10 @@ Arrastra una fila y suéltala donde quieras:
 - Una línea corta entre dos filas significa: soltar antes o después.
 - Las filas no permitidas se atenúan. Un nodo cerrado se abre solo si te quedas un momento encima, y el árbol se desplaza cerca de sus bordes.
 
+## Copiar y mover entre spaces y vaults
+
+Una fila también puede cruzar el separador: arrastra una fila de página, capítulo o libro sobre una fila de vault, o un archivo de vault sobre una fila de space, proyecto, libro o capítulo — las carpetas de un vault no entran al wiki. Los destinos válidos reciben el contorno discontinuo, la fila bajo el cursor se resalta y una ficha con icono y nombre sigue al puntero. Al soltar se abre un diálogo: «Copiar» (preseleccionado, Enter confirma) o «Mover», con «Cancelar» en Esc. «Mover» solo aparece cuando puedes eliminar el origen, y el diálogo enumera en pocas líneas lo que la transferencia no se lleva — por ejemplo, comentarios en línea, bloques de dos columnas o celdas de tabla combinadas—. Un archivo que entra al wiki se convierte en una página borrador, titulada por su primer encabezado o por su nombre de archivo; una página se convierte en un archivo `.md` en el vault, y sus subpáginas pueden ir acompañadas en una carpeta con el nombre de la página. Al terminar, el objeto nuevo se abre y queda seleccionado, y un aviso ofrece «Undo» durante diez segundos. Sin ratón: la opción «Copiar o mover a …» del menú de la fila abre un selector con los mismos destinos y el mismo diálogo.
+
 ## Eliminar
 
 Abre el menú de la fila (clic derecho o los `...` de la fila), elige Eliminar y confirma. Eliminar una fila elimina todo lo que hay debajo.

@@ -31,6 +31,10 @@ Drag a row and drop it where you want it:
 - A short line between two rows means: drop before or after it.
 - Rows where the drop is not allowed fade out. A collapsed node opens itself when you hover it for a moment, and the tree scrolls along near its edges.
 
+## Copying and moving between spaces and vaults
+
+A row can cross the divider too: drag a page, chapter or book row onto a vault row, or a vault file onto a space, project, book or chapter row — vault folders do not go into the wiki. Valid targets get the dashed outline, the row you hover is highlighted, and a small chip with icon and name follows the pointer. Releasing opens a dialog: "Copy" (preselected, Enter confirms) or "Move", with "Cancel" on Esc. "Move" appears only when you are allowed to delete the source, and the dialog lists in a few lines what the transfer does not carry over — for example inline comments, two-column blocks or merged table cells. A file that goes into the wiki becomes a draft page, titled by its first heading or its file name; a page becomes a `.md` file in the vault, and its sub-pages can go along into a folder named after the page. When the transfer is done, the new object opens and is selected, and a toast offers "Undo" for ten seconds. Without a mouse: the row menu's "Copy or move to …" entry opens a picker with the same targets and the same dialog.
+
 ## Deleting
 
 Open the row menu (right-click or the `...` on the row), choose Delete and confirm. Deleting a row deletes everything below it.

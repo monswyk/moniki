@@ -1,6 +1,6 @@
 {
   "name": "moniki",
-  "version": "0.2.40",
+  "version": "0.2.41",
   "description": "Self-hosted wiki that behaves like Confluence",
   "type": "module",
   "license": "AGPL-3.0-only",

@@ -88,6 +88,7 @@ describe('read-token registry audit (card F4)', () => {
       'diagrams.validate',
       'pages.getContent',
       'speech.transcribe',
+      'transfers.check',
       // card V4: the reading vault agent tools have no HTTP GET to derive
       // the mark from, so they carry it explicitly.
       'vaults.agent_backlinks',

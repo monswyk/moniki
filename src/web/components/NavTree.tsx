@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   DndContext,
   DragOverlay,
@@ -54,10 +54,30 @@ import {
 } from './tree-drop';
 import { nodeHref, parsePageParam, resolveSegment } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
-import { IconChevron, IconMore, IconPlus, TypeIcon, typeLabel } from './icons';
+import {
+  IconChevron,
+  IconMore,
+  IconPlus,
+  IconVaultFolder,
+  TypeIcon,
+  VaultNodeIcon,
+  typeLabel,
+} from './icons';
 import { useAuthMe } from '../auth';
-import { useVaults, useVaultsEnabled } from '../api/vaults';
+import { useVaults, useVaultsEnabled, vaultTreeQueryKey } from '../api/vaults';
 import { VaultTree } from './VaultTree';
+import type { VaultCrossApi } from './cross-drag';
+import { pageDragIsValidVaultTarget } from './cross-drag';
+import {
+  transfersCheck,
+  transfersTransfer,
+  transfersUndo,
+  type TransferCheck,
+  type TransferSource,
+  type TransferTarget,
+} from '../api/transfers';
+import { TransferDialog } from './TransferDialog';
+import { TransferPicker, type PickerTarget } from './TransferPicker';
 import { ContextMenu } from './context-menu';
 import {
   canRenameNode,
@@ -132,9 +152,38 @@ const EMPTY_ANCESTORS: readonly string[] = [];
  * changes mid-drag, i.e. after an auto-expand). `rowCount` is the size of
  * the row registry when `valid` was computed. */
 interface DragView {
-  active: DropRow;
+  /** The dragged spaces row; null while a VAULT row is being dragged. */
+  active: DropRow | null;
   valid: ReadonlySet<string>;
   rowCount: number;
+  /** Card V10: ghost + wiki-side framing while a vault row crosses over. */
+  cross: {
+    kind: 'folder' | 'file' | 'attachment';
+    title: string;
+    vaultId: string;
+    valid: ReadonlySet<string>;
+  } | null;
+}
+
+const EMPTY_VALID: ReadonlySet<string> = new Set<string>();
+
+/** Card V10: an open drop dialog awaiting Copy/Move for this pair. */
+interface PendingTransfer {
+  source: TransferSource;
+  target: TransferTarget;
+  anchor: { left: number; top: number };
+  includeSubPages: boolean;
+}
+
+/** Card V10 task 6: the open keyboard picker; `resolve` maps a picked row
+ * key back to the transfer target plus the row's dialog anchor. */
+interface PickerState {
+  source: TransferSource;
+  targets: PickerTarget[];
+  anchor: { left: number; top: number };
+  resolve: (
+    key: string,
+  ) => { target: TransferTarget; anchor: { left: number; top: number } } | null;
 }
 
 interface TreeActions {
@@ -169,6 +218,9 @@ interface TreeActions {
   cancelCreate: () => void;
   /** Spec 10 §3: the live drag-start picture (null while not dragging). */
   drag: DragView | null;
+  /** Card V10: page rows offer "Copy or move to …" while a vault area is
+   * open; the picker and dialog are rendered by NavTree itself. */
+  openTransferPicker?: (node: TreeNode, opener: HTMLElement | null) => void;
 }
 
 /** Matches the route sections below `/t/:tenantKey`. */
@@ -351,6 +403,187 @@ export function NavTree() {
     });
   };
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  // Card V10: cross-divider transfer state. The vault side registers its
+  // cross API into this ref; drop and menu open the check dialog / picker.
+  const navigate = useNavigate();
+  const crossApiRef = useRef<VaultCrossApi | null>(null);
+  const [pendingTransfer, setPendingTransfer] = useState<PendingTransfer | null>(null);
+  const [transferCheck, setTransferCheck] = useState<TransferCheck | null>(null);
+  const [transferPending, setTransferPending] = useState(false);
+  const [picker, setPicker] = useState<PickerState | null>(null);
+
+  /** Dialog anchor per the screen: the dialog overlaps the row's right end
+   * (VaultDrop.dc.html positions it 22 px before the tree's right edge). */
+  const rowAnchorRect = (nodeId: string): { left: number; top: number } => {
+    const el = treeRef.current?.querySelector<HTMLElement>(`[data-node-id="${nodeId}"]`);
+    if (el === null || el === undefined) {
+      return { left: 240, top: 120 };
+    }
+    const rect = el.getBoundingClientRect();
+    return { left: rect.right - 22, top: rect.top };
+  };
+
+  /** The wiki rows a vault FILE may transfer to: books, chapters and pages
+   * the actor may write (mirrors the server's resolveWikiTarget + role gate;
+   * spaces/projects are containers only, folders never cross at all). */
+  const computeWikiTargets = (): { valid: Set<string>; picker: PickerTarget[] } => {
+    const valid = new Set<string>();
+    const list: PickerTarget[] = [];
+    for (const [key, row] of rowMap.current) {
+      const type = row.node.type;
+      if (type !== 'book' && type !== 'chapter' && type !== 'page') {
+        continue;
+      }
+      const role = ctxById.current.get(row.node.id)?.role;
+      if (role !== 'editor' && role !== 'admin') {
+        continue;
+      }
+      valid.add(key);
+      list.push({
+        key,
+        label: row.node.title,
+        depth: row.ancestorIds.length,
+        icon: <TypeIcon type={type} />,
+      });
+    }
+    return { valid, picker: list };
+  };
+
+  const wikiTargetOf = (node: TreeNode): TransferTarget | null =>
+    node.type === 'book'
+      ? { kind: 'wiki', bookId: node.id }
+      : node.type === 'chapter'
+        ? { kind: 'wiki', chapterId: node.id }
+        : node.type === 'page'
+          ? { kind: 'wiki', pageId: node.id }
+          : null;
+
+  const refreshTransfer = (resultVaultId: string | null, source: TransferSource): void => {
+    void queryClient.invalidateQueries({ queryKey: ['tree'] });
+    const vaultIds = new Set<string>();
+    if (resultVaultId !== null) {
+      vaultIds.add(resultVaultId);
+    }
+    if (source.kind === 'vaultFile') {
+      vaultIds.add(source.vaultId);
+    }
+    for (const vaultId of vaultIds) {
+      void queryClient.invalidateQueries({ queryKey: vaultTreeQueryKey(vaultId) });
+    }
+  };
+
+  const beginTransferCheck = (
+    source: TransferSource,
+    target: TransferTarget,
+    anchor: { left: number; top: number },
+  ): void => {
+    setPicker(null);
+    setTransferCheck(null);
+    setPendingTransfer({ source, target, anchor, includeSubPages: false });
+    void transfersCheck({ source, target })
+      .then(setTransferCheck)
+      .catch(() => {
+        setPendingTransfer(null);
+        toast({ text: t('tree:transferCheckFailed') });
+      });
+  };
+
+  /** Card V10 tasks 2+4: run the transfer, open the new object (the route
+   * re-expands and re-highlights the trees), and offer the 10 s Undo. */
+  const runTransfer = (mode: 'copy' | 'move'): void => {
+    if (pendingTransfer === null) {
+      return;
+    }
+    const { source, target, includeSubPages } = pendingTransfer;
+    setTransferPending(true);
+    void transfersTransfer({ source, target, mode, includeSubPages })
+      .then((result) => {
+        setPendingTransfer(null);
+        setTransferCheck(null);
+        refreshTransfer(result.vaultId, source);
+        navigate(result.route);
+        toast({
+          text: mode === 'move' ? t('tree:transferMoved') : t('tree:transferCopied'),
+          durationMs: 10000,
+          action: {
+            label: t('common:undo'),
+            onClick: () => {
+              void transfersUndo(result.undo)
+                .then(() => refreshTransfer(result.vaultId, source))
+                .catch(() => {
+                  toast({ text: t('tree:transferUndoFailed') });
+                });
+            },
+          },
+        });
+      })
+      .catch(() => {
+        toast({ text: t('tree:transferFailed') });
+      })
+      .finally(() => {
+        setTransferPending(false);
+      });
+  };
+
+  /** Task 6 (wiki side): the page menu's picker lists the writable vault
+   * roots/folders — exactly the rows a drop would have dashed. */
+  const openTransferPicker = (node: TreeNode, opener: HTMLElement | null): void => {
+    const api = crossApiRef.current;
+    if (api === null) {
+      return;
+    }
+    const rect = opener?.getBoundingClientRect();
+    setPicker({
+      source: { kind: 'page', id: node.id },
+      targets: api.listTargets().map((entry) => ({
+        key: entry.key,
+        label: entry.label,
+        depth: entry.depth,
+        icon: <IconVaultFolder />,
+      })),
+      anchor: { left: rect?.left ?? 16, top: rect?.bottom ?? 16 },
+      resolve: (key) => {
+        const info = crossApiRef.current?.targetInfo(key);
+        if (info === null || info === undefined) {
+          return null;
+        }
+        return {
+          target: { kind: 'vault', vaultId: info.vaultId, folderId: info.parentId },
+          anchor: rowAnchorRect(key),
+        };
+      },
+    });
+  };
+
+  /** Task 6 (vault side): VaultTree reports the file-menu request; the
+   * picker lists the legal wiki targets computed from the spaces registry. */
+  const handleVaultTransferRequest = (src: {
+    vaultId: string;
+    nodeId: string;
+    title: string;
+  }): void => {
+    const { picker: targets } = computeWikiTargets();
+    const rect = treeRef.current
+      ?.querySelector<HTMLElement>(`[data-node-id="${src.nodeId}"]`)
+      ?.getBoundingClientRect();
+    setPicker({
+      source: { kind: 'vaultFile', vaultId: src.vaultId, nodeId: src.nodeId },
+      targets,
+      anchor: { left: rect?.left ?? 16, top: rect?.bottom ?? 16 },
+      resolve: (key) => {
+        const row = rowMap.current.get(key);
+        if (row === undefined) {
+          return null;
+        }
+        const target = wikiTargetOf(row.node);
+        if (target === null) {
+          return null;
+        }
+        return { target, anchor: rowAnchorRect(row.node.id) };
+      },
+    });
+  };
 
   useEffect(
     () => () => {
@@ -692,6 +925,7 @@ export function NavTree() {
     },
     hint: dropHint,
     drag: dragView,
+    openTransferPicker: showVaultArea ? openTransferPicker : undefined,
     startCreate,
     draft: nodeActions.createDraft,
     draftPending: nodeActions.createPending,
@@ -760,25 +994,72 @@ export function NavTree() {
   };
 
   const handleDragStart = (event: DragStartEvent) => {
+    const id = String(event.active.id);
+    const api = crossApiRef.current;
+    if (api !== null && api.ownsDraggable(id)) {
+      // Card V10: a VAULT row is dragged — this side only owns the ghost
+      // and the wiki-side framing; the vault side runs its own logic.
+      const ghost = api.describe(id);
+      if (ghost !== null) {
+        const valid = ghost.kind === 'file' ? computeWikiTargets().valid : EMPTY_VALID;
+        setDragView({
+          active: null,
+          valid: EMPTY_VALID,
+          rowCount: -1,
+          cross: { kind: ghost.kind, title: ghost.title, vaultId: ghost.vaultId, valid },
+        });
+      }
+      api.onDragStart(event);
+      return;
+    }
     const active = rowById(event.active.id);
     setDragView(
       active === null
         ? null
-        : { active, valid: computeValidTargets(active), rowCount: rowMap.current.size },
+        : {
+            active,
+            valid: computeValidTargets(active),
+            rowCount: rowMap.current.size,
+            cross: null,
+          },
     );
+    // Card V10: only pages become vault files — the vault side frames the
+    // writable roots/folders dashed from exactly that report.
+    if (active !== null && api !== null && pageDragIsValidVaultTarget(active.node.type)) {
+      api.setForeignDrag(id, api.targetsForPage());
+    }
   };
 
   const handleDragMove = (event: DragMoveEvent | DragOverEvent) => {
+    // The vault side tracks its own hovered row through the shared context
+    // (framing and `inside` highlight work identically in both directions).
+    crossApiRef.current?.onDragOver(event);
+    if (dragView !== null && dragView.cross !== null) {
+      // Vault-owned drag: wiki rows only ever highlight as `inside`.
+      const overKey = event.over === null ? '' : String(event.over.id);
+      const overRow = overKey === '' ? null : rowById(overKey);
+      setDropHint(
+        overRow !== null && dragView.cross.valid.has(overKey)
+          ? { key: overKey, zone: 'inside' }
+          : null,
+      );
+      return;
+    }
     const resolved = resolveDrop(event);
     setDropHint(resolved === null ? null : { key: resolved.key, zone: resolved.zone });
     // Rows appear/disappear mid-drag only through (auto-)expansion; when the
     // registry size moved, the drag-start classification gets recomputed so
     // freshly rendered rows join the valid/invalid framing (spec 10 §3).
-    if (dragView !== null && rowMap.current.size !== dragView.rowCount) {
+    if (
+      dragView !== null &&
+      dragView.active !== null &&
+      rowMap.current.size !== dragView.rowCount
+    ) {
       setDragView({
         active: dragView.active,
         valid: computeValidTargets(dragView.active),
         rowCount: rowMap.current.size,
+        cross: null,
       });
     }
     // A collapsed container expands after 600 ms of hovering it as a valid
@@ -809,9 +1090,32 @@ export function NavTree() {
 
   const endDrag = (event: DragEndEvent) => {
     clearHoverExpand();
-    const resolved = resolveDrop(event);
+    const api = crossApiRef.current;
+    const overKey = event.over === null ? '' : String(event.over.id);
+    const cross = dragView?.cross ?? null;
     setDropHint(null);
     setDragView(null);
+    api?.setForeignDrag(null);
+    if (cross !== null) {
+      // Card V10: a vault-owned drag. Landing on a legal wiki row starts the
+      // transfer; everywhere else is the existing same-area logic or cancel.
+      const overRow = overKey === '' ? null : rowById(overKey);
+      if (overRow !== null && cross.valid.has(overKey)) {
+        const target = wikiTargetOf(overRow.node);
+        api?.cancel();
+        if (target !== null) {
+          beginTransferCheck(
+            { kind: 'vaultFile', vaultId: cross.vaultId, nodeId: String(event.active.id) },
+            target,
+            rowAnchorRect(overRow.node.id),
+          );
+          return;
+        }
+      }
+      api?.onDragEnd(event);
+      return;
+    }
+    const resolved = resolveDrop(event);
     if (resolved !== null) {
       // The optimistic patch rolls back itself on error; the provider fires the
       // same "Undo" toast the keyboard moves get (server messages arrive
@@ -819,88 +1123,110 @@ export function NavTree() {
       nodeActions.runMove(resolved.plan);
       return;
     }
-    // Releasing ON a row that cannot take the node is a rejection, not a
-    // silent cancel: the row already faded to 40 % while dragging (spec 10
-    // §3) and the toast states the refusal out loud (card B1). Releasing
-    // outside any row remains a plain cancel.
     if (event.over !== null) {
+      // Card V10: a PAGE released on a legal vault row transfers instead of
+      // being rejected; the check run decides copy/move in the dialog.
+      const active = rowById(event.active.id);
+      if (
+        active !== null &&
+        api !== null &&
+        pageDragIsValidVaultTarget(active.node.type) &&
+        api.targetsForPage().has(overKey)
+      ) {
+        const info = api.targetInfo(overKey);
+        if (info !== null) {
+          beginTransferCheck(
+            { kind: 'page', id: active.node.id },
+            { kind: 'vault', vaultId: info.vaultId, folderId: info.parentId },
+            rowAnchorRect(overKey),
+          );
+          return;
+        }
+      }
+      // Releasing ON a row that cannot take the node is a rejection, not a
+      // silent cancel: the row already faded to 40 % while dragging (spec 10
+      // §3) and the toast states the refusal out loud (card B1). Releasing
+      // outside any row remains a plain cancel.
       toast({ text: t('tree:dropRejected') });
     }
   };
 
   return (
     <div className="nav-tree" ref={treeRef} onKeyDown={onKeyDown}>
-      {showVaultArea ? (
-        <div className="tree-header tree-area-header">
-          <button
-            type="button"
-            className="tree-area-toggle"
-            aria-expanded={!spacesCollapsed}
-            onClick={toggleAreaSpaces}
-          >
-            <IconChevron />
-            <span className="tree-header__title">{t('tree:areaSpaces')}</span>
-          </button>
-          {tenantAdmin && (
+      {/* Card V10: ONE context spans both areas so rows can cross the
+        divider; the vault side answers it through the VaultCrossApi. */}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        onDragStart={handleDragStart}
+        onDragMove={handleDragMove}
+        // `over` resolves one render after the move event that caused
+        // it; onDragOver carries the final row/zone so the indicator
+        // and the hover-expand timer react to every combination.
+        onDragOver={handleDragMove}
+        onDragEnd={endDrag}
+        onDragCancel={() => {
+          clearHoverExpand();
+          setDropHint(null);
+          setDragView(null);
+          crossApiRef.current?.cancel();
+        }}
+      >
+        {showVaultArea ? (
+          <div className="tree-header tree-area-header">
             <button
               type="button"
-              className="tree-add tree-add--visible"
-              aria-label={t('tree:newSpace')}
-              onClick={() => startCreate({ kind: 'space' }, null)}
+              className="tree-area-toggle"
+              aria-expanded={!spacesCollapsed}
+              onClick={toggleAreaSpaces}
             >
-              <IconPlus />
+              <IconChevron />
+              <span className="tree-header__title">{t('tree:areaSpaces')}</span>
             </button>
-          )}
-        </div>
-      ) : (
-        <div className="tree-header">
-          <span className="tree-header__title">{t('tree:title')}</span>
-          {tenantAdmin && (
-            <button
-              type="button"
-              className="tree-add tree-add--visible"
-              aria-label={t('tree:newSpace')}
-              onClick={() => startCreate({ kind: 'space' }, null)}
-            >
-              <IconPlus />
-            </button>
-          )}
-        </div>
-      )}
-      {(!showVaultArea || !spacesCollapsed) && (
-        <>
-          {root.isPending ? (
-            <p className="tree-status" data-testid="tree-status">
-              {t('tree:loading')}
-            </p>
-          ) : root.isError ? (
-            <p className="tree-status" data-testid="tree-status">
-              {t('tree:error')}{' '}
-              <button type="button" className="btn btn--icon" onClick={() => void root.refetch()}>
-                {t('tree:retry')}
+            {tenantAdmin && (
+              <button
+                type="button"
+                className="tree-add tree-add--visible"
+                aria-label={t('tree:newSpace')}
+                onClick={() => startCreate({ kind: 'space' }, null)}
+              >
+                <IconPlus />
               </button>
-            </p>
-          ) : root.data !== undefined && rootKids.length === 0 && actions.draft === null ? (
-            <p className="tree-status" data-testid="tree-status">
-              {t('tree:empty')}
-            </p>
-          ) : (
-            <DndContext
-              sensors={sensors}
-              collisionDetection={pointerWithin}
-              onDragStart={handleDragStart}
-              onDragMove={handleDragMove}
-              // `over` resolves one render after the move event that caused
-              // it; onDragOver carries the final row/zone so the indicator
-              // and the hover-expand timer react to every combination.
-              onDragOver={handleDragMove}
-              onDragEnd={endDrag}
-              onDragCancel={() => {
-                clearHoverExpand();
-                setDropHint(null);
-                setDragView(null);
-              }}
-            >
+            )}
+          </div>
+        ) : (
+          <div className="tree-header">
+            <span className="tree-header__title">{t('tree:title')}</span>
+            {tenantAdmin && (
+              <button
+                type="button"
+                className="tree-add tree-add--visible"
+                aria-label={t('tree:newSpace')}
+                onClick={() => startCreate({ kind: 'space' }, null)}
+              >
+                <IconPlus />
+              </button>
+            )}
+          </div>
+        )}
+        {(!showVaultArea || !spacesCollapsed) && (
+          <>
+            {root.isPending ? (
+              <p className="tree-status" data-testid="tree-status">
+                {t('tree:loading')}
+              </p>
+            ) : root.isError ? (
+              <p className="tree-status" data-testid="tree-status">
+                {t('tree:error')}{' '}
+                <button type="button" className="btn btn--icon" onClick={() => void root.refetch()}>
+                  {t('tree:retry')}
+                </button>
+              </p>
+            ) : root.data !== undefined && rootKids.length === 0 && actions.draft === null ? (
+              <p className="tree-status" data-testid="tree-status">
+                {t('tree:empty')}
+              </p>
+            ) : (
               <SortableContext
                 items={rootKids.map((node) => nodeKey(node))}
                 strategy={verticalListSortingStrategy}
@@ -924,33 +1250,74 @@ export function NavTree() {
                   )}
                 </ul>
               </SortableContext>
-              <DragOverlay dropAnimation={null}>
-                {dragView === null ? null : (
-                  <div className="tree-row drag-overlay">
-                    {/* Spec 10 §3: the preview shows the node's type icon + label. */}
-                    <TypeIcon type={dragView.active.node.type} />
-                    <span className="tree-title">{dragView.active.node.title}</span>
-                  </div>
-                )}
-              </DragOverlay>
-            </DndContext>
+            )}
+          </>
+        )}
+        {showVaultArea && vaultsQuery.data !== undefined && (
+          <>
+            <div className="tree-divider" role="separator" />
+            <VaultTree
+              tenantKey={tenantKey}
+              tenantAdmin={tenantAdmin}
+              vaults={vaultsQuery.data.vaults}
+              isExpanded={(id) => expandedState[id] === true}
+              toggle={toggle}
+              ensureExpanded={ensureExpanded}
+              currentVaultId={vaultMatch !== null ? vaultMatch.vaultSeg : undefined}
+              currentNodeId={vaultMatch !== null ? vaultMatch.id : undefined}
+              crossApiRef={crossApiRef}
+              onTransferRequest={handleVaultTransferRequest}
+            />
+          </>
+        )}
+        <DragOverlay dropAnimation={null}>
+          {dragView === null ? null : dragView.cross !== null ? (
+            // Card V10: a vault row crossed over — the ghost shows its icon
+            // and name exactly like the VaultDrag.dc.html ghost.
+            <div className="tree-row drag-overlay">
+              <VaultNodeIcon kind={dragView.cross.kind} />
+              <span className="tree-title">{dragView.cross.title}</span>
+            </div>
+          ) : dragView.active === null ? null : (
+            <div className="tree-row drag-overlay">
+              {/* Spec 10 §3: the preview shows the node's type icon + label. */}
+              <TypeIcon type={dragView.active.node.type} />
+              <span className="tree-title">{dragView.active.node.title}</span>
+            </div>
           )}
-        </>
+        </DragOverlay>
+      </DndContext>
+      {pendingTransfer !== null && transferCheck !== null && (
+        <TransferDialog
+          check={transferCheck}
+          anchor={pendingTransfer.anchor}
+          pending={transferPending}
+          includeSubPages={pendingTransfer.includeSubPages}
+          onToggleSubPages={(value) => {
+            setPendingTransfer((prev) =>
+              prev === null ? prev : { ...prev, includeSubPages: value },
+            );
+          }}
+          onCopy={() => runTransfer('copy')}
+          onMove={() => runTransfer('move')}
+          onCancel={() => {
+            setPendingTransfer(null);
+            setTransferCheck(null);
+          }}
+        />
       )}
-      {showVaultArea && vaultsQuery.data !== undefined && (
-        <>
-          <div className="tree-divider" role="separator" />
-          <VaultTree
-            tenantKey={tenantKey}
-            tenantAdmin={tenantAdmin}
-            vaults={vaultsQuery.data.vaults}
-            isExpanded={(id) => expandedState[id] === true}
-            toggle={toggle}
-            ensureExpanded={ensureExpanded}
-            currentVaultId={vaultMatch !== null ? vaultMatch.vaultSeg : undefined}
-            currentNodeId={vaultMatch !== null ? vaultMatch.id : undefined}
-          />
-        </>
+      {picker !== null && (
+        <TransferPicker
+          anchor={picker.anchor}
+          targets={picker.targets}
+          onPick={(key) => {
+            const picked = picker.resolve(key);
+            if (picked !== null) {
+              beginTransferCheck(picker.source, picked.target, picked.anchor);
+            }
+          }}
+          onCancel={() => setPicker(null)}
+        />
       )}
     </div>
   );
@@ -1122,9 +1489,15 @@ function TreeRow({
   const dragClass =
     actions.drag === null || isDragging
       ? ''
-      : actions.drag.valid.has(rowKey)
-        ? ' drop-valid'
-        : ' drop-invalid';
+      : actions.drag.cross !== null
+        ? // Card V10: a vault row crosses over — only legal wiki targets
+          // frame solid, everything else fades like any invalid target.
+          actions.drag.cross.valid.has(rowKey)
+          ? ' drop-valid'
+          : ' drop-invalid'
+        : actions.drag.valid.has(rowKey)
+          ? ' drop-valid'
+          : ' drop-invalid';
 
   const trailForChildren: Trail =
     node.type === 'space'
@@ -1165,6 +1538,14 @@ function TreeRow({
     host: 'row',
     spaceKey: trail.spaceKey,
     projectKey: trail.projectKey,
+    // Card V10 task 6: pages may cross the divider; the menu entry opens
+    // the vault target picker (only when the vault area exists).
+    transfer:
+      node.type === 'page' && actions.openTransferPicker !== undefined
+        ? (opener: HTMLElement | null) => {
+            actions.openTransferPicker?.(node, opener);
+          }
+        : undefined,
   };
   useEffect(() => {
     actions.registerCtx(node.id, ctx);
