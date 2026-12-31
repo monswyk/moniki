@@ -423,9 +423,17 @@ export function mergeVaultText(base: string, own: string, foreign: string): Vaul
 export interface VaultConflictSpan {
   /** Index of the conflict in document order (0-based). */
   index: number;
-  /** Character offset where the own blocks start (after the begin marker). */
+  /**
+   * Character offset of the first byte of the own region. The invariant
+   * `text.slice(ownStart, ownStart + ownText.length) === ownText` holds
+   * exactly (an empty own region points just past the gap at the END marker).
+   */
   ownStart: number;
-  /** Character offset where the foreign block ends. */
+  /**
+   * Character offset at the end of the last foreign block. The invariant
+   * `text.slice(foreignEnd - foreignText.length, foreignEnd) === foreignText`
+   * holds exactly.
+   */
   foreignEnd: number;
   /** The own version of the region. */
   ownText: string;
@@ -473,7 +481,7 @@ export function findVaultConflicts(text: string): VaultConflictSpan[] {
     const foreignLast = end + foreignCount;
     spans.push({
       index: spans.length,
-      ownStart: begin.end,
+      ownStart: blocks[i + 1]?.start ?? begin.end,
       foreignEnd: blocks[foreignCount > 0 ? foreignLast : end]!.end,
       ownText: joinRegion(i + 1, end),
       foreignText: joinRegion(end + 1, foreignLast + 1),
@@ -492,8 +500,10 @@ export function countVaultConflicts(text: string): number {
  * Apply one conflict decision to a marked text and return the result with
  * the markers gone: `mine` keeps the own blocks and drops the whole foreign
  * region, `discard` keeps the foreign region (all blocks the END marker
- * declares) and drops the own markers and blocks. Returns null when the
- * index does not exist.
+ * declares) and drops the own markers and blocks. For the frontmatter
+ * conflict (END marker `blocks=0`) `mine` instead replaces the document
+ * frontmatter with the own region and discards the foreign frontmatter
+ * above the begin marker. Returns null when the index does not exist.
  */
 export function resolveVaultConflict(
   text: string,
@@ -509,6 +519,7 @@ export function resolveVaultConflict(
   let begin = -1;
   let end = -1;
   let foreignCount = 0;
+  let zeroDeclared = false;
   for (let i = 0; i < blocks.length; i += 1) {
     if (blocks[i]!.raw.trim() !== VAULT_CONFLICT_BEGIN) {
       continue;
@@ -531,6 +542,9 @@ export function resolveVaultConflict(
       begin = i;
       end = close;
       foreignCount = declared;
+      // the UNclamped marker count: only a marker that literally says
+      // `blocks=0` is a frontmatter conflict, never a clamped overrun
+      zeroDeclared = declared === 0;
       break;
     }
     // skip the whole region (own blocks and foreign blocks alike)
@@ -544,15 +558,25 @@ export function resolveVaultConflict(
   const foreignLast = end + foreignCount;
   const own = blocks.slice(begin + 1, end);
   const ownGaps = gaps.slice(begin + 1, end);
+  // A `blocks=0` END marker is the frontmatter conflict: its foreign side is
+  // the document frontmatter sitting above the begin marker (or absent when
+  // the foreign side deleted it). "Use mine" therefore swaps the document
+  // frontmatter for the own region byte for byte; the foreign frontmatter
+  // leaves the file entirely and the own region leaves the body.
+  const ownLooksLikeFrontmatter = own.length > 0 && own[0]!.raw.trim() === '---';
+  const frontmatterSwap =
+    decision === 'mine' &&
+    zeroDeclared &&
+    (doc.frontmatter !== undefined || ownLooksLikeFrontmatter);
   const kept: Unit[] = [];
-  if (decision === 'mine') {
+  if (decision === 'mine' && !frontmatterSwap) {
     own.forEach((block, position) => {
       kept.push({
         raw: block.raw,
         gap: position === 0 ? (gaps[begin] ?? '') : ownGaps[position - 1]!,
       });
     });
-  } else {
+  } else if (decision === 'discard') {
     for (let m = end + 1; m <= foreignLast; m += 1) {
       kept.push({
         raw: blocks[m]!.raw,
@@ -562,7 +586,19 @@ export function resolveVaultConflict(
   }
   const before = blocks.slice(0, begin);
   const after = blocks.slice(foreignLast + 1);
-  const out: string[] = [doc.frontmatter?.raw ?? ''];
+  let head = doc.frontmatter?.raw ?? '';
+  if (frontmatterSwap) {
+    // The region between the markers holds the own frontmatter's exact bytes;
+    // parsed as body blocks it only lost the line break after the final fence
+    // (an empty own region means the own side deleted the frontmatter).
+    let ownFm = '';
+    own.forEach((block, position) => {
+      ownFm +=
+        position === 0 ? block.raw : (ownGaps[position] ?? defaultGap(doc.style)) + block.raw;
+    });
+    head = ownFm === '' ? '' : `${ownFm}${doc.style.eol}`;
+  }
+  const out: string[] = [head];
   const emitUnit = (unit: Unit): void => {
     out.push(unit.gap, unit.raw);
   };
@@ -574,11 +610,24 @@ export function resolveVaultConflict(
     const source = foreignLast + 1 + position;
     // when nothing replaces the region, the first surviving neighbour takes
     // the gap that preceded the begin marker — keeping the bytes of files
-    // whose frontmatter raw already ends in a line break
-    const gap =
-      kept.length === 0 && position === 0
-        ? (gaps[begin] ?? defaultGap(doc.style))
-        : (gaps[source] ?? defaultGap(doc.style));
+    // whose frontmatter raw already ends in a line break. On a frontmatter
+    // swap that gap follows the replaced fence: an own frontmatter needs a
+    // full blank line after it, a deleted own frontmatter leaves no residue.
+    let gap: string;
+    if (kept.length === 0 && position === 0) {
+      if (frontmatterSwap) {
+        gap =
+          head === ''
+            ? ''
+            : head.endsWith(doc.style.eol) && gaps[begin] === ''
+              ? doc.style.eol
+              : (gaps[begin] ?? defaultGap(doc.style));
+      } else {
+        gap = gaps[begin] ?? defaultGap(doc.style);
+      }
+    } else {
+      gap = gaps[source] ?? defaultGap(doc.style);
+    }
     emitUnit({ raw: block.raw, gap });
   });
   out.push(doc.trailing);

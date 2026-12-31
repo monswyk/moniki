@@ -271,11 +271,14 @@ describe('multi-block foreign regions (review round 1)', () => {
     expect(spans).toHaveLength(1);
     expect(spans[0]!.ownText).toBe(`B mine.${BLANK}C mine.`);
     expect(spans[0]!.foreignText).toBe(`B theirs.${BLANK}C theirs.`);
-    // the span covers every foreign block, not just the first one; ownStart
-    // sits right behind the begin marker line, the gap belongs to the slice
-    expect(adjacent.slice(spans[0]!.ownStart, spans[0]!.foreignEnd)).toBe(
-      `${BLANK}B mine.${BLANK}C mine.${BLANK}${vaultConflictEndMarker(2)}${BLANK}B theirs.${BLANK}C theirs.`,
+    // exact offset contract (review round 2): both region slices reproduce
+    // their texts byte for byte
+    expect(adjacent.slice(spans[0]!.ownStart, spans[0]!.ownStart + spans[0]!.ownText.length)).toBe(
+      `B mine.${BLANK}C mine.`,
     );
+    expect(
+      adjacent.slice(spans[0]!.foreignEnd - spans[0]!.foreignText.length, spans[0]!.foreignEnd),
+    ).toBe(`B theirs.${BLANK}C theirs.`);
     const oneSided = findVaultConflicts(replaced);
     expect(oneSided[0]!.foreignText).toBe(`F1${BLANK}F2`);
   });
@@ -300,11 +303,69 @@ describe('multi-block foreign regions (review round 1)', () => {
     ).text;
     const discarded = resolveVaultConflict(fm, 0, 'discard');
     expect(discarded).toBe(`---\ntitle: Theirs\n---${BLANK}${A}${EOL}`);
+    // "use mine" swaps the document frontmatter byte for byte: the foreign
+    // frontmatter above the begin marker must be gone entirely (round-2
+    // blocker: it used to stay and the own one was split into the body)
     const mine = resolveVaultConflict(fm, 0, 'mine');
-    expect(mine).not.toBeNull();
-    expect(mine).toContain('title: Mine');
-    expect(mine).toContain(A);
+    expect(mine).toBe(`---\ntitle: Mine\n---${BLANK}${A}${EOL}`);
+    expect(mine!.includes('title: Theirs')).toBe(false);
+    expect(mine!.includes('moniki:conflict')).toBe(false);
     expect(countVaultConflicts(mine!)).toBe(0);
+  });
+
+  it('multi-key foreign frontmatter disappears fully on "use mine"', () => {
+    // reviewer round-2 probe fixture, byte-exact
+    const base = `---${EOL}title: old${EOL}---${EOL}${EOL}# Body${EOL}${EOL}Tail.`;
+    const own = `---${EOL}title: mine${EOL}---${EOL}${EOL}# Body${EOL}${EOL}Tail.`;
+    const foreign = `---${EOL}title: theirs${EOL}extra: 1${EOL}---${EOL}${EOL}# Body${EOL}${EOL}Tail.`;
+    const merged = mergeVaultText(base, own, foreign).text;
+    const mine = resolveVaultConflict(merged, 0, 'mine');
+    expect(mine).toBe(`---${EOL}title: mine${EOL}---${EOL}${EOL}# Body${EOL}${EOL}Tail.`);
+    expect(mine!.includes('title: theirs')).toBe(false);
+    expect(mine!.includes('extra: 1')).toBe(false);
+    const discarded = resolveVaultConflict(merged, 0, 'discard');
+    expect(discarded).toContain('title: theirs');
+    expect(discarded).toContain('extra: 1');
+    expect(discarded!.includes('title: mine')).toBe(false);
+    expect(discarded!.includes('# Body')).toBe(true);
+    expect(discarded!.includes('Tail.')).toBe(true);
+  });
+
+  it('a frontmatter conflict resolves both deletion directions byte-exactly', () => {
+    // foreign deleted the frontmatter, own changed it: "use mine" lifts the
+    // own frontmatter to the head and closes the fence with a full blank line
+    const lift = mergeVaultText(
+      join('---\ntitle: Old\n---', A),
+      join('---\ntitle: Mine\n---', A),
+      join(A),
+    ).text;
+    expect(resolveVaultConflict(lift, 0, 'mine')).toBe(`---\ntitle: Mine\n---${BLANK}${A}${EOL}`);
+    // own deleted the frontmatter, foreign changed it: "use mine" leaves no
+    // frontmatter residue in front of the body
+    const drop = mergeVaultText(
+      join('---\ntitle: Old\n---', A),
+      join(A),
+      join('---\ntitle: Theirs\n---', A),
+    ).text;
+    expect(resolveVaultConflict(drop, 0, 'mine')).toBe(`${A}${EOL}`);
+    expect(resolveVaultConflict(drop, 0, 'discard')).toBe(
+      `---\ntitle: Theirs\n---${BLANK}${A}${EOL}`,
+    );
+  });
+
+  it('a hand-edited blocks=9 overrun stays a body conflict, never an FM swap', () => {
+    const overrun = join(
+      '---\ntitle: Real\n---',
+      VAULT_CONFLICT_BEGIN,
+      'B mine.',
+      '<!-- moniki:conflict-end blocks=9 -->',
+      'F1',
+    );
+    const mine = resolveVaultConflict(overrun, 0, 'mine');
+    expect(mine).toContain('---\ntitle: Real\n---');
+    expect(mine).toContain('B mine.');
+    expect(mine!.includes('title: Real\nB mine.')).toBe(false);
+    expect(mine!.includes('F1')).toBe(false);
   });
 });
 
