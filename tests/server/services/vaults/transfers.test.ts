@@ -1043,6 +1043,51 @@ describe('transfers (card V10)', () => {
     });
   });
 
+  describe('undo rights (review round 1)', () => {
+    it('refuses a reader undoing foreign createdIds and keeps both rows', async () => {
+      const prePage = await scoped(w().db, w().tenantId)
+        .selectFrom('pages')
+        .select('id')
+        .where('id', '=', w().pageId)
+        .execute();
+      const preNode = await scoped(w().db, w().tenantId)
+        .selectFrom('vault_nodes')
+        .select('id')
+        .where('id', '=', w().otherFileId)
+        .execute();
+      expect(prePage.length).toBe(1);
+      expect(preNode.length).toBe(1);
+      // Mixed payload: the page gate must answer 403 for the whole call.
+      const mixed = await w().app.inject({
+        method: 'POST',
+        url: '/api/transfers/undo',
+        headers: { cookie: w().cookies.reader },
+        payload: { createdIds: [w().pageId, w().otherFileId], trashed: null },
+      });
+      expect(mixed.statusCode).toBe(403);
+      // Vault-only payload: the vault node gate must answer on its own too.
+      const vaultOnly = await w().app.inject({
+        method: 'POST',
+        url: '/api/transfers/undo',
+        headers: { cookie: w().cookies.reader },
+        payload: { createdIds: [w().otherFileId], trashed: null },
+      });
+      expect(vaultOnly.statusCode).toBe(403);
+      const postPage = await scoped(w().db, w().tenantId)
+        .selectFrom('pages')
+        .select(['id', 'deleted_at'])
+        .where('id', '=', w().pageId)
+        .executeTakeFirstOrThrow();
+      const postNode = await scoped(w().db, w().tenantId)
+        .selectFrom('vault_nodes')
+        .select(['id', 'deleted_at'])
+        .where('id', '=', w().otherFileId)
+        .executeTakeFirstOrThrow();
+      expect(postPage.deleted_at).toBeNull();
+      expect(postNode.deleted_at).toBeNull();
+    });
+  });
+
   it('serves the check and the transfer as MCP tools too', async () => {
     const response = await w().app.inject({
       method: 'GET',

@@ -52,7 +52,7 @@ import {
   type DropRow,
   type KeyboardMove,
 } from './tree-drop';
-import { nodeHref, parsePageParam, resolveSegment } from '../routes';
+import { nodeHref, pageHref, parsePageParam, resolveSegment, vaultFileHref } from '../routes';
 import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import {
   IconChevron,
@@ -459,8 +459,20 @@ export function NavTree() {
           ? { kind: 'wiki', pageId: node.id }
           : null;
 
-  const refreshTransfer = (resultVaultId: string | null, source: TransferSource): void => {
-    void queryClient.invalidateQueries({ queryKey: ['tree'] });
+  const refreshTransfer = (
+    resultVaultId: string | null,
+    source: TransferSource,
+    removedId: string | null = null,
+  ): void => {
+    // An Undo just deleted `removedId`: its own subtree observer may still be
+    // mounted for a moment (the opened row is expanded), so its subtree query
+    // is marked stale but must not refetch — a request rooted at the removed
+    // object would answer 404 while the parent refresh removes the row
+    // (review round 2, card V10).
+    void queryClient.invalidateQueries({
+      queryKey: ['tree'],
+      predicate: (query) => removedId === null || query.queryKey[2] !== removedId,
+    });
     const vaultIds = new Set<string>();
     if (resultVaultId !== null) {
       vaultIds.add(resultVaultId);
@@ -509,9 +521,25 @@ export function NavTree() {
           action: {
             label: t('common:undo'),
             onClick: () => {
+              // Task 7: the Undo restores the source. First leave the doomed
+              // route for the always-safe tenant root — the source itself may
+              // still sit in the trash until the server restores it — so the
+              // views of both doomed and trashed ids are unmounted while the
+              // delete runs (review round 2: refetches rooted at either
+              // answered 404 when React lagged under load). On the response
+              // the restored source takes over; on failure undo back.
+              navigate(`/t/${tenantKey}`);
               void transfersUndo(result.undo)
-                .then(() => refreshTransfer(result.vaultId, source))
+                .then(() => {
+                  navigate(
+                    source.kind === 'page'
+                      ? pageHref(tenantKey, source.id)
+                      : vaultFileHref(tenantKey, source.vaultId, source.nodeId),
+                  );
+                  refreshTransfer(result.vaultId, source, result.id);
+                })
                 .catch(() => {
+                  navigate(result.route);
                   toast({ text: t('tree:transferUndoFailed') });
                 });
             },

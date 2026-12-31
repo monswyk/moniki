@@ -143,24 +143,38 @@ async function freshFixture(): Promise<Fixture> {
     });
     await login(page, origin, env.world.adminEmail);
     await page.goto(`${origin}/t/wiki/page/${env.world.p1}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.tree .tree-row[data-node-id]', { timeout: 15_000 });
+    await page.waitForSelector('.tree .tree-row[data-node-id]', { timeout: 45_000 });
     // The vault branch: expand the seeded vault so file/folder rows render.
     const rootRow = vaultRow(page, vaultId);
-    await rootRow.waitFor({ timeout: 15_000 });
-    const twirl = rootRow.locator('button.tree-twirl');
-    if ((await twirl.count()) === 1 && (await twirl.getAttribute('aria-expanded')) === 'false') {
-      // The vault root row carries aria-disabled from dnd-kit (drag off),
-      // which Playwright reads onto its buttons (card V7 lesson) -> force.
-      await twirl.click({ force: true });
-    } else if (
-      await vaultRow(page, fileId)
-        .count()
-        .then((c) => c === 0)
-    ) {
-      await rootRow.locator('button.tree-link').click({ force: true });
-    }
+    await rootRow.waitFor({ timeout: 60_000 });
+    // The vault root row carries aria-disabled from dnd-kit (drag off),
+    // which Playwright reads onto its buttons (card V7 lesson) -> force.
+    // Review round 2: the vault root renders before its children are known
+    // and the tree refetches shortly after login, so a one-shot expand click
+    // flaked; and the full gate runs this suite while the box saturates, so
+    // the reveal budget must absorb multi-second query stalls (30 s was still
+    // too tight under 8-load co-runs) — nudge until the file row shows.
+    let nudgedRoot = false;
     await expect
-      .poll(async () => await vaultRow(page, fileId).count(), { timeout: 10_000 })
+      .poll(
+        async () => {
+          const shown = await vaultRow(page, fileId).count();
+          if (shown === 1) {
+            return 1;
+          }
+          const twirl = rootRow.locator('button.tree-twirl');
+          if ((await twirl.count()) === 1) {
+            if ((await twirl.getAttribute('aria-expanded')) === 'false') {
+              await twirl.click({ force: true });
+            }
+          } else if (!nudgedRoot) {
+            nudgedRoot = true;
+            await rootRow.locator('button.tree-link').click({ force: true });
+          }
+          return 0;
+        },
+        { timeout: 120_000, interval: 500 },
+      )
       .toBe(1);
     // Screenshots compare against the dark screens of docs/spec/design/png.
     await ensureTheme(page, 'moniki');
@@ -341,7 +355,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   fixture = await freshFixture();
-}, 240_000);
+}, 300_000);
 
 describe('cross-divider transfer drags in a real browser', () => {
   test('wiki page -> vault root: dashed targets + ghost, Copy via Enter, Undo removes the file', async () => {
@@ -427,6 +441,9 @@ describe('cross-divider transfer drags in a real browser', () => {
         { timeout: 10_000 },
       )
       .toBe(true);
+    // Task 7 regression (review round 2): the Undo returns the app to the
+    // source — no route, view or query stays on the deleted object.
+    await expect.poll(async () => page.url(), { timeout: 10_000 }).toContain(w.p1);
     const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 180_000);
@@ -558,6 +575,9 @@ describe('cross-divider transfer drags in a real browser', () => {
         { timeout: 10_000 },
       )
       .toBe(true);
+    // Task 7 regression (review round 2): the restored source file is where
+    // the app continues — the dead page route is left behind.
+    await expect.poll(async () => page.url(), { timeout: 10_000 }).toContain(f.fileId);
     const surprises = f.consoleErrors;
     expect(surprises, surprises.join('\n')).toEqual([]);
   }, 180_000);

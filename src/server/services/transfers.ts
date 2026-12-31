@@ -1394,6 +1394,53 @@ export const transfersUndoService = defineService({
         }
       }
     }
+    // Every created id is removed below, so each one passes the same object
+    // gate the restore branch applies (review round 1, card V10): without it
+    // any tenant member could hard-delete foreign rows by replaying a toast
+    // payload. Ids that no longer exist stay a no-op (repeated undo).
+    if (createdIds.length > 0) {
+      const existingPages = new Set(
+        (await db0.selectFrom('pages').select('id').where('id', 'in', createdIds).execute()).map(
+          (r) => r.id,
+        ),
+      );
+      for (const pageId of existingPages) {
+        const role = await effectiveRole(ctx, { type: 'page', id: pageId }, { allowDeleted: true });
+        if (!isEditorRole(role)) {
+          throw new ForbiddenError();
+        }
+      }
+      const candidateNodeIds = createdIds.filter((id) => !existingPages.has(id));
+      if (candidateNodeIds.length > 0) {
+        const nodes = await db0
+          .selectFrom('vault_nodes')
+          .select(['id', 'vault_id'])
+          .where('id', 'in', candidateNodeIds)
+          .execute();
+        if (nodes.length > 0) {
+          await requireVaultsEnabled(ctx, tenantId);
+          const roles = new Map<string, Awaited<ReturnType<typeof effectiveRole>>>();
+          for (const node of nodes) {
+            let role = roles.get(node.vault_id);
+            if (role === undefined) {
+              role = await effectiveRole(ctx, { type: 'vault', id: node.vault_id });
+              if (role === 'none' || role === undefined) {
+                throw new NotFoundError();
+              }
+              if (!isEditorRole(role)) {
+                throw new ForbiddenError();
+              }
+              roles.set(node.vault_id, role);
+            }
+            if ((await chainProtected(db0, node.vault_id, node.id)) && role !== 'admin') {
+              throw new ForbiddenError(
+                'Only vault admins may remove content below a protected folder (spec 13 §6).',
+              );
+            }
+          }
+        }
+      }
+    }
     const events: { kind: 'deleted' | 'restored'; vaultId: string; nodeId: string }[] = [];
     await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
