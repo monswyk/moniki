@@ -37,6 +37,11 @@ const accessOutput = z.object({
    * tenant is selected (then `nodes` is empty too). */
   tenant_id: z.string().nullable(),
   tenant_name: z.string().nullable(),
+  /** Live vaults of the current tenant the caller may back up (card V11):
+   * all of them for tenant admins, the caller's admin vaults otherwise.
+   * Enumerated from the database — the list exists even while the tenant's
+   * vaults are switched off, because backups do not care about the switch. */
+  vaults: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 
 /** The three grant-carrying node tables of the picker (spec 11 section 11). */
@@ -68,6 +73,7 @@ export const backupAccessService = defineService({
         nodes: [],
         tenant_id: null,
         tenant_name: null,
+        vaults: [],
       };
     }
     const instance = user.isInstanceAdmin === true;
@@ -86,14 +92,37 @@ export const backupAccessService = defineService({
     }
     const tenant = instance || (tenantId !== null && user.tenantRole === 'admin');
     const base = { instance, tenant, tenant_id: tenantId, tenant_name: tenantName };
+    // Vault rows (card V11): the picker lists the vaults the caller may back
+    // up. Same computation as the node loop below — `effectiveRole` is the
+    // exact question the gate asks.
+    const vaults: { id: string; name: string }[] = [];
+    if (tenantId !== null) {
+      const vaultRows = await scoped(ctx.db, tenantId)
+        .selectFrom('vaults')
+        .select(['id', 'name'])
+        .where('deleted_at', 'is', null)
+        .orderBy('position', 'asc')
+        .execute();
+      const adminLike = instance || user.tenantRole === 'admin';
+      for (const row of vaultRows) {
+        if (
+          adminLike ||
+          (await effectiveRole(ctx, { type: 'vault', id: row.id }, { allowDeleted: true })) ===
+            'admin'
+        ) {
+          vaults.push({ id: row.id, name: row.name });
+        }
+      }
+    }
+    const withVaults = { ...base, vaults };
     if (instance || tenantId === null) {
       // Instance admins reach every node of every tenant (the picker shows
       // the current tenant's tree with all rows selectable); users without
       // a selected tenant have no node scope at all.
-      return { ...base, all: instance || tenant, nodes: [] };
+      return { ...withVaults, all: instance || tenant, nodes: [] };
     }
     if (user.tenantRole === 'admin') {
-      return { ...base, tenant: true, all: true, nodes: [] };
+      return { ...withVaults, tenant: true, all: true, nodes: [] };
     }
     const nodes: z.infer<typeof nodeSchema>[] = [];
     for (const { type, table } of NODE_TABLES) {
@@ -114,7 +143,7 @@ export const backupAccessService = defineService({
         }
       }
     }
-    return { ...base, all: false, nodes };
+    return { ...withVaults, all: false, nodes };
   },
 });
 

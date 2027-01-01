@@ -27,6 +27,12 @@ export function isNodeScopeType(type: BackupScopeType): type is 'space' | 'proje
   return type === 'space' || type === 'project' || type === 'book';
 }
 
+/** Vault scope (card V11): the vault is a tenant-level root, so its manifest
+ * path is exactly [tenant]. */
+export function isVaultScopeType(type: BackupScopeType): type is 'vault' {
+  return type === 'vault';
+}
+
 /**
  * Enforces the spec 11 section 6 export matrix:
  * instance -> instance admin only; tenant -> instance admin or the tenant's
@@ -68,6 +74,50 @@ export async function resolveBackupScope(
       throw new ForbiddenError('Exporting a tenant scope requires that tenant admin');
     }
     return { type, id: scopeId, name: tenant.name, path: [], tenantId: scopeId };
+  }
+
+  if (type === 'vault') {
+    // Card V11 task 6: vault admins may back up their own vault; instance
+    // admins any vault across tenants. The backup runs on the database
+    // directly, so it also works while the tenant has vaults switched off
+    // (card V11 task 5) — no vaults gate here on purpose.
+    const vault = user.isInstanceAdmin
+      ? await ctx.db
+          .selectFrom('vaults')
+          .select(['id', 'name', 'tenant_id'])
+          .where('id', '=', scopeId)
+          .executeTakeFirst()
+      : ctx.tenantId === null
+        ? undefined
+        : await scoped(ctx.db, ctx.tenantId)
+            .selectFrom('vaults')
+            .select(['id', 'name', 'tenant_id'])
+            .where('id', '=', scopeId)
+            .executeTakeFirst();
+    if (vault === undefined) {
+      throw new NotFoundError(`Vault "${scopeId}" not found`);
+    }
+    if (!user.isInstanceAdmin) {
+      const role = await effectiveRole(ctx, { type: 'vault', id: scopeId }, { allowDeleted: true });
+      if (role !== 'admin') {
+        throw new ForbiddenError('Exporting a vault scope requires the admin role on it');
+      }
+    }
+    const tenant = await ctx.db
+      .selectFrom('tenants')
+      .select(['id', 'name'])
+      .where('id', '=', vault.tenant_id)
+      .executeTakeFirst();
+    if (tenant === undefined) {
+      throw new NotFoundError(`Tenant "${vault.tenant_id}" not found`);
+    }
+    return {
+      type,
+      id: scopeId,
+      name: vault.name,
+      path: [{ type: 'tenant', id: tenant.id, name: tenant.name }],
+      tenantId: vault.tenant_id,
+    };
   }
 
   const row = await loadNodeRow(ctx, type, scopeId, user.isInstanceAdmin);

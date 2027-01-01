@@ -117,11 +117,26 @@ attachments/<attachment-id>/<original filename>
 | `data/vault_nodes.ndjson` | `vault_nodes` | tenant and below (subtree); vault scope (V11, 13) |
 | `data/vault_file_versions.ndjson` | `vault_file_versions` | tenant and below (subtree); vault scope (V11, 13) |
 | `data/vault_links.ndjson` | `vault_links` | tenant and below (subtree); vault scope (V11, 13) |
+| `data/vault_settings.ndjson` | projected `tenant_settings.vaultsEnabled` (`{tenant_id, vaults_enabled, updated_at}`) | instance (every tenant) and tenant scope (its tenant); empty below (V11, 13) |
+| `vault-files/<tenant-id>/<vault key>/…` | readable Markdown mirror of live vault files (section 3.1) | wherever the vault rows are exported (V11, 13) |
 | `data/users.ndjson` | `users` | section 5 |
 | `data/tenant_members.ndjson` | `tenant_members` | section 5 |
 | `data/groups.ndjson` | `groups` | section 5 |
 | `data/group_members.ndjson` | `group_members` | section 5 |
 | `data/permissions.ndjson` | `permissions` (grants) | scope node + subtree |
+
+### 3.1 Readable vault mirror (format version 2, card V11)
+
+Every exported vault additionally gets a human-readable copy under
+`vault-files/<tenant-id>/<vault key>/`: each live (not trashed) Markdown file at
+its real folder path (`docs/notes.md`), the bytes byte-for-byte as stored
+(CRLF included), plus a JSON sidecar per file (`docs/notes.md.json`) carrying
+row id, protection flag, current version, content hash and the version list,
+and one `.vault.json` per vault with the folder tree and the vault's role
+grants. The mirror is declared and checksummed in `files[]` like every other
+entry but is **never read back**: restore uses the NDJSON files exclusively.
+Node names that cannot be mirrored safely (path separators, `..`, control
+characters) make the export fail — the mirror never silently drops a file.
 
 **Never exported** (and never deleted by a restore): `sessions`, `api_tokens`,
 `oauth_*`, `invitations`, `page_collab_state` (Yjs live state), `import_jobs`,
@@ -240,10 +255,21 @@ error).
 
 ## 9. Format versioning and compatibility
 
-- The current format version is **1**; exports always write the current version.
+- The current format version is **2** (card V11): the five vault entities, the projected
+  `vault_settings` entity and the readable vault mirror (section 3.1) joined the format;
+  exports always write the current version.
 - Restore accepts every `format_version` ≥ 1 and ≤ current. Older formats are migrated in
   code (`src/server/backup/migrations/`, pure functions over the entity objects, run
   before insertion); each Moniki release documents which versions it can read.
+- **An archive without vault data never deletes vaults** (V11 rule): when the manifest
+  carries no vault rows (`vaults` + `vault_nodes` counts are absent or zero — every
+  version 1 archive, any crafted version 2 archive), the restore leaves the target's
+  vaults, their nodes, versions, links, attachment bytes and grants untouched — they are
+  neither replaced nor deleted, vault grants inside such an archive are skipped, and the
+  closure gate exempts references to vaults the archive does not contain.
+- The tenant's `vaultsEnabled` switch travels inside tenant and instance archives via the
+  projected `vault_settings` entity and is applied per tenant row on restore; backup and
+  restore work while the switch is off (the switch gates the feature, never the data).
 
 ## 10. Services (spec 06)
 

@@ -188,7 +188,80 @@ export const BACKUP_ENTITIES: ReadonlyArray<BackupEntityDef> = [
     ['role', 'plain'],
     ...AUDIT,
   ]),
+  // --- format_version 2 (card V11): vaults, spec 11 section 3 / spec 13 ----
+  def('vaults', 'vaults', [
+    ID,
+    TENANT,
+    ['key', 'plain'],
+    ['name', 'plain'],
+    ['position', 'plain'],
+    ...AUDIT,
+    DELETED,
+  ]),
+  def('vault_nodes', 'vault_nodes', [
+    ID,
+    TENANT,
+    ['vault_id', 'plain'],
+    ['parent_id', 'plain'],
+    ['kind', 'plain'],
+    ['name', 'plain'],
+    ['name_key', 'plain'],
+    ['protected', 'plain'],
+    // Markdown text exported verbatim (UTF-8, line endings kept); the JSON
+    // string round-trips it byte for byte (spec 13 §3, spec 11 section 2.2).
+    ['content', 'plain'],
+    ['content_hash', 'plain'],
+    ['version', 'plain'],
+    ['mime', 'plain'],
+    ['size', 'plain'],
+    ['storage_key', 'plain'],
+    ['sha256', 'plain'],
+    ['position', 'plain'],
+    ...AUDIT,
+    DELETED,
+  ]),
+  def('vault_file_versions', 'vault_file_versions', [
+    ID,
+    TENANT,
+    ['node_id', 'plain'],
+    ['version', 'plain'],
+    ['content', 'plain'],
+    ['author_id', 'plain'],
+    ['source', 'plain'],
+    ['token_name', 'plain'],
+    ...AUDIT,
+  ]),
+  def('vault_links', 'vault_links', [
+    ID,
+    TENANT,
+    ['from_node_id', 'plain'],
+    ['target_path', 'plain'],
+    ['target_node_id', 'plain'],
+    ['anchor', 'plain'],
+    ...AUDIT,
+  ]),
+  // `vault_settings` is a projected entity (not a table): one row per tenant
+  // derived from `tenant_settings.settings.vaultsEnabled` — the switch is
+  // part of tenant backups (card V11 task 5) without dragging the unrelated
+  // switches of the settings blob through a replace.
+  def('vault_settings', 'tenant_settings', [
+    TENANT,
+    ['vaults_enabled', 'plain'],
+    ['updated_at', 'iso'],
+  ]),
 ];
+
+/** The entity keys of format_version 1 — the set an archive without vault
+ * data lists (card V11 task 3: such archives stay restorable and never
+ * delete vaults of the target). */
+export const FORMAT_V1_KEYS: ReadonlySet<string> = new Set(
+  BACKUP_ENTITIES.slice(0, BACKUP_ENTITIES.length - 5).map((e) => e.key),
+);
+
+/** The entity keys an archive of `formatVersion` must describe. */
+export function entitiesRequiredForFormat(formatVersion: number): ReadonlySet<string> {
+  return formatVersion >= 2 ? new Set(BACKUP_ENTITIES.map((e) => e.key)) : FORMAT_V1_KEYS;
+}
 
 /** Converts one database row into the backup JSON object for `entity`. */
 export function serializeRow(

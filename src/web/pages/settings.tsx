@@ -104,7 +104,11 @@ function SettingsMenu() {
   const backupAccess = useBackupAccess();
   const canBackup =
     backupAccess.data !== undefined &&
-    (backupAccess.data.instance || backupAccess.data.tenant || backupAccess.data.nodes.length > 0);
+    (backupAccess.data.instance ||
+      backupAccess.data.tenant ||
+      backupAccess.data.nodes.length > 0 ||
+      // Card V11: vault admins see the entry for their own vault alone.
+      (backupAccess.data.vaults?.length ?? 0) > 0);
   return (
     <nav className="settings-nav" aria-label={t('settings:navLabel')}>
       {PERSONAL_ENTRIES.map((entry) => (

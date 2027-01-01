@@ -31,7 +31,7 @@
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     },
     "object_type": {
-      "enum": ["space", "project", "book"]
+      "enum": ["space", "project", "book", "vault"]
     },
     "object_id": {
       "type": "string",

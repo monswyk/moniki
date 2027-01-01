@@ -196,7 +196,7 @@ export function isPageContentEmpty(contentJson: string | null): boolean {
 // outputs of BR1/BR2) -------------------------------------------------------
 
 /** Scope selector accepted by every backup endpoint (spec 11 section 1). */
-export type BackupScopeType = 'instance' | 'tenant' | 'space' | 'project' | 'book';
+export type BackupScopeType = 'instance' | 'tenant' | 'space' | 'project' | 'book' | 'vault';
 
 /** A node the caller may back up (output of `backup.access`). */
 export interface BackupAccessNode {
@@ -212,6 +212,8 @@ export interface BackupAccessResponse {
   nodes: BackupAccessNode[];
   tenant_id: string | null;
   tenant_name: string | null;
+  /** Live vaults the caller may back up (card V11). */
+  vaults: { id: string; name: string }[];
 }
 
 /** Summary of the archive manifest (output of `backup.validate`). */

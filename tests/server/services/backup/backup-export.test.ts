@@ -208,7 +208,7 @@ describe('backup export scopes', () => {
     const { zip, manifest, rows } = await exportScope('instance', undefined, instanceCtx);
     assertArchiveIntegrity(zip, manifest);
     expect(manifest.scope).toMatchObject({ type: 'instance', id: null });
-    expect(manifest.format_version).toBe(1);
+    expect(manifest.format_version).toBe(2);
     expect(manifest.created_at).toBe('2026-12-01T10:00:00Z');
     expect(manifest.created_by).toEqual({ id: world.u1, email: 'admin@acme.example' });
     expect(idSet(rows.tenants!)).toEqual([world.t1, world.t2].sort());
@@ -365,7 +365,9 @@ describe('backup export exclusions', () => {
       'import_jobs',
       'restore_jobs',
     ]) {
-      expect(zip.names.join('\n')).not.toContain(forbidden);
+      // Exact data-file name: `vault_settings` and `vault_links` are exported
+      // (card V11) and must not be caught by a substring of these forbiddens.
+      expect(zip.names).not.toContain(`data/${forbidden}.ndjson`);
     }
   });
 

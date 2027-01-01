@@ -66,6 +66,22 @@ Vault tools follow the path-based style of files: list, read, write, replace a t
 - Writes name the content hash they are based on; a stale hash answers `version_conflict` (409) (section 5).
 - A `read` token never sees a changing vault tool (06 "Token access").
 
-## 12 Not included
+## 12 Backup and restore (card V11)
+
+Vaults live in the backup format since version 2 (`11-backup-restore.md`): instance and
+tenant archives carry every vault with its folders, files, versions, links, attachment
+bytes, grants and trash rows; the new **vault** scope exports and restores a single vault
+(into itself or, at tenant level, into a new vault), and vault admins may back up their
+own vault. Restoring an archive that carries vault data replaces the vaults inside the
+target scope and re-resolves every link after the commit; **an archive without vault data
+never deletes vaults** — existing vaults, their grants and their stored bytes survive
+untouched, which keeps every version 1 archive restorable. The tenant's `vaultsEnabled`
+switch travels in the projected `vault_settings` entity of tenant and instance archives;
+backup and restore themselves ignore the switch — it gates the feature, never the data.
+Each exported vault also gets the readable mirror `vault-files/<tenant>/<key>/` with the
+live Markdown files at their real paths plus JSON sidecars (section 3.1 of the backup
+spec); restore reads only the NDJSON files.
+
+## 13 Not included
 
 WebDAV / network drives, Obsidian plugins, canvas editing (canvas files stay attachments), working offline, and a web search UI — search does not exist in Moniki yet (spec 05 is not implemented). The "+ Vaults" button of the screens is part of that search and is NOT built until spec 05 exists.

@@ -54,6 +54,14 @@ Implemented:
   rename vaults, grant users and groups admin, editor or reader per vault, import a ZIP or a
   browser-picked folder through a check pass with skip/replace/keep-both choice, export a vault
   as ZIP, and restore or purge from the vault trash.
+- Backup and restore (`docs/spec/11-backup-restore.md`, `help/*/08-backup.md`): Settings
+  offers downloading an archive of every administered scope — instance, tenant, space,
+  project, book or a single vault — and restoring one through an upload with replacement
+  preview, typed confirmation and an automatic pre-restore backup. Since format version 2
+  archives carry vaults completely (folders, files, versions, attachments, roles and trash)
+  and store Markdown files human-readable as `.md` at their real folder paths with adjacent
+  JSON metadata; an archive without vault data never deletes existing vaults, and the
+  tenant's vault switch travels inside tenant archives so it survives a restore.
 - Delivery: Docker image, [`compose.yaml`](compose.yaml), Unraid template, admin docs.
 
 Planned (specified, not implemented yet):

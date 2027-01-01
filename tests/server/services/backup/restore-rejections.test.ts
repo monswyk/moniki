@@ -247,10 +247,10 @@ describe('restore rejections leave nothing behind', () => {
     const source = await exportBook();
     const future = await repack(source, 'future.zip', (files) => {
       const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']!));
-      manifest.format_version = 2;
+      manifest.format_version = 3;
       files['manifest.json'] = new TextEncoder().encode(JSON.stringify(manifest));
     });
-    await expectRejected(future, 'book', world.b1, /format_version 2/i);
+    await expectRejected(future, 'book', world.b1, /format_version 3/i);
     expect(await fingerprint()).toBe(pristine);
   });
 

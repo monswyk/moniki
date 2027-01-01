@@ -261,7 +261,7 @@ describe('MCP branch and one-shot download', () => {
       scope_type: 'space',
       scope_id: world.org1,
     })) as McpCreateResult;
-    expect(created.manifest.format_version).toBe(1);
+    expect(created.manifest.format_version).toBe(2);
     expect(created.manifest.entities.tenants).toBe(0);
     expect(created.manifest.entities.books).toBe(3);
     const token = /^https:\/\/wiki\.example\.com\/api\/backup\/download\/([0-9a-f]{64})$/.exec(

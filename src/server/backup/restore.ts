@@ -27,6 +27,7 @@ import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 
 import { discardLiveDocuments } from '../collab/live.js';
+import { parseStoredJson, tenantSettingsSchema } from '../../shared/preferences/schema.js';
 import { scoped, type TenantScopedTable } from '../db/repositories/scoped.js';
 import type { Database } from '../db/schema.js';
 import type { StorageAdapter } from '../storage/types.js';
@@ -35,6 +36,7 @@ import { AUTHOR_COLUMNS, buildScopeSubtreeSubs } from './archive.js';
 import type { ResolvedBackupScope } from './scope.js';
 import {
   BACKUP_ENTITIES,
+  entitiesRequiredForFormat,
   BackupRowValueError,
   deserializeRow,
   type BackupEntityDef,
@@ -44,8 +46,11 @@ import type { BackupManifest, BackupScopeType } from './format.js';
 import { parseBackupManifest, validateEntityRow } from './validate.js';
 import { entryStream, openZipArchive, scanZipEntry } from './zip-reader.js';
 
-/** The format version this build can restore (spec 11 section 9). */
-export const SUPPORTED_RESTORE_FORMAT_VERSION = 1;
+/** The format version this build can restore (spec 11 section 9). Version 2
+ * (card V11) added the vault entities and the readable `vault-files/` tree;
+ * version 1 archives stay restorable and leave the vaults of the target
+ * untouched — an archive without vault data never deletes vaults. */
+export const SUPPORTED_RESTORE_FORMAT_VERSION = 2;
 
 /** Directories under the data directory (spec 11 section 7:
  * `/data/backups/incoming/<upload-id>/` and `/data/backups/pre-restore/`). */
@@ -60,6 +65,9 @@ const ENTITY_BY_KEY = new Map(BACKUP_ENTITIES.map((def) => [def.key, def]));
 const MANIFEST_ENTRY = 'manifest.json';
 const DATA_PREFIX = 'data/';
 const ATTACHMENT_PREFIX = 'attachments/';
+/** Readable vault tree prefix (spec 11 section 2.3, card V11). Checksummed
+ * like every declared entry, but never read back — restore is NDJSON-only. */
+const READABLE_PREFIX = 'vault-files/';
 /** The manifest is small by contract; cap the streaming read anyway. */
 const MANIFEST_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -87,6 +95,13 @@ const OBJECT_REFERENCE_COLUMNS: Readonly<Record<string, ReadonlyArray<readonly [
       ['parent_comment_id', 'comments'],
     ],
     attachments: [['page_id', 'pages']],
+    vault_settings: [['tenant_id', 'tenants']],
+    vault_nodes: [
+      ['vault_id', 'vaults'],
+      ['parent_id', 'vault_nodes'],
+    ],
+    vault_file_versions: [['node_id', 'vault_nodes']],
+    vault_links: [['from_node_id', 'vault_nodes']],
   };
 
 /** `permissions.object_type` value -> entity key (the schema enum). */
@@ -94,6 +109,7 @@ const PERMISSION_OBJECT_ENTITIES: Readonly<Record<string, string>> = {
   space: 'spaces',
   project: 'projects',
   book: 'books',
+  vault: 'vaults',
 };
 
 /** Per node scope type: the manifest target's root entity and the
@@ -251,7 +267,11 @@ export async function validateRestoreArchive(
   // The manifest must declare exactly the archive's file entries.
   const declared = new Map<string, { bytes: number; sha256: string }>();
   for (const file of manifest.files) {
-    if (!file.path.startsWith(DATA_PREFIX) && !file.path.startsWith(ATTACHMENT_PREFIX)) {
+    if (
+      !file.path.startsWith(DATA_PREFIX) &&
+      !file.path.startsWith(ATTACHMENT_PREFIX) &&
+      !file.path.startsWith(READABLE_PREFIX)
+    ) {
       problems.push(`the manifest lists an unknown path "${file.path}"`);
       continue;
     }
@@ -276,7 +296,7 @@ export async function validateRestoreArchive(
       problems.push(`manifest entities.${key} = ${count} has no matching file record`);
     }
   }
-  for (const key of ENTITY_BY_KEY.keys()) {
+  for (const key of entitiesRequiredForFormat(manifest.format_version)) {
     if (!(key in manifest.entities)) {
       problems.push(`the manifest says nothing about entity "${key}"`);
     }
@@ -337,6 +357,12 @@ export async function validateRestoreArchive(
         } else if (manifest.scope.type !== 'tenant' && entity.key === 'tenant_members') {
           problems.push(
             `"${file.path}" line ${lines} carries a tenant membership, but archives below tenant scope never contain memberships`,
+          );
+        } else if (manifest.scope.type !== 'tenant' && entity.key === 'vault_settings') {
+          // (instance archives were handled by the first branch — they may
+          // carry per-tenant switches, card V11)
+          problems.push(
+            `"${file.path}" line ${lines} carries a vault settings switch, but archives below tenant scope never contain switches`,
           );
         } else {
           const rowTenant = checked.row.tenant_id;
@@ -399,7 +425,16 @@ export async function validateRestoreArchive(
   // the manifest target's own root row keeps its parent reference (section 7
   // point 5 recreates it at the recorded ancestor).
   const closureProblems: string[] = [];
+  // Card V11 rule (spec 11 section 7): an archive without vault data never
+  // deletes vaults — vaults survive a restore untouched, and so do their
+  // grants. Such an archive may therefore carry vault grants (and vault
+  // links) pointing at vaults it does not contain; the closure gate exempts
+  // exactly those references.
+  const carriesVault = (manifest.entities.vaults ?? 0) + (manifest.entities.vault_nodes ?? 0) > 0;
   for (const ref of objectRefs) {
+    if (!carriesVault && (ref.targetKey === 'vaults' || ref.targetKey === 'vault_nodes')) {
+      continue;
+    }
     if (!(idsInArchive.get(ref.targetKey)?.has(ref.target) ?? false)) {
       closureProblems.push(
         `${ref.where} references ${ref.label} "${ref.target}", which the archive never contains`,
@@ -1055,6 +1090,8 @@ export interface RestoreExecutionResult {
   /** Users that were created and given a membership (node scopes). */
   usersCreated: number;
   groupsCreated: number;
+  /** Vaults whose rows this restore wrote (link re-resolution, card V11). */
+  vaultIds: string[];
 }
 
 /**
@@ -1075,9 +1112,16 @@ export async function executeRestore(options: {
   const counts: Record<string, number> = {};
   let result!: RestoreExecutionResult;
 
+  // Card V11, spec 11 section 7: an archive that carries no vault data
+  // never deletes vaults of the target — the vault entities are absent (a
+  // format_version 1 archive) or all zero. Such a restore leaves existing
+  // vaults, their grants and their stored bytes completely alone.
+  const carriesVaultData =
+    (manifest.entities.vaults ?? 0) + (manifest.entities.vault_nodes ?? 0) > 0;
+
   await db.transaction().execute(async (trx) => {
-    const staleAttachmentKeys = await collectScopeAttachments(trx, scope);
-    await deleteScopeContent(trx, scope);
+    const staleAttachmentKeys = await collectScopeAttachments(trx, scope, carriesVaultData);
+    await deleteScopeContent(trx, scope, carriesVaultData);
     if (plan.replacePrincipals) {
       await deleteScopePrincipals(trx, scope, archivePath, manifest);
     }
@@ -1197,8 +1241,56 @@ export async function executeRestore(options: {
           ? String(values.cover_attachment_id)
           : null,
     }));
+    // Vaults (card V11, spec 11 section 3): the vault rows before their
+    // nodes, the nodes before versions and links (FK order). Node parents
+    // are deferred like page parents — the file is not in tree order.
+    // Archives below format version 2 declare no vault files at all;
+    // skipping the block is what makes them restore while leaving the
+    // target's vaults untouched.
+    const vaultIds = new Set<string>();
+    if (manifest.files.some((f) => f.path === `${DATA_PREFIX}vaults.ndjson`)) {
+      counts.vaults = (
+        await insertEntityFile(trx, archivePath, manifest, 'vaults', { remap: authorRemap })
+      ).count;
+      const vaultNodeInsert = await insertEntityFile(trx, archivePath, manifest, 'vault_nodes', {
+        remap: authorRemap,
+        pull: ['parent_id'],
+      });
+      counts.vault_nodes = vaultNodeInsert.count;
+      await applyFixups(trx, 'vault_nodes', vaultNodeInsert.pulled);
+      counts.vault_file_versions = (
+        await insertEntityFile(trx, archivePath, manifest, 'vault_file_versions', {
+          remap: authorRemap,
+        })
+      ).count;
+      // `target_node_id` needs no fix-up: validation only ever accepts a
+      // non-null target that the archive itself carries (closure gate), and
+      // dangling links travel with a null target.
+      counts.vault_links = (
+        await insertEntityFile(trx, archivePath, manifest, 'vault_links', { remap: authorRemap })
+      ).count;
+      // Vault attachment bytes reuse the staged `attachments/` entries: the
+      // staging directory is the node id, the final key the row's storage_key.
+      const vaultNodeSource = await loadArchiveRows(archivePath, manifest, 'vault_nodes');
+      for (const row of vaultNodeSource) {
+        vaultIds.add(String(row.vault_id));
+        if (
+          row.kind === 'attachment' &&
+          row.storage_key !== null &&
+          row.storage_key !== undefined
+        ) {
+          attachmentRows.push({ attachmentId: String(row.id), finalKey: String(row.storage_key) });
+        }
+      }
+    }
     counts.permissions = (
       await insertEntityFile(trx, archivePath, manifest, 'permissions', {
+        skip: (row) =>
+          // Card V11 rule: an archive without vault data leaves vaults
+          // alone — their grants already sit in the target untouched, so a
+          // vault grant inside such an archive is stale by contract and
+          // must not collide with (or clobber) the surviving grant.
+          !carriesVaultData && row.object_type === 'vault',
         remap: (row) => {
           row.principal_id =
             row.principal_type === 'group' ? groupsOf(row.principal_id) : usersOf(row.principal_id);
@@ -1208,6 +1300,12 @@ export async function executeRestore(options: {
         },
       })
     ).count;
+
+    // Projected switch entity (card V11 task 5): merged into the tenant's
+    // settings blob, not table-replaced — only tenant archives carry it.
+    if (manifest.files.some((f) => f.path === `${DATA_PREFIX}vault_settings.ndjson`)) {
+      counts.vault_settings = await applyVaultSettingsSwitch(trx, archivePath, manifest);
+    }
 
     // Node scopes: users this restore created still need a membership in the
     // target tenant, otherwise they could not see the restored content
@@ -1224,6 +1322,7 @@ export async function executeRestore(options: {
       staleAttachmentKeys,
       usersCreated,
       groupsCreated: plan.createdGroups.length,
+      vaultIds: [...vaultIds],
     };
   });
   return result;
@@ -1355,6 +1454,60 @@ async function upsertGroups(
   return { count };
 }
 
+/** `vault_settings` (projected entity, card V11 task 5): the tenant's
+ * `vaultsEnabled` switch travels with tenant archives. It is the one
+ * restore write that merges instead of replacing — the settings blob holds
+ * unrelated switches that a tenant restore never touches (spec 11 section 3
+ * keeps settings out of every archive). */
+async function applyVaultSettingsSwitch(
+  trx: Kysely<Database>,
+  archivePath: string,
+  manifest: BackupManifest,
+): Promise<number> {
+  const rows = await loadArchiveRows(archivePath, manifest, 'vault_settings');
+  if (rows.length === 0) {
+    return 0;
+  }
+  const tenantId = manifestTargetTenant(manifest);
+  if (manifest.scope.type !== 'tenant' && manifest.scope.type !== 'instance') {
+    // Defense in depth for the validation gate (same doctrine as upsertTenants).
+    throw invalidRestore(['archives below tenant scope never carry vault settings']);
+  }
+  if (manifest.scope.type === 'tenant' && tenantId === null) {
+    throw invalidRestore(['tenant archive without a tenant identity']);
+  }
+  let count = 0;
+  for (const raw of rows) {
+    const rowTenant = String(raw.tenant_id);
+    if (manifest.scope.type === 'tenant' && rowTenant !== tenantId) {
+      throw invalidRestore([
+        `data/vault_settings.ndjson holds a switch of tenant "${rowTenant}", which is outside the tenant this archive belongs to ("${tenantId}")`,
+      ]);
+    }
+    const s = scoped(trx, rowTenant);
+    const enabled = raw.vaults_enabled === true;
+    const existing = await s
+      .selectFrom('tenant_settings')
+      .select('settings')
+      .where('tenant_id', '=', rowTenant)
+      .executeTakeFirst();
+    const current = parseStoredJson(tenantSettingsSchema, existing?.settings ?? null);
+    const next = JSON.stringify({ ...current, vaultsEnabled: enabled });
+    await s
+      .insertInto('tenant_settings', {
+        tenant_id: rowTenant,
+        settings: next,
+        updated_at: Date.now(),
+      })
+      .onConflict((oc) =>
+        oc.column('tenant_id').doUpdateSet({ settings: next, updated_at: Date.now() }),
+      )
+      .execute();
+    count += 1;
+  }
+  return count;
+}
+
 // ---- deletion ----------------------------------------------------------------
 
 /** Storage keys currently referenced by the scope's attachment rows; they
@@ -1362,6 +1515,7 @@ async function upsertGroups(
 async function collectScopeAttachments(
   trx: Kysely<Database>,
   scope: ResolvedBackupScope,
+  carriesVaultData: boolean,
 ): Promise<string[]> {
   if (scope.type === 'instance' || scope.type === 'tenant') {
     const tenantIds =
@@ -1373,8 +1527,27 @@ async function collectScopeAttachments(
         .select('storage_key')
         .execute();
       keys.push(...rows.map((row) => row.storage_key));
+      if (carriesVaultData) {
+        const vaultKeys = await scoped(trx, tenantId)
+          .selectFrom('vault_nodes')
+          .select('storage_key')
+          .where('kind', '=', 'attachment')
+          .where('storage_key', 'is not', null)
+          .execute();
+        keys.push(...vaultKeys.map((row) => String(row.storage_key)));
+      }
     }
     return keys;
+  }
+  if (scope.type === 'vault') {
+    const rows = await scoped(trx, scope.tenantId!)
+      .selectFrom('vault_nodes')
+      .select('storage_key')
+      .where('vault_id', '=', vaultScopeId(scope))
+      .where('kind', '=', 'attachment')
+      .where('storage_key', 'is not', null)
+      .execute();
+    return rows.map((row) => String(row.storage_key));
   }
   const subs = buildScopeSubtreeSubs(scope);
   const rows = await scoped(trx, scope.tenantId!)
@@ -1394,12 +1567,21 @@ function tenantScopeId(scope: ResolvedBackupScope): string {
   return scope.id;
 }
 
+/** The vault scope always names its vault (card V11). */
+function vaultScopeId(scope: ResolvedBackupScope): string {
+  if (typeof scope.id !== 'string') {
+    throw new Error('vault scope without id');
+  }
+  return scope.id;
+}
+
 /** Deletes the scope's content rows (spec 11 section 7 point 5: "all format
  * entities within the target scope"). Children first; nothing relies on
  * cascade side effects. */
 async function deleteScopeContent(
   trx: Kysely<Database>,
   scope: ResolvedBackupScope,
+  carriesVaultData: boolean,
 ): Promise<void> {
   const clearTenantContent = async (tenantId: string): Promise<void> => {
     const s = scoped(trx, tenantId);
@@ -1408,10 +1590,23 @@ async function deleteScopeContent(
     await s.deleteFrom('attachments').execute();
     await s.deleteFrom('pages').execute();
     await s.deleteFrom('chapters').execute();
-    await s.deleteFrom('permissions').execute();
+    if (carriesVaultData) {
+      await s.deleteFrom('permissions').execute();
+    } else {
+      // Vault grants belong to the surviving vaults (card V11 rule).
+      await s.deleteFrom('permissions').where('object_type', '!=', 'vault').execute();
+    }
     await s.deleteFrom('books').execute();
     await s.deleteFrom('projects').execute();
     await s.deleteFrom('spaces').execute();
+    if (carriesVaultData) {
+      // Vaults go with the tenant content (spec 11 section 7 point 5: every
+      // format entity in the scope). Children first.
+      await s.deleteFrom('vault_file_versions').execute();
+      await s.deleteFrom('vault_links').execute();
+      await s.deleteFrom('vault_nodes').execute();
+      await s.deleteFrom('vaults').execute();
+    }
   };
   if (scope.type === 'instance') {
     for (const tenantId of await listAllTenantIds(trx)) {
@@ -1421,6 +1616,29 @@ async function deleteScopeContent(
   }
   if (scope.type === 'tenant') {
     await clearTenantContent(tenantScopeId(scope));
+    return;
+  }
+  if (scope.type === 'vault') {
+    // Card V11: the vault scope replaces exactly one vault — its nodes with
+    // versions and links, the vault row and its grants. Page content and
+    // principals of the tenant stay untouched.
+    const s = scoped(trx, scope.tenantId!);
+    const vaultId = vaultScopeId(scope);
+    const nodeSub = (eb: Parameters<ReturnType<typeof buildScopeSubtreeSubs>['pageIdSub']>[0]) =>
+      eb
+        .selectFrom('vault_nodes')
+        .select('vault_nodes.id')
+        .where('vault_nodes.tenant_id', '=', scope.tenantId!)
+        .where('vault_nodes.vault_id', '=', vaultId) as never;
+    await s.deleteFrom('vault_file_versions').where('node_id', 'in', nodeSub).execute();
+    await s.deleteFrom('vault_links').where('from_node_id', 'in', nodeSub).execute();
+    await s.deleteFrom('vault_nodes').where('vault_id', '=', vaultId).execute();
+    await s.deleteFrom('vaults').where('id', '=', vaultId).execute();
+    await s
+      .deleteFrom('permissions')
+      .where('object_type', '=', 'vault')
+      .where('object_id', '=', vaultId)
+      .execute();
     return;
   }
   const subs = buildScopeSubtreeSubs(scope);

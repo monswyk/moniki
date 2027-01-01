@@ -307,6 +307,21 @@ function ScopeTree({ access, selected, onPick }: ScopeTreeProps) {
               onPick={onPick}
             />
           ))}
+          {(access.vaults ?? []).map((vault) => (
+            <TreeRow
+              key={`vault-${vault.id}`}
+              level={2}
+              name={vault.name}
+              hasChildren={false}
+              expanded={false}
+              selectable
+              selected={selected === `vault:${vault.id}`}
+              onToggle={() => undefined}
+              onSelect={() =>
+                onPick({ type: 'vault', id: vault.id, path: pickPrefix(access, vault.name) })
+              }
+            />
+          ))}
         </>
       )}
     </div>
@@ -743,7 +758,9 @@ export function BackupPage() {
     return <ErrorNote error={access.error} />;
   }
   const data = access.data;
-  const canBackup = data.instance || data.tenant || data.nodes.length > 0;
+  // Card V11: administering a single vault is enough to back something up.
+  const canBackup =
+    data.instance || data.tenant || data.nodes.length > 0 || (data.vaults?.length ?? 0) > 0;
   const key = picked !== null ? pickedKey(picked) : 'none';
   return (
     <>

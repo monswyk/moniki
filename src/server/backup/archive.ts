@@ -16,10 +16,20 @@ import type { ExpressionBuilder, Kysely, SelectQueryBuilder } from 'kysely';
 import type { Database } from '../db/schema.js';
 import { scoped } from '../db/repositories/scoped.js';
 import type { StorageAdapter } from '../storage/types.js';
-import { NotFoundError } from '../services/errors.js';
+import { NotFoundError, ValidationError } from '../services/errors.js';
+import {
+  parseStoredJson,
+  tenantSettingsSchema,
+  vaultsEnabledFor,
+} from '../../shared/preferences/schema.js';
 import { version as monikiVersion } from '../version.js';
 import { BACKUP_ENTITIES, serializeRow } from './entities.js';
-import { isoUtc, type BackupFileEntry, type BackupManifest } from './format.js';
+import {
+  BACKUP_FORMAT_VERSION,
+  isoUtc,
+  type BackupFileEntry,
+  type BackupManifest,
+} from './format.js';
 import type { ResolvedBackupScope } from './scope.js';
 import { streamZip, type ZipEntryInfo, type ZipFileInput } from './zip-writer.js';
 
@@ -154,19 +164,61 @@ export async function* generateBackupArchive(
   const { db, storage, scope, createdBy, createdMs } = input;
   const scopeId = scope.id;
   const nodeScoped = scope.type === 'space' || scope.type === 'project' || scope.type === 'book';
+  const vaultScoped = scope.type === 'vault';
   const tenantIds = scope.type === 'instance' ? await listTenantIds(db) : [scope.tenantId ?? ''];
 
   const { bookIdSub, pageIdSub, grantObjectSubs } = buildScopeSubtreeSubs(scope);
 
-  // For node scopes the users/groups to export are the referenced ones
-  // (grants, authors, comment authors — spec 11 section 4). The id sets are
-  // bounded by distinct principals, never by content volume.
-  const refs = nodeScoped ? await collectReferencedIds(db, scope, tenantIds[0]!) : null;
+  // For node and vault scopes the users/groups to export are the referenced
+  // ones (grants, authors, comment authors — spec 11 section 4). The id sets
+  // are bounded by distinct principals, never by content volume.
+  const refs =
+    nodeScoped || vaultScoped ? await collectReferencedIds(db, scope, tenantIds[0]!) : null;
+
+  /** Nodes of one vault as a subquery (vault scope, card V11). */
+  const vaultNodeIdSub = (eb: AnyEb): AnyQb =>
+    eb
+      .selectFrom('vault_nodes')
+      .select('vault_nodes.id')
+      .where('vault_nodes.tenant_id', '=', scope.tenantId)
+      .where('vault_nodes.vault_id', '=', scopeId);
 
   /** Filtered row source for one tenant table, or null when out of scope. */
   const tableSource = (table: string, tenantId: string): (() => AnyQb) | null => {
     const s = scoped(db, tenantId);
     const all = (): AnyQb => s.selectFrom(table as never);
+    if (vaultScoped) {
+      // Vault scope (spec 11 section 4, card V11): the vault plus everything
+      // hanging under it — folders, files, versions, attachments, links,
+      // grants on the vault — and the referenced principals only. No page
+      // tables, no tenant membership rows.
+      switch (table) {
+        case 'vaults':
+          return () => s.selectFrom('vaults').where('id', '=', scopeId);
+        case 'vault_nodes':
+          return () => s.selectFrom('vault_nodes').where('vault_id', '=', scopeId);
+        case 'vault_file_versions':
+          return () => s.selectFrom('vault_file_versions').where('node_id', 'in', vaultNodeIdSub);
+        case 'vault_links':
+          return () => s.selectFrom('vault_links').where('from_node_id', 'in', vaultNodeIdSub);
+        case 'permissions':
+          return () =>
+            s
+              .selectFrom('permissions')
+              .where('object_type', '=', 'vault')
+              .where('object_id', '=', scopeId);
+        case 'groups':
+          return refs && refs.groupIds.length > 0
+            ? () => s.selectFrom('groups').where('id', 'in', refs.groupIds)
+            : null;
+        case 'group_members':
+          return refs && refs.groupIds.length > 0
+            ? () => s.selectFrom('group_members').where('group_id', 'in', refs.groupIds)
+            : null;
+        default:
+          return null;
+      }
+    }
     switch (table) {
       case 'spaces':
         if (scope.type === 'instance' || scope.type === 'tenant') return all;
@@ -196,6 +248,14 @@ export async function* generateBackupArchive(
         if (scope.type === 'instance' || scope.type === 'tenant') return all;
         return () => s.selectFrom(table as 'comments').where('page_id', 'in', pageIdSub);
       case 'tenant_members':
+        return scope.type === 'instance' || scope.type === 'tenant' ? all : null;
+      // Vault tables (card V11): instance and tenant scopes carry every vault
+      // of the tenant; node scopes deliberately do not — a vault is a
+      // tenant-level root (spec 13 §1), not part of the page subtree.
+      case 'vaults':
+      case 'vault_nodes':
+      case 'vault_file_versions':
+      case 'vault_links':
         return scope.type === 'instance' || scope.type === 'tenant' ? all : null;
       case 'groups':
         if (scope.type === 'instance' || scope.type === 'tenant') return all;
@@ -255,6 +315,28 @@ export async function* generateBackupArchive(
       }
       return;
     }
+    if (table === 'tenant_settings') {
+      // Projected entity `vault_settings` (card V11 task 5): one derived row
+      // per tenant carrying the `vaultsEnabled` switch out of the settings
+      // blob. Tenant level only — a node or vault archive leaves the file
+      // empty. Export reads the database directly, so it works while vaults
+      // are switched off.
+      if (scope.type === 'instance' || scope.type === 'tenant') {
+        for (const tenantId of tenantIds) {
+          const row = await scoped(db, tenantId)
+            .selectFrom('tenant_settings')
+            .select(['settings', 'updated_at'])
+            .executeTakeFirst();
+          const settings = parseStoredJson(tenantSettingsSchema, row?.settings ?? null);
+          yield {
+            tenant_id: tenantId,
+            vaults_enabled: vaultsEnabledFor(settings),
+            updated_at: row?.updated_at ?? null,
+          };
+        }
+      }
+      return;
+    }
     for (const tenantId of tenantIds) {
       const make = tableSource(table, tenantId);
       if (make === null) {
@@ -265,6 +347,7 @@ export async function* generateBackupArchive(
   };
 
   const attachments: AttachmentEntry[] = [];
+  const vaultMirrors: { tenantId: string; vaultId: string; key: string }[] = [];
   const infos: ZipEntryInfo[] = [];
   const records = new Map<string, number>();
   const pendingCounts: (() => void)[] = [];
@@ -288,6 +371,31 @@ export async function* generateBackupArchive(
                   storageKey: String(row.storage_key),
                 });
               }
+              // Vault attachment bytes travel in the same `attachments/`
+              // namespace as page attachments (card V11): the id directory is
+              // the node id, a UUIDv7 and unique across tables.
+              if (
+                entity.table === 'vault_nodes' &&
+                row.kind === 'attachment' &&
+                row.storage_key !== null &&
+                row.storage_key !== undefined
+              ) {
+                attachments.push({
+                  id: String(row.id),
+                  filename: String(row.name),
+                  storageKey: String(row.storage_key),
+                });
+              }
+              // Live, non-deleted vault rows earn a readable copy in the
+              // `vault-files/` tree; soft-deleted (trash) rows exist in the
+              // NDJSON only (spec 13 §8).
+              if (entity.table === 'vaults' && (row.deleted_at ?? null) === null) {
+                vaultMirrors.push({
+                  tenantId: String(row.tenant_id),
+                  vaultId: String(row.id),
+                  key: String(row.key),
+                });
+              }
               yield Buffer.from(`${JSON.stringify(serializeRow(entity, row))}\n`, 'utf8');
             }
           })(),
@@ -304,6 +412,9 @@ export async function* generateBackupArchive(
           source: storage.get(attachment.storageKey),
         };
       }
+      for (const mirror of vaultMirrors) {
+        yield* readableVaultEntries(db, mirror);
+      }
       // The manifest closes the archive: every earlier entry's digest is
       // known now (spec 11 section 2). It is not listed in `files` itself.
       const fileEntries: BackupFileEntry[] = infos.map((info) => {
@@ -316,7 +427,7 @@ export async function* generateBackupArchive(
         };
       });
       manifest = {
-        format_version: 1,
+        format_version: BACKUP_FORMAT_VERSION,
         moniki_version: monikiVersion,
         created_at: isoUtc(createdMs),
         created_by: createdBy,
@@ -427,7 +538,200 @@ export const AUTHOR_COLUMNS: ReadonlyArray<readonly [string, string]> = [
   ['comments', 'author_id'],
   ['attachments', 'created_by'],
   ['attachments', 'updated_by'],
+  ['vaults', 'created_by'],
+  ['vaults', 'updated_by'],
+  ['vault_nodes', 'created_by'],
+  ['vault_nodes', 'updated_by'],
+  ['vault_file_versions', 'created_by'],
+  ['vault_file_versions', 'updated_by'],
+  ['vault_file_versions', 'author_id'],
+  ['vault_links', 'created_by'],
+  ['vault_links', 'updated_by'],
 ];
+
+/** Directory prefix of the readable mirror of one vault (spec 11 section 2.3,
+ * card V11). The tenant id keeps the directory unique across tenants inside
+ * an instance archive; the vault key keeps it recognizable. */
+export function vaultFilesPrefix(tenantId: string, key: string): string {
+  return `vault-files/${tenantId}/${key}/`;
+}
+
+const MIRROR_BATCH = 200;
+
+/** SQLite integer-or-boolean robustness (raw driver values, spec 13 §7). */
+function mirrorBoolean(value: unknown): boolean {
+  return value === true || value === 1;
+}
+
+function mirrorSegment(name: string): string {
+  // Node names may not contain '/' or be dot-names (spec 13 §2) — a violating
+  // row is corruption and must not smuggle a traversal path into the ZIP.
+  if (name === '.' || name === '..' || name.includes('/')) {
+    throw new ValidationError([
+      { path: 'vault.name', message: `Vault node name "${name}" cannot be mirrored into the ZIP` },
+    ]);
+  }
+  return name;
+}
+
+/**
+ * The readable copy of one live vault (spec 11 section 2.3, card V11 task 2):
+ * every live Markdown file as `.md` inside its folder structure, one `.json`
+ * sidecar per file (ids, protection, versions), `.vault.json` at the root
+ * (vault identity, folders with their protection, roles). The NDJSON under
+ * `data/` stays the machine-readable truth; this tree is a convenience view
+ * and is never read back on restore. Trash rows are excluded.
+ */
+async function* readableVaultEntries(
+  db: Kysely<Database>,
+  mirror: { tenantId: string; vaultId: string; key: string },
+): AsyncGenerator<ZipFileInput> {
+  const dbScoped = scoped(db, mirror.tenantId);
+  const prefix = vaultFilesPrefix(mirror.tenantId, mirror.key);
+  const used = new Set<string>();
+  const emit = (name: string, payload: string | Buffer): ZipFileInput => {
+    if (used.has(name)) {
+      throw new ValidationError([
+        {
+          path: 'vault.name',
+          message: `Readable vault entry "${prefix}${name}" would be written twice`,
+        },
+      ]);
+    }
+    used.add(name);
+    return {
+      name: prefix + name,
+      source: oneShot(typeof payload === 'string' ? Buffer.from(payload, 'utf8') : payload),
+    };
+  };
+
+  const vaultRow = await dbScoped
+    .selectFrom('vaults')
+    .selectAll()
+    .where('id', '=', mirror.vaultId)
+    .executeTakeFirstOrThrow();
+  const folders = await dbScoped
+    .selectFrom('vault_nodes')
+    .select([
+      'id',
+      'parent_id',
+      'name',
+      'protected',
+      'created_at',
+      'updated_at',
+      'created_by',
+      'updated_by',
+    ])
+    .where('vault_id', '=', mirror.vaultId)
+    .where('kind', '=', 'folder')
+    .where('deleted_at', 'is', null)
+    .orderBy('name_key')
+    .execute();
+  const folderById = new Map(folders.map((f) => [f.id, f]));
+  /** Ancestor names ending with the folder itself. */
+  const folderChain = (folderId: string): string[] => {
+    const names: string[] = [];
+    let current = folderById.get(folderId);
+    let guard = 0;
+    while (current !== undefined) {
+      names.unshift(mirrorSegment(current.name));
+      if (current.parent_id === null) break;
+      current = folderById.get(current.parent_id);
+      if (++guard > 100) {
+        throw new ValidationError([
+          { path: 'vault.folder', message: `Vault folder "${folderId}" has a parent cycle` },
+        ]);
+      }
+    }
+    return names;
+  };
+
+  const grants = await dbScoped
+    .selectFrom('permissions')
+    .select(['id', 'principal_type', 'principal_id', 'role'])
+    .where('object_type', '=', 'vault')
+    .where('object_id', '=', mirror.vaultId)
+    .orderBy('principal_type')
+    .orderBy('principal_id')
+    .execute();
+  const rootMeta = {
+    id: vaultRow.id,
+    key: vaultRow.key,
+    name: vaultRow.name,
+    created_at: isoUtc(Number(vaultRow.created_at)),
+    updated_at: isoUtc(Number(vaultRow.updated_at)),
+    folders: folders.map((f) => ({
+      path: folderChain(f.id).join('/'),
+      id: f.id,
+      protected: mirrorBoolean(f.protected),
+      created_at: isoUtc(Number(f.created_at)),
+      updated_at: isoUtc(Number(f.updated_at)),
+      created_by: f.created_by,
+      updated_by: f.updated_by,
+    })),
+    roles: grants.map((g) => ({
+      id: g.id,
+      principal_type: g.principal_type,
+      principal_id: g.principal_id,
+      role: g.role,
+    })),
+  };
+  yield emit('.vault.json', `${JSON.stringify(rootMeta, null, 2)}\n`);
+
+  let lastId = '';
+  for (;;) {
+    const rows = await dbScoped
+      .selectFrom('vault_nodes')
+      .selectAll()
+      .where('vault_id', '=', mirror.vaultId)
+      .where('kind', 'in', ['file', 'attachment'])
+      .where('deleted_at', 'is', null)
+      .where('id', '>', lastId)
+      .orderBy('id')
+      .limit(MIRROR_BATCH)
+      .execute();
+    if (rows.length === 0) break;
+    lastId = rows[rows.length - 1]!.id;
+    for (const row of rows) {
+      // Attachment bytes live under `attachments/<node id>/` already; only
+      // Markdown files get the readable copy (spec 11 section 2.3).
+      if (row.kind !== 'file' || row.content === null) continue;
+      const path = [
+        ...(row.parent_id === null ? [] : folderChain(row.parent_id)),
+        mirrorSegment(row.name),
+      ].join('/');
+      yield emit(path, Buffer.from(row.content, 'utf8'));
+      const versions = await dbScoped
+        .selectFrom('vault_file_versions')
+        .select(['version', 'created_at', 'author_id', 'source', 'token_name'])
+        .where('node_id', '=', row.id)
+        .orderBy('version')
+        .execute();
+      const sidecar = {
+        id: row.id,
+        kind: row.kind,
+        path,
+        protected: mirrorBoolean(row.protected),
+        version: row.version,
+        content_hash: row.content_hash,
+        mime: row.mime,
+        size: row.size,
+        created_at: isoUtc(Number(row.created_at)),
+        updated_at: isoUtc(Number(row.updated_at)),
+        created_by: row.created_by,
+        updated_by: row.updated_by,
+        versions: versions.map((v) => ({
+          version: v.version,
+          created_at: isoUtc(Number(v.created_at)),
+          author_id: v.author_id,
+          source: v.source,
+          token_name: v.token_name,
+        })),
+      };
+      yield emit(`${path}.json`, `${JSON.stringify(sidecar, null, 2)}\n`);
+    }
+  }
+}
 
 /**
  * Users and groups referenced by a node-scope subtree (spec 11 section 4):
@@ -522,6 +826,32 @@ function tableRefFilter(
     case 'comments':
     case 'attachments':
       return (s.selectFrom(table as 'comments') as AnyQb).where('page_id', 'in', pageIdSub);
+    case 'vaults':
+      return scope.type === 'vault'
+        ? (s.selectFrom('vaults') as AnyQb).where('id', '=', scopeId)
+        : null;
+    case 'vault_nodes':
+      return scope.type === 'vault'
+        ? (s.selectFrom('vault_nodes') as AnyQb).where('vault_id', '=', scopeId)
+        : null;
+    case 'vault_file_versions':
+    case 'vault_links': {
+      if (scope.type !== 'vault') {
+        return null;
+      }
+      const vaultNodeSub = (eb: AnyEb): AnyQb =>
+        eb
+          .selectFrom('vault_nodes')
+          .select('vault_nodes.id')
+          .where('vault_nodes.tenant_id', '=', tenantId)
+          .where('vault_nodes.vault_id', '=', scopeId);
+      const column = table === 'vault_file_versions' ? 'node_id' : 'from_node_id';
+      return (s.selectFrom(table as 'vault_file_versions') as AnyQb).where(
+        column,
+        'in',
+        vaultNodeSub,
+      );
+    }
     default:
       return null;
   }
@@ -554,19 +884,33 @@ function nodeGrantSubs(scope: ResolvedBackupScope, tenantId: string): ((eb: AnyE
         .where('projects.id', '=', scopeIdOf(scope)),
     );
   }
-  subs.push((eb) => {
-    let query = eb.selectFrom('books').select('books.id').where('books.tenant_id', '=', tenantId);
-    if (scope.type === 'space') {
-      query = query
-        .innerJoin('projects', 'projects.id', 'books.project_id')
-        .where('projects.space_id', '=', scopeIdOf(scope));
-    } else if (scope.type === 'project') {
-      query = query.where('books.project_id', '=', scopeIdOf(scope));
-    } else if (scope.type === 'book') {
-      query = query.where('books.id', '=', scopeIdOf(scope));
-    }
-    return query;
-  });
+  if (scope.type === 'vault') {
+    // Vault grants hang on the vault row itself (spec 13 §6, card V11).
+    subs.push((eb) =>
+      eb
+        .selectFrom('vaults')
+        .select('vaults.id')
+        .where('vaults.tenant_id', '=', tenantId)
+        .where('vaults.id', '=', scopeIdOf(scope)),
+    );
+  }
+  if (scope.type !== 'vault') {
+    // A vault scope has no page subtree — without this guard the unfiltered
+    // book sub below would pull every book grant of the tenant.
+    subs.push((eb) => {
+      let query = eb.selectFrom('books').select('books.id').where('books.tenant_id', '=', tenantId);
+      if (scope.type === 'space') {
+        query = query
+          .innerJoin('projects', 'projects.id', 'books.project_id')
+          .where('projects.space_id', '=', scopeIdOf(scope));
+      } else if (scope.type === 'project') {
+        query = query.where('books.project_id', '=', scopeIdOf(scope));
+      } else if (scope.type === 'book') {
+        query = query.where('books.id', '=', scopeIdOf(scope));
+      }
+      return query;
+    });
+  }
   return subs;
 }
 

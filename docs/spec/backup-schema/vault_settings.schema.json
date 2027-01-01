@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moniki.example/schema/backup/vault_settings.schema.json",
+  "title": "Moniki backup entity line: vault_settings",
+  "description": "One NDJSON line of data/vault_settings.ndjson (projected from the tenant settings blob, docs/spec/11-backup-restore.md section 2.4). ",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "vaults_enabled": {
+      "type": "boolean"
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "tenant_id",
+    "vaults_enabled"
+  ]
+}

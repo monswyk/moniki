@@ -9,7 +9,7 @@
     "format_version": {
       "type": "integer",
       "minimum": 1,
-      "description": "Backup format version; Moniki writes the current version (1) and restores every version >= 1 up to the current one."
+      "description": "Backup format version; Moniki writes the current version (2) and restores every version >= 1 up to the current one; version 2 added the vault entities and the readable vault-files tree (card V11)."
     },
     "moniki_version": {
       "type": "string",
@@ -38,7 +38,7 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "enum": ["instance", "tenant", "space", "project", "book"]
+          "enum": ["instance", "tenant", "space", "project", "book", "vault"]
         },
         "id": {
           "type": ["string", "null"],
@@ -132,6 +132,26 @@
         "attachments": {
           "type": "integer",
           "minimum": 0
+        },
+        "vaults": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "vault_nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "vault_file_versions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "vault_links": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "vault_settings": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "minProperties": 1
@@ -146,7 +166,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "pattern": "^(data/[a-z_]+\\.ndjson|attachments/[0-9a-f-]{36}/[^/]+)$"
+            "pattern": "^(data/[a-z_]+\\.ndjson|attachments/[0-9a-f-]{36}/[^/]+|vault-files/[0-9a-f-]{36}/[^/]+/.+)$"
           },
           "sha256": {
             "type": "string",
@@ -160,7 +180,7 @@
           "records": {
             "type": ["integer", "null"],
             "minimum": 0,
-            "description": "Line count for data files; null for attachment entries."
+            "description": "Line count for data files; null for attachment and readable vault entries."
           }
         },
         "required": ["path", "sha256", "bytes", "records"]

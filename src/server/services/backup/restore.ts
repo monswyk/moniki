@@ -48,6 +48,8 @@ import {
   type StagedRestoreUpload,
 } from '../../backup/restore.js';
 import { resolveBackupScope, type ResolvedBackupScope } from '../../backup/scope.js';
+import { reresolveVaultLinks } from '../vaults/links.js';
+import { publishVaultLive } from '../vaults/live.js';
 import type { Database } from '../../db/schema.js';
 import { scoped } from '../../db/repositories/scoped.js';
 import { effectiveRole } from '../../permissions/engine.js';
@@ -583,6 +585,32 @@ function runJob(deps: RestoreJobRun, ctx: ServiceContext): void {
       // state; draft states of the replaced pages are dropped with them.
       await discardLivePageDocuments(execution.pageIds);
       await deleteCollabStates(db, execution.pageIds);
+      // Card V11: vault links re-enter the resolver against the restored
+      // tree (spec 11 section 7 point 7 names the page equivalent), and the
+      // live vault views get one invalidation event per restored vault. The
+      // restore itself succeeded — a refresh failure never fails the job.
+      const restoredTenant = manifestTargetTenant(manifest);
+      if (restoredTenant !== null) {
+        for (const vaultId of execution.vaultIds) {
+          try {
+            await reresolveVaultLinks(scoped(db, restoredTenant), vaultId);
+          } catch {
+            // The restore itself succeeded — a link refresh failure must not
+            // fail the job; the next write re-runs the resolver anyway.
+          }
+          publishVaultLive(restoredTenant, {
+            vaultId,
+            nodeId: vaultId,
+            kind: 'changed',
+            path: '',
+            version: null,
+            author: 'Restore',
+            authorId: null,
+            source: 'restore',
+            at: Date.now(),
+          });
+        }
+      }
       await dropStagedUpload(runtime.dataDir, deps.upload.uploadId);
       await setJob(db, deps.jobId, {
         status: 'succeeded',
@@ -594,9 +622,12 @@ function runJob(deps: RestoreJobRun, ctx: ServiceContext): void {
         }),
       });
     } catch (error) {
+      const issues = (error as { issues?: { message: string }[] }).issues;
       const message =
         error instanceof ServiceError
-          ? `${error.code}: ${error.message}`
+          ? `${error.code}: ${error.message}${
+              issues !== undefined && issues.length > 0 ? ` — ${issues[0]!.message}` : ''
+            }`
           : ((error as Error).message ?? 'restore failed');
       await setJob(db, deps.jobId, { status: 'failed', log: message.slice(0, 2000) }).catch(
         () => undefined,

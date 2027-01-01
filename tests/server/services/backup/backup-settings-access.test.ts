@@ -133,6 +133,7 @@ describe('backup.access probe', () => {
       nodes: [],
       tenant_id: world.t1,
       tenant_name: 'Acme',
+      vaults: [],
     });
   });
 

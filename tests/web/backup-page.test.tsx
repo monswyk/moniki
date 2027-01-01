@@ -167,6 +167,30 @@ describe('scope picker', () => {
   });
 });
 
+describe('vault leaves (card V11)', () => {
+  it('shows the Backup entry and the vault row for a vault admin without node scopes', async () => {
+    const vaultAccess = {
+      instance: false,
+      tenant: false,
+      all: false,
+      nodes: [],
+      // Card V11: the probe lists the caller's backupable vaults even when
+      // no space/project/book scope is administered.
+      vaults: [{ id: 'v1', name: 'Team Vault' }],
+      tenant_id: 't1',
+      tenant_name: 'Acme',
+    };
+    stubCommon(vaultAccess);
+    renderApp('/settings');
+    fireEvent.click(await screen.findByText('Backup'));
+    await screen.findByText('Scope');
+    const vaultRow = await screen.findByRole('button', { name: 'Team Vault' });
+    fireEvent.click(vaultRow);
+    expect(vaultRow.getAttribute('aria-pressed')).toBe('true');
+    await screen.findByText('Download backup');
+  });
+});
+
 describe('download', () => {
   beforeEach(() => {
     stubCommon(NODE_ACCESS);

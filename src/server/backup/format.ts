@@ -4,8 +4,8 @@
  * (BR1) and the restore service (BR2).
  */
 
-/** Scope types a backup can cover (spec 11 section 4). */
-export const SCOPE_TYPES = ['instance', 'tenant', 'space', 'project', 'book'] as const;
+/** Scope types a backup can cover (spec 11 section 4, `vault` since card V11). */
+export const SCOPE_TYPES = ['instance', 'tenant', 'space', 'project', 'book', 'vault'] as const;
 export type BackupScopeType = (typeof SCOPE_TYPES)[number];
 
 /** Ancestor levels addressable in a manifest scope path. */
@@ -28,7 +28,12 @@ export interface BackupFileEntry {
   records: number | null;
 }
 
-/** The manifest.json document; `format_version` 1 (spec 11 section 2.1). */
+/** Current archive format written by this version (spec 11 section 2;
+ * version 2 added the vault entities and the readable `vault-files/` tree,
+ * card V11). */
+export const BACKUP_FORMAT_VERSION = 2;
+
+/** The manifest.json document; `format_version` 2 (spec 11 section 2.1). */
 export interface BackupManifest {
   format_version: number;
   moniki_version: string;

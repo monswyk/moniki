@@ -26,6 +26,11 @@ import spacesSchema from './schemas/spaces.schema.json' with { type: 'json' };
 import pageVersionsSchema from './schemas/page_versions.schema.json' with { type: 'json' };
 import pagesSchema from './schemas/pages.schema.json' with { type: 'json' };
 import permissionsSchema from './schemas/permissions.schema.json' with { type: 'json' };
+import vaultsSchema from './schemas/vaults.schema.json' with { type: 'json' };
+import vaultNodesSchema from './schemas/vault_nodes.schema.json' with { type: 'json' };
+import vaultFileVersionsSchema from './schemas/vault_file_versions.schema.json' with { type: 'json' };
+import vaultLinksSchema from './schemas/vault_links.schema.json' with { type: 'json' };
+import vaultSettingsSchema from './schemas/vault_settings.schema.json' with { type: 'json' };
 import projectsSchema from './schemas/projects.schema.json' with { type: 'json' };
 import tenantMembersSchema from './schemas/tenant_members.schema.json' with { type: 'json' };
 import tenantsSchema from './schemas/tenants.schema.json' with { type: 'json' };
@@ -60,6 +65,11 @@ const ENTITY_SCHEMAS: Readonly<Record<string, object>> = {
   groups: groupsSchema,
   group_members: groupMembersSchema,
   permissions: permissionsSchema,
+  vaults: vaultsSchema,
+  vault_nodes: vaultNodesSchema,
+  vault_file_versions: vaultFileVersionsSchema,
+  vault_links: vaultLinksSchema,
+  vault_settings: vaultSettingsSchema,
 };
 
 const entityValidators = new Map<string, ValidateFunction>();
