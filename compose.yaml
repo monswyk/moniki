@@ -9,6 +9,10 @@ services:
       - '${MONIKI_PORT:-3000}:3000'
     volumes:
       - '${MONIKI_DATA:-./data}:/data'
+      # Optional folder mirror (spec 13 section 9): uncomment to map a share
+      # and set VAULT_MIRROR_DIR=/vault-mirror in .env — see
+      # docs/admin/configuration.md. The folder must be writable by uid 1000.
+      # - '${MONIKI_MIRROR:-./vault-mirror}:/vault-mirror'
     depends_on:
       postgres:
         condition: service_healthy

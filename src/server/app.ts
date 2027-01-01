@@ -6,6 +6,7 @@ import { createAuthContextBuilder } from './auth/context.js';
 import { startSessionCleanup } from './auth/sessions.js';
 import { registerCollab, type CollabOptions } from './collab/server.js';
 import { startImportJobSweeper } from './services/vaults/archive-import.js';
+import { startVaultMirrorSweeper } from './services/vaults/mirror.js';
 import { startRestoreJobSweeper } from './services/backup/restore.js';
 import { closeVaultEventStreams, resetVaultEventStreams } from './services/vaults/live.js';
 import type { AppConfig } from './config.js';
@@ -150,6 +151,15 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     await stopImportSweeper();
   });
 
+  // Vault folder mirror (card V12): wires the module-level sync handle used
+  // by write triggers, then the sweeper — full hash comparison on start and
+  // every hour, growing-distance retry for an unreachable share. Same
+  // timer posture as the session cleanup: stops before the pool closes.
+  const stopVaultMirror = startVaultMirrorSweeper(database.db, config, storage, app.log);
+  app.addHook('onClose', async () => {
+    await stopVaultMirror();
+  });
+
   // Closing restore jobs whose process died (card t_5177f35c, same class as
   // above: the dead `running` row would hold the instance's single restore
   // slot forever through `restore_jobs_single_active`). Deliberately a
@@ -199,6 +209,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}) {
     maxUploadBytes,
     baseUrl: config.baseUrl.replace(/\/+$/, ''),
     dataDir: config.dataDir,
+    vaultMirrorDir: config.vaultMirrorDir,
     restoreMaxBytes,
     // Language add-ons (card E1): the codes MONIKI_LANGUAGES activated.
     enabledLanguages: config.languages,

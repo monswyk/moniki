@@ -25,6 +25,7 @@ import { z } from 'zod';
 import { effectiveRole } from '../../permissions/engine.js';
 import type { ServiceContext } from '../define.js';
 import { defineService } from '../define.js';
+import { notifyVaultMirror } from './mirror.js';
 
 /** What happened to a node. `restored` covers undoing a delete. */
 export type VaultLiveKind = 'created' | 'changed' | 'renamed' | 'moved' | 'deleted' | 'restored';
@@ -94,6 +95,10 @@ export function subscribeVaultLive(
 /** Publish one event to the tenant's bus. Fire-and-forget for all
  * subscribers; access failures drop the event, never the write. */
 export function publishVaultLive(tenantId: string, event: VaultLiveEvent): void {
+  // folder mirror (card V12): every published node change also queues the
+  // mirror diff — this single hook covers UI, REST, MCP, transfers,
+  // attachments and backup restore, because they all publish here
+  notifyVaultMirror(tenantId, event.vaultId);
   const bus = tenantBus(tenantId);
   bus.seq += 1;
   const queued: QueuedEvent = { seq: bus.seq, event };

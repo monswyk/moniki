@@ -22,6 +22,7 @@ stderr (variable name and reason, never the value itself) and the process exits 
 | `PORT` | no | `3000` | HTTP listen port (1–65535). |
 | `LOG_LEVEL` | no | `info` | Log level: `fatal`, `error`, `warn`, `info`, `debug` or `trace`. |
 | `DATA_DIR` | no | `/data` | Data directory for uploads and the SQLite database. The Docker image runs as uid 1000: the directory (or the host path mapped to `/data`) must be writable by uid 1000, otherwise startup fails with `unable to open database file` — see [installation.md](installation.md). |
+| `VAULT_MIRROR_DIR` | no | (unset) | Target folder of the read-only folder mirror (docs/spec/13 section 9): Moniki writes switched-on vaults as plain `.md` files and attachments into `<VAULT_MIRROR_DIR>/<tenant key>/<vault name>/`, one direction only (database to folder). Must be an absolute path inside the container, normally a mounted share writable by uid 1000. Unset keeps the feature invisible: no switch in Settings > Vaults, no writes. The per-vault switch defaults to off; turning it off stops writes and leaves the files. |
 | `MAX_UPLOAD_MB` | no | `50` | Upload size cap per attachment file in megabytes (integer ≥ 1). Oversized uploads answer `413`. |
 | `MONIKI_RESTORE_MAX_MB` | no | `2048` | Upload size cap for restore archives in megabytes (integer ≥ 1), enforced while streaming the upload (docs/spec/11 section 8). Oversized restore uploads answer `413`. |
 | `COLLAB_MAX_DOCS` | no | `200` | Collaboration documents held in memory at once (integer ≥ 1). Above the limit the least recently used document without a connected editor is stored and evicted; unloaded documents are re-read from the database on the next connection (docs/spec/01 "Resource targets"). |
@@ -109,6 +110,7 @@ orchestrate the containers only and are not read by the Moniki process:
 | `MONIKI_VERSION` | no | `latest` | Image tag of `ghcr.io/monswyk/moniki` to run, e.g. `0.1.7`. |
 | `MONIKI_PORT` | no | `3000` | Host port the container's port 3000 is published on. |
 | `MONIKI_DATA` | no | `./data` | Host directory mounted as `/data` (uploads, SQLite); must already exist and be writable by uid 1000 (the container's user) before the first start. |
+| `MONIKI_MIRROR` | no | `./vault-mirror` | Host folder mapped to the container's `/vault-mirror` when the commented folder-mirror volume in `compose.yaml` is enabled; pair it with `VAULT_MIRROR_DIR=/vault-mirror`. |
 | `MONIKI_PG_DATA` | no | `./pgdata` | Host directory for the PostgreSQL data directory. |
 | `POSTGRES_USER` | no | `moniki` | User created by the `postgres:15` container. |
 | `POSTGRES_PASSWORD` | yes (compose) | — | Password for that user; Compose refuses to start without it. |

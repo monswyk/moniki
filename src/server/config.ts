@@ -45,6 +45,9 @@ export interface AppConfig {
   port: number;
   logLevel: LogLevel;
   dataDir: string;
+  /** Root of the vault folder mirror (VAULT_MIRROR_DIR, card V12); null when
+   * unset — then the feature is not visible anywhere. */
+  vaultMirrorDir: string | null;
   /** Upload size cap in megabytes (MAX_UPLOAD_MB, default 50). */
   maxUploadMb: number;
   /** Restore upload cap in megabytes (MONIKI_RESTORE_MAX_MB, default 2048,
@@ -125,6 +128,12 @@ const envSchema = z
       })
       .default('info'),
     DATA_DIR: z.string().default('/data'),
+    // Vault folder mirror root (card V12): an absolute path inside the
+    // container, normally a mounted share. Unset keeps the feature invisible.
+    VAULT_MIRROR_DIR: z
+      .string()
+      .refine((value) => value.startsWith('/'), { error: 'must be an absolute path' })
+      .optional(),
     MAX_UPLOAD_MB: z
       .string()
       .refine((value) => /^\d+$/.test(value) && Number(value) >= 1, {
@@ -307,6 +316,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     port: Number(data.PORT),
     logLevel: data.LOG_LEVEL,
     dataDir: data.DATA_DIR,
+    vaultMirrorDir: data.VAULT_MIRROR_DIR ?? null,
     maxUploadMb: Number(data.MAX_UPLOAD_MB),
     restoreMaxMb: Number(data.MONIKI_RESTORE_MAX_MB),
     maxCollabDocs: Number(data.COLLAB_MAX_DOCS),

@@ -3,6 +3,7 @@ import { scoped } from '../../db/repositories/scoped.js';
 import { defineService, type ServiceContext } from '../define.js';
 import { NotFoundError, VersionConflictError } from '../errors.js';
 import { requireTenantContext } from '../hierarchy/spaces.js';
+import { notifyVaultMirror } from './mirror.js';
 import {
   assertNotProtectedWrite,
   assertPathLength,
@@ -194,7 +195,7 @@ export const vaultsRestoreVersionService = defineService({
       throw new NotFoundError();
     }
     await requireVaultWrite(ctx, tenantId, vault.id, node.parent_id);
-    return ctx.db.transaction().execute(async (trx) => {
+    const restored = await ctx.db.transaction().execute(async (trx) => {
       const db = scoped(trx, tenantId);
       await assertNotProtectedWrite(ctx, db, vault.id, node.parent_id);
       const source = await fileVersionRow(db, node.id, version);
@@ -242,6 +243,9 @@ export const vaultsRestoreVersionService = defineService({
       });
       return nodeSummary({ ...node, version: newVersion, content_hash: hash }, path, now);
     });
+    // the mirror follows the restored bytes (card V12)
+    notifyVaultMirror(tenantId, vault.id);
+    return restored;
   },
 });
 

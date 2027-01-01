@@ -29,10 +29,10 @@ const PREFERENCES = {
 
 const BACKUP_ACCESS = { instance: false, tenant: true, nodes: [] };
 
-function me(role: 'admin' | 'user') {
+function me(role: 'admin' | 'user', instanceAdmin = false) {
   const tenant = { key: 'demo', name: 'Demo', role };
   return {
-    user: { id: 'u1', name: 'Ada', email: 'ada@example.com', isInstanceAdmin: false },
+    user: { id: 'u1', name: 'Ada', email: 'ada@example.com', isInstanceAdmin: instanceAdmin },
     tenant,
     tenants: [tenant],
   };
@@ -114,6 +114,9 @@ interface Options {
   vaults?: unknown[];
   trash?: unknown[];
   extra?: Record<string, { status?: number; body: unknown }>;
+  // card V12: instance admin viewer plus the folder mirror availability
+  instanceAdmin?: boolean;
+  mirrorAvailable?: boolean;
 }
 
 /** Renders the real route table at /settings/vaults: menu and page together. */
@@ -123,14 +126,16 @@ function renderVaults({
   vaults = [ENGINEERING, INFRA],
   trash = [],
   extra = {},
+  instanceAdmin = false,
+  mirrorAvailable = false,
 }: Options = {}) {
   const fetchMock = mockFetch({
-    'GET /api/auth/me': { body: me(role) },
+    'GET /api/auth/me': { body: me(role, instanceAdmin) },
     'GET /api/me/preferences': { body: PREFERENCES },
     'GET /api/backup/access': { body: BACKUP_ACCESS },
     'GET /api/tenant/settings': { body: { settings: { vaultsEnabled: enabled } } },
     'PUT /api/tenant/settings': { body: { settings: { vaultsEnabled: false } } },
-    'GET /api/vaults/overview': { body: { vaults } },
+    'GET /api/vaults/overview': { body: { vaults, mirrorAvailable } },
     'GET /api/vaults/trash': { body: { vaults: trash, nodes: [] } },
     ...extra,
   });
@@ -504,5 +509,59 @@ describe('Settings > Vaults (card V6)', () => {
     ).toBeTruthy();
     // and the user can retry from there
     expect(within(dialog).getByRole('button', { name: 'Purge' })).toBeTruthy();
+  });
+});
+
+// card V12: the folder copy column lives in the same table
+const MIRROR_ON = {
+  ...ENGINEERING,
+  mirror: {
+    enabled: true,
+    status: 'ok',
+    lastCopyAt: '2026-12-22T10:00:00.000Z',
+    lastError: null,
+    foreignChanges: 2,
+    replaced: [{ path: 'con.md', mirrored: '~con.md' }],
+  },
+};
+const MIRROR_BAD = {
+  ...INFRA,
+  mirror: {
+    enabled: true,
+    status: 'error',
+    lastCopyAt: null,
+    lastError: 'folder contains foreign files and carries no Moniki marker',
+    foreignChanges: 0,
+    replaced: [],
+  },
+};
+
+describe('Settings > Vaults folder copy (card V12)', () => {
+  it('shows the switch and its state to instance admins and posts the toggle', async () => {
+    const fetchMock = renderVaults({
+      instanceAdmin: true,
+      mirrorAvailable: true,
+      vaults: [MIRROR_ON, MIRROR_BAD],
+      extra: { 'POST /api/vaults/mirror': { body: { vaults: [], mirrorAvailable: true } } },
+    });
+    expect(await screen.findByText('Folder copy')).toBeTruthy();
+    const row = screen.getByRole('row', { name: /Engineering/ });
+    expect(within(row).getByRole('checkbox')).toBeTruthy();
+    expect(within(row).getByText(/foreign changes overwritten: 2/)).toBeTruthy();
+    expect(within(row).getByText(/names replaced: 1/)).toBeTruthy();
+    const bad = screen.getByRole('row', { name: /Infrastructure/ });
+    expect(within(bad).getByText(/Copy failed — folder contains foreign files/)).toBeTruthy();
+    const box = within(screen.getByRole('row', { name: /Engineering/ })).getByRole('checkbox');
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(paths(fetchMock, 'POST')).toContain('/api/vaults/mirror'));
+    expect(methodBodies(fetchMock, 'POST')).toContainEqual(
+      JSON.stringify({ vault: 'v1', enabled: false }),
+    );
+  });
+
+  it('stays hidden for plain tenant admins and without a mirror directory', async () => {
+    renderVaults({ vaults: [{ ...ENGINEERING, mirror: null }] });
+    await screen.findByText('Engineering');
+    expect(screen.queryByText('Folder copy')).toBeNull();
   });
 });

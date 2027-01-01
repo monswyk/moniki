@@ -97,6 +97,7 @@ function ctxFor(user: Partial<ServiceContext['user']>, tenantId?: string): Servi
       restoreMaxBytes: 2048 * 1024 * 1024,
       baseUrl: 'https://test.invalid',
       dataDir: world.dataDir,
+      vaultMirrorDir: null,
       enabledLanguages: [],
       // Footer source link default (card L1); tests do not assert it.
       sourceUrl: 'https://github.com/monswyk/moniki',

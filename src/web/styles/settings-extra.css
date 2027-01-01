@@ -1221,3 +1221,23 @@ a.token-chip {
   overflow-y: auto;
   padding: 0;
 }
+
+/* Card V12: folder copy column in the vault table — the switch plus one
+   muted detail line (12 px) that turns red on copy problems. */
+.vaults-mirror {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vaults-mirror__state {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.vaults-mirror__state--error,
+.vaults-mirror__state--unreachable {
+  color: var(--removed-text);
+}

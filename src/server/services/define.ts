@@ -69,6 +69,10 @@ export interface ServiceRuntime {
   /** Root of the managed data directory (DATA_DIR); the backup services
    * materialise MCP exports under `<dataDir>/backups/` (card BR1). */
   dataDir: string;
+  /** Root of the vault folder mirror (VAULT_MIRROR_DIR, card V12); null when
+   * the feature is off. The mirror services resolve every target below this
+   * directory and never follow links out of it. */
+  vaultMirrorDir: string | null;
   /** Restore upload size cap in bytes (MONIKI_RESTORE_MAX_MB); bounds both
    * the request body and the total uncompressed bytes of one archive
    * (docs/spec/11 section 8, card BR2). */

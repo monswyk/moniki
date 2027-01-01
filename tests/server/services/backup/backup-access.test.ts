@@ -112,6 +112,7 @@ beforeAll(async () => {
       restoreMaxBytes: 2048 * 1024 * 1024,
       baseUrl: 'https://wiki.example.com',
       dataDir: world.dataDir,
+      vaultMirrorDir: null,
       enabledLanguages: [],
       // Footer source link default (card L1); tests do not assert it.
       sourceUrl: 'https://github.com/monswyk/moniki',

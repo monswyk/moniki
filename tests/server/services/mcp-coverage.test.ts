@@ -79,6 +79,9 @@ describe('MCP coverage', () => {
     // Card V9: the live channel notifies browsers; agents learn about
     // changes by reading, and the strict MCP write rule stays untouched.
     'vaults.events': 'SSE channel for browsers, not an agent tool',
+    // Card V12: the folder copy switch is instance administration; agents
+    // never manage where their own writes are mirrored to.
+    'vaults.mirror_set': 'the folder copy switch is instance administration in the web UI',
   };
 
   it('registry audit sees every service buildApp registers', () => {

@@ -3,6 +3,7 @@ import { scoped } from '../../db/repositories/scoped.js';
 import { defineService } from '../define.js';
 import { requireTenantContext } from '../hierarchy/spaces.js';
 import { requireVaultsEnabled } from './guard.js';
+import { mirrorStateSchema, readMirrorStates } from './mirror.js';
 
 /**
  * The Settings > Vaults overview (one row per live vault): file/attachment
@@ -44,6 +45,8 @@ const overviewRowSchema = z.object({
   lastChangeByName: z.string().nullable(),
   /** Users with a direct grant on the vault, tenant admins excluded. */
   agents: z.array(agentSchema),
+  /** Folder copy state (card V12); null when the switch was never used. */
+  mirror: mirrorStateSchema.nullable(),
 });
 
 /** `users.name ?? users.email` — an empty name counts as missing like null. */
@@ -68,7 +71,11 @@ export const vaultsOverviewService = defineService({
     'with author display name, and the users holding a direct grant (tenant admins ' +
     'excluded). Requires tenant administration and the vaults switch of the tenant.',
   input: z.object({}),
-  output: z.object({ vaults: z.array(overviewRowSchema) }),
+  output: z.object({
+    vaults: z.array(overviewRowSchema),
+    /** False without VAULT_MIRROR_DIR — then the folder copy is invisible. */
+    mirrorAvailable: z.boolean(),
+  }),
   permission: { action: 'tenantAdmin' },
   http: { method: 'GET', path: '/api/vaults/overview' },
   mcp: false,
@@ -85,7 +92,7 @@ export const vaultsOverviewService = defineService({
       .orderBy('position')
       .execute();
     if (vaultRows.length === 0) {
-      return { vaults: [] };
+      return { mirrorAvailable: ctx.runtime.vaultMirrorDir !== null, vaults: [] };
     }
     const vaultIds = vaultRows.map((row) => row.id);
     const nodeRows = await db
@@ -143,7 +150,15 @@ export const vaultsOverviewService = defineService({
             .where('id', 'in', userIds)
             .execute();
     const names = new Map(userRows.map((row) => [row.id, displayName(row.name, row.email)]));
+    // vault_mirror_state is keyed by vault_id (not a tenant table) — the ids
+    // already come from the scoped vault rows, so this stays inside tenant
+    // bounds without a second filter.
+    const mirrorByVault = await readMirrorStates(
+      ctx.db,
+      vaultRows.map((row) => row.id),
+    );
     return {
+      mirrorAvailable: ctx.runtime.vaultMirrorDir !== null,
       vaults: vaultRows.map((row) => {
         // No live node -> the vault row itself carries the last change.
         const change = newestNode.get(row.id) ?? {
@@ -173,6 +188,7 @@ export const vaultsOverviewService = defineService({
           // null when the user no longer exists — the id never shows here
           lastChangeByName: lastChangeBy === null ? null : (names.get(lastChangeBy) ?? null),
           agents: [...agents.values()].sort(compareAgents),
+          mirror: mirrorByVault.get(row.id) ?? null,
         };
       }),
     };

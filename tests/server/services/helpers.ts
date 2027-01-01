@@ -58,6 +58,7 @@ export function makeContext(overrides: Partial<ServiceContext> = {}): ServiceCon
       // Never touched: the stub storage above rejects every operation, and
       // no unit-level service uses the materialised-backup path.
       dataDir: '/tmp/moniki-test-data',
+      vaultMirrorDir: null,
       // Language add-ons (card E1): no MONIKI_LANGUAGES codes by default;
       // the language tests override.
       enabledLanguages: [],

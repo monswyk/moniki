@@ -87,6 +87,7 @@ import {
   validateNodeName,
   type VaultDb,
 } from './guard.js';
+import { notifyVaultMirror } from './mirror.js';
 import {
   extractWrittenLinks,
   resolveWrittenTarget,
@@ -1078,6 +1079,9 @@ async function executeImport(ctx: ServiceContext, run: ImportJobRun): Promise<vo
     stage: 'done',
     counts_json: JSON.stringify(reportOf(counters, written)),
   });
+  // an import into an already-enabled mirror vault must reach the folder too
+  // (a failed import is picked up by the hourly comparison instead)
+  notifyVaultMirror(run.tenantId, run.vaultIdFinal);
 }
 
 /** Removes everything a failed new-vault import left behind. */

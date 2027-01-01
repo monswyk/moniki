@@ -375,6 +375,42 @@ export interface VaultsTable extends CommonColumns, DeletedAtColumn {
   position: number;
 }
 
+/** Switch and visible state of the folder mirror of one vault (card V12).
+ * A missing row means "never configured" — the switch is off (task 2). */
+export interface VaultMirrorStateTable {
+  vault_id: string;
+  enabled: boolean;
+  /** 'ok' | 'error' | 'unreachable' — shown next to the switch (task 5). */
+  status: string;
+  /** Epoch millis of the last successful sync; null until the first. */
+  last_copy_at: Nullable<number>;
+  /** Machine-readable English line of the last failure; null when healthy. */
+  last_error: Nullable<string>;
+  /** Foreign folder changes the repair overwrote (task 5), ever-increasing. */
+  foreign_changes: number;
+  /** Failed sync attempts in a row; drives the growing retry distance. */
+  consecutive_failures: number;
+  /** JSON list `[{ path, mirrored }]` of replaced names (task 6); null = none. */
+  replaced_json: Nullable<string>;
+  /** Mirror folder currently in use, relative to `VAULT_MIRROR_DIR`. */
+  folder_rel: Nullable<string>;
+  /** Epoch millis of the next retry after an unreachable share; null = none. */
+  next_retry_at: Nullable<number>;
+  /** Epoch millis of the last start/hourly full hash comparison. */
+  last_full_compare_at: Nullable<number>;
+  updated_at: number;
+}
+
+/** One file the mirror wrote (card V12 task 4): the delete whitelist. Rows
+ * cascade with the vault; the purge and the hourly repair keep them exact. */
+export interface VaultMirrorFilesTable {
+  vault_id: string;
+  /** Path relative to the mirror folder, '/' separators, already sanitized. */
+  rel_path: string;
+  /** SHA-256 hex digest of the mirrored bytes. */
+  sha256: string;
+}
+
 /** One node of a vault tree: folder, Markdown file or attachment (spec 13). */
 export interface VaultNodesTable extends CommonColumns, DeletedAtColumn {
   vault_id: string;
@@ -481,4 +517,6 @@ export interface Database {
   vault_file_versions: VaultFileVersionsTable;
   vault_links: VaultLinksTable;
   vault_import_jobs: VaultImportJobsTable;
+  vault_mirror_state: VaultMirrorStateTable;
+  vault_mirror_files: VaultMirrorFilesTable;
 }

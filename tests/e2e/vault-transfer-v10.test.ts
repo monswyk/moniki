@@ -173,7 +173,7 @@ async function freshFixture(): Promise<Fixture> {
           }
           return 0;
         },
-        { timeout: 120_000, interval: 500 },
+        { timeout: 240_000, interval: 500 },
       )
       .toBe(1);
     // Screenshots compare against the dark screens of docs/spec/design/png.

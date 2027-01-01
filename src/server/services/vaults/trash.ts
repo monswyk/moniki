@@ -16,6 +16,7 @@ import {
   type VaultDb,
 } from './guard.js';
 import { publishVaultNodeEvent } from './live.js';
+import { notifyVaultMirror } from './mirror.js';
 import { reresolveVaultLinks } from './links.js';
 import { uniqueName } from './naming.js';
 
@@ -402,6 +403,7 @@ export const vaultsPurgeNodeService = defineService({
     for (const key of storageKeys) {
       await ctx.runtime.storage.delete(key);
     }
+    notifyVaultMirror(tenantId, vault.id); // purged rows must leave the mirror
     return { id: node.id, purgedNodes };
   },
 });
@@ -440,6 +442,7 @@ export const vaultsDeleteService = defineService({
         .where('id', '=', vault.id)
         .execute();
     });
+    notifyVaultMirror(tenantId, vault.id); // a trashed vault mirrors as an empty folder
     return { id: vault.id, deletedAt: now };
   },
 });
@@ -484,6 +487,7 @@ export const vaultsRestoreService = defineService({
         .where('id', '=', row.id)
         .execute();
     });
+    notifyVaultMirror(tenantId, row.id); // the restored vault fills its folder again
     return { id: row.id, key: row.key, name: row.name };
   },
 });

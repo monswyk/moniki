@@ -9,6 +9,7 @@ import { firstFreeKey } from '../hierarchy/generateKey.js';
 import { nextPosition } from '../hierarchy/position.js';
 import { requireTenantContext } from '../hierarchy/spaces.js';
 import { liveVaultRow, requireVaultRole, requireVaultsEnabled, assertPathLength } from './guard.js';
+import { notifyVaultMirror } from './mirror.js';
 
 /**
  * Vault-level services (card V3, docs/spec/13 §1/§2, docs/spec/03 vault rows).
@@ -208,6 +209,8 @@ export const vaultsRenameService = defineService({
       .set({ name, updated_at: now, updated_by: ctx.user!.id })
       .where('id', '=', vault.id)
       .execute();
+    // the folder mirror names the folder after the vault (card V12)
+    notifyVaultMirror(tenantId, vault.id);
     return { ...vault, name };
   },
 });

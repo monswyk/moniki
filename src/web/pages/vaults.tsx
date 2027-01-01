@@ -38,6 +38,17 @@ import '../styles/settings-extra.css';
 
 // ── payloads of the services this page calls ────────────────────────────────
 
+/** Folder copy state of `vaults.overview.mirror` (card V12); null when the
+ * switch was never used. Mirrors `mirrorStateSchema` in the server. */
+interface MirrorState {
+  enabled: boolean;
+  status: 'ok' | 'error' | 'unreachable';
+  lastCopyAt: string | null;
+  lastError: string | null;
+  foreignChanges: number;
+  replaced: { path: string; mirrored: string }[];
+}
+
 /** `vaults.overview` row (src/server/services/vaults/overview.ts). */
 interface OverviewRow {
   id: string;
@@ -48,6 +59,7 @@ interface OverviewRow {
   lastChangeBy: string | null;
   lastChangeByName: string | null;
   agents: { id: string; name: string }[];
+  mirror: MirrorState | null;
 }
 
 /** `vaults.trash_list` vault entries (epoch millis, like the other vault services). */
@@ -236,6 +248,63 @@ function LastChange({
       {author === null || author === ''
         ? label
         : t('settings:vaults.byAuthor', { date: label, author })}
+    </span>
+  );
+}
+
+/** Folder copy column (card V12): the instance-admin switch plus the last
+ * visible state — last copy time, errors, overwritten foreign changes and
+ * replaced names. */
+function MirrorCell({
+  state,
+  busy,
+  onToggle,
+}: {
+  state: MirrorState | null;
+  busy: boolean;
+  onToggle: (next: boolean) => void;
+}): ReactElement {
+  const { t, i18n } = useTranslation();
+  const enabled = state?.enabled === true;
+  let detail: ReactNode = null;
+  if (enabled && state !== null) {
+    const head =
+      state.status === 'error'
+        ? t('settings:vaults.mirrorError')
+        : state.status === 'unreachable'
+          ? t('settings:vaults.mirrorUnreachable')
+          : state.lastCopyAt === null
+            ? t('settings:vaults.mirrorWaiting')
+            : t('settings:vaults.mirrorLast', {
+                time: new Intl.DateTimeFormat(i18n.language, {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }).format(new Date(state.lastCopyAt)),
+              });
+    detail = (
+      <span className={`vaults-mirror__state vaults-mirror__state--${state.status}`}>
+        {head}
+        {state.lastError !== null ? ` — ${state.lastError}` : ''}
+        {state.foreignChanges > 0
+          ? ` · ${t('settings:vaults.mirrorForeign', { n: state.foreignChanges })}`
+          : ''}
+        {state.replaced.length > 0
+          ? ` · ${t('settings:vaults.mirrorReplaced', { n: state.replaced.length })}`
+          : ''}
+      </span>
+    );
+  }
+  return (
+    <span className="vaults-mirror">
+      <input
+        type="checkbox"
+        className="vaults-mirror__switch"
+        checked={enabled}
+        disabled={busy}
+        onChange={(event) => onToggle(event.target.checked)}
+        aria-label={t('settings:vaults.mirrorSwitch')}
+      />
+      {detail}
     </span>
   );
 }
@@ -887,6 +956,8 @@ export function VaultsPage(): ReactElement | null {
   const queryClient = useQueryClient();
   const pushToast = useToast();
   const isTenantAdmin = me.data?.tenant?.role === 'admin';
+  // card V12: the folder copy switch is instance administration
+  const isInstanceAdmin = me.data?.user.isInstanceAdmin === true;
   const tenantName = me.data?.tenant?.name ?? '';
 
   const [confirmingOff, setConfirmingOff] = useState(false);
@@ -910,7 +981,7 @@ export function VaultsPage(): ReactElement | null {
 
   const overview = useQuery({
     queryKey: [...vaultsQueryKey, 'overview'],
-    queryFn: () => api<{ vaults: OverviewRow[] }>('/api/vaults/overview'),
+    queryFn: () => api<{ vaults: OverviewRow[]; mirrorAvailable: boolean }>('/api/vaults/overview'),
     enabled: isTenantAdmin && enabled,
     retry: false,
   });
@@ -987,6 +1058,18 @@ export function VaultsPage(): ReactElement | null {
     },
   });
 
+  // card V12: per-vault folder copy switch (instance admins only)
+  const setMirror = useMutation({
+    mutationFn: (input: { id: string; enabled: boolean }) =>
+      api('/api/vaults/mirror', {
+        method: 'POST',
+        body: { vault: input.id, enabled: input.enabled },
+      }),
+    onSuccess: () => {
+      refresh();
+    },
+  });
+
   const exportVault = useMutation({
     mutationFn: async (vault: OverviewRow) => {
       const result = await api<ExportResult>('/api/vaults/export', {
@@ -1025,6 +1108,9 @@ export function VaultsPage(): ReactElement | null {
   }
 
   const rows = overview.data?.vaults ?? [];
+  // card V12: the folder copy column is only visible when the instance has a
+  // mirror directory configured and the viewer is an instance admin
+  const showMirror = overview.data?.mirrorAvailable === true && isInstanceAdmin;
   const trashRows = trash.data?.vaults ?? [];
   // A failed purge keeps this dialog open (onSuccess closes it), so the reason
   // belongs inside it — the page-level ErrorNote below would sit behind the
@@ -1136,13 +1222,14 @@ export function VaultsPage(): ReactElement | null {
                       <th scope="col">{t('settings:vaults.colFiles')}</th>
                       <th scope="col">{t('settings:vaults.colAgents')}</th>
                       <th scope="col">{t('settings:vaults.colLastChange')}</th>
+                      {showMirror ? <th scope="col">{t('settings:vaults.colMirror')}</th> : null}
                       <th scope="col">{t('settings:rowActions')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="mcp-table__muted">
+                        <td colSpan={showMirror ? 6 : 5} className="mcp-table__muted">
                           {t('settings:vaults.empty')}
                         </td>
                       </tr>
@@ -1157,6 +1244,17 @@ export function VaultsPage(): ReactElement | null {
                           <td>
                             <LastChange at={vault.lastChangeAt} author={vault.lastChangeByName} />
                           </td>
+                          {showMirror ? (
+                            <td>
+                              <MirrorCell
+                                state={vault.mirror}
+                                busy={setMirror.isPending && setMirror.variables?.id === vault.id}
+                                onToggle={(next) =>
+                                  setMirror.mutate({ id: vault.id, enabled: next })
+                                }
+                              />
+                            </td>
+                          ) : null}
                           <td>
                             <RowMenu
                               items={[
