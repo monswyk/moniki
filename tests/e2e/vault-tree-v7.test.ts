@@ -209,7 +209,8 @@ describe('Vaults area of the left tree (card V7)', () => {
     );
     const open = page.locator('.app-sidebar.is-drawer.is-open');
     if ((await open.count()) === 0) {
-      await page.getByRole('button', { name: 'Toggle navigation' }).click();
+      // Card H1 (spec 10 §11): the left rail opens the drawer now.
+      await page.getByRole('button', { name: 'Expand tree' }).click();
     }
     await open.waitFor({ timeout: 10_000 });
   }
@@ -420,11 +421,13 @@ describe('Vaults area of the left tree (card V7)', () => {
     // keep the branch showing folders and the moved file for the pictures
     await pollCount(vRow('file', 'summary'), 1);
 
-    // The area header's "+" hugs the panel edge like the pre-V7 NAVIGATION
-    // header's (VaultDoc.dc.html): the toggle button fills the header line.
+    // The header's rightmost control hugs the panel edge like the pre-V7
+    // NAVIGATION header's (VaultDoc.dc.html): the toggle button fills the
+    // header line. Card H1 (spec 10 §11): on the SPACES header that control
+    // is now the collapse icon; the VAULTS header still ends with its "+".
     for (const header of await page.locator('.tree-area-header').all()) {
       const hb = await header.boundingBox();
-      const pb = await header.locator('.tree-add').first().boundingBox();
+      const pb = await header.locator('.tree-add, .tree-collapse').last().boundingBox();
       expect(hb).not.toBeNull();
       expect(pb).not.toBeNull();
       if (hb !== null && pb !== null) {

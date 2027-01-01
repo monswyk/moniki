@@ -57,12 +57,14 @@ import { readItem, STORAGE_KEYS, writeItem } from '../storage';
 import {
   IconChevron,
   IconMore,
+  IconPanelCollapse,
   IconPlus,
   IconVaultFolder,
   TypeIcon,
   VaultNodeIcon,
   typeLabel,
 } from './icons';
+import { useSidebarToggle } from './AppLayout';
 import { useAuthMe } from '../auth';
 import { useVaults, useVaultsEnabled, vaultTreeQueryKey } from '../api/vaults';
 import { VaultTree } from './VaultTree';
@@ -362,6 +364,9 @@ export function NavTree() {
   const toast = useToast();
   const me = useAuthMe();
   const tenantAdmin = me.data?.tenant?.role === 'admin';
+  // Card H1 (spec 10 §11): the collapse icon in the tree header row folds
+  // the whole left panel away; outside AppLayout (no provider) it is absent.
+  const sidebarToggle = useSidebarToggle();
 
   // Card V7: the vaults area appears only when the tenant actually has
   // vaults to show. The switch itself is read from `tenantSettings.get`
@@ -1179,6 +1184,22 @@ export function NavTree() {
     }
   };
 
+  // Card H1 (spec 10 §11): the fold-away control of the whole panel, pinned
+  // to the right end of the tree's header row (tooltip + aria-label via
+  // i18n, keyboard focusable through the native button).
+  const collapseButton =
+    sidebarToggle === null ? null : (
+      <button
+        type="button"
+        className="tree-collapse"
+        aria-label={t('common:collapseTree')}
+        title={t('common:collapseTree')}
+        onClick={sidebarToggle}
+      >
+        <IconPanelCollapse />
+      </button>
+    );
+
   return (
     <div className="nav-tree" ref={treeRef} onKeyDown={onKeyDown}>
       {/* Card V10: ONE context spans both areas so rows can cross the
@@ -1221,6 +1242,7 @@ export function NavTree() {
                 <IconPlus />
               </button>
             )}
+            {collapseButton}
           </div>
         ) : (
           <div className="tree-header">
@@ -1235,6 +1257,7 @@ export function NavTree() {
                 <IconPlus />
               </button>
             )}
+            {collapseButton}
           </div>
         )}
         {(!showVaultArea || !spacesCollapsed) && (

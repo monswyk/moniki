@@ -1,4 +1,4 @@
-# 10 Lightweight UX (binding, 19.12.2026; §8 added 21.12.2026, card B2; §5 rewritten 21.12.2026, card B3; §9 and §10 added 27.12.2026, card F1)
+# 10 Lightweight UX (binding, 19.12.2026; §8 added 21.12.2026, card B2; §5 rewritten 21.12.2026, card B3; §9 and §10 added 27.12.2026, card F1; §11 added 01.01.2027, card H1)
 
 Goal: lightweight, mouse-first. Structure is edited ONLY in the left tree. The right side edits ONLY content. No forms for structure.
 
@@ -66,3 +66,11 @@ Existing functions stay even where a screen does not show them. Positions agreed
 - Theme toggle: stays as today — a moon icon button in the header between the tenant selector and the avatar (it is drawn in the screens of 27.12.2026; behaviour unchanged).
 - Presence: the presence avatars of other editors on the same page stand in the page bar to the left of the connection state.
 - Right panel toggle: stays, shown only when a right panel exists for the current view (TOC, backlinks, comments).
+
+## 11 Tree collapse toggle (01.01.2027, card H1)
+
+The header does not contain a navigation toggle (this overrides the §9 summary "app header with navigation toggle and wordmark on the left"); the wordmark starts the header at the left edge. Collapsing and expanding the tree happens at the tree itself:
+
+- Tree expanded: a small panel icon (no text, tooltip and aria-label "Collapse tree") at the top right of the tree panel, in the tree's header row after the `+`.
+- Tree collapsed: a narrow strip (24 px) at the left edge with an expand icon (tooltip and aria-label "Expand tree"); clicking anywhere on the strip expands the tree and the content uses the freed width.
+- The collapsed state is stored per browser as before; on small screens the strip takes over the old header button's role and opens the drawer, and the tree's icon closes it again.

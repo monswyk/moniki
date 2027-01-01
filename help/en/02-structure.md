@@ -12,7 +12,7 @@ When vaults are enabled for your tenant, the tree splits into two collapsible ar
 
 ## The navigation tree
 
-The tree is visible on every page of your tenant. Rows expand and collapse, and the tree remembers which rows you had open. The row you are on is highlighted and scrolled into view.
+The tree is visible on every page of your tenant. Rows expand and collapse, and the tree remembers which rows you had open. The row you are on is highlighted and scrolled into view. The icon at the right end of the tree header hides the whole tree; a narrow strip with an expand icon then stands at the left edge, and clicking it anywhere brings the tree back. On small screens the strip opens the tree as an overlay and the same icon closes it again.
 
 ## Creating something
 

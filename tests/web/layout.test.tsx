@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router';
-import { AppLayout } from '../../src/web/components/AppLayout';
+import { AppLayout, useSidebarToggle } from '../../src/web/components/AppLayout';
 import { STORAGE_KEYS } from '../../src/web/storage';
 import {
   installCleanup,
@@ -42,6 +42,34 @@ function renderLayout(): void {
         sidebar={<p>Tree slot</p>}
         rightSidebar={<p>Panel slot</p>}
         breadcrumbs={<span>Breadcrumb</span>}
+      >
+        <p>Page content</p>
+      </AppLayout>
+    </MemoryRouter>,
+  );
+}
+
+/** Card H1: stands in for NavTree's collapse icon — AppLayout owns the
+ * collapsed state and hands the toggle through the sidebar context. */
+function CollapseProbe() {
+  const toggle = useSidebarToggle();
+  return (
+    <button type="button" onClick={() => toggle?.()}>
+      probe collapse
+    </button>
+  );
+}
+
+function renderLayoutWithProbe(): void {
+  cleanup();
+  renderWithProviders(
+    <MemoryRouter initialEntries={['/t/acme']}>
+      <AppLayout
+        tenantKey="acme"
+        tenantName="Acme"
+        tenants={[{ key: 'acme', name: 'Acme', role: 'admin' }]}
+        userName="Ada"
+        sidebar={<CollapseProbe />}
       >
         <p>Page content</p>
       </AppLayout>
@@ -92,6 +120,14 @@ describe('app layout', () => {
       screen.getByRole('button', { name: 'Switch between light and dark theme' }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ada' })?.textContent).toBe('AD');
+
+    // Card H1 (spec 10 §11): the collapse toggle left the header — the
+    // wordmark is its first element (no gap), and no header control toggles
+    // the navigation; while the tree is expanded there is no rail either.
+    const topbar = query('.app-topbar');
+    expect(topbar?.firstElementChild?.classList.contains('app-topbar__home')).toBe(true);
+    expect(screen.queryByRole('button', { name: /navigation/i })).toBeNull();
+    expect(query('.app-left-rail')).toBeNull();
   });
 
   it('renders the login split with the brand panel and the sign-in form', async () => {
@@ -123,16 +159,24 @@ describe('app layout', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('moniki');
   });
 
-  it('remembers the collapsed sidebar across mounts', async () => {
+  it('collapses the tree from the tree toggle, shows the rail and remembers it', async () => {
     mockFetch(stubs);
-    renderLayout();
+    renderLayoutWithProbe();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle navigation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'probe collapse' }));
     expect(shell().classList.contains('is-left-collapsed')).toBe(true);
     expect(storageValue(STORAGE_KEYS.leftCollapsed)).toBe('1');
+    // Card H1 (spec 10 §11): the collapsed panel leaves the left rail.
+    expect(query('.app-left-rail')).toBeTruthy();
 
-    renderLayout();
+    renderLayoutWithProbe();
     expect(shell().classList.contains('is-left-collapsed')).toBe(true);
+
+    // The rail is the way back; expanding removes it again.
+    fireEvent.click(screen.getByRole('button', { name: 'Expand tree' }));
+    expect(shell().classList.contains('is-left-collapsed')).toBe(false);
+    expect(storageValue(STORAGE_KEYS.leftCollapsed)).toBe('0');
+    expect(query('.app-left-rail')).toBeNull();
   });
 
   it('persists the dragged sidebar width and clamps it to 220-480 px', async () => {
@@ -178,8 +222,10 @@ describe('app layout', () => {
     expect(sidebar?.classList.contains('is-open')).toBe(false);
     expect(sidebar?.hasAttribute('inert')).toBe(true);
     expect(query('.app-scrim')).toBeNull();
+    // Card H1: on narrow screens the rail takes over opening the drawer.
+    expect(query('.app-left-rail')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle navigation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand tree' }));
     expect(query('.app-sidebar')?.classList.contains('is-open')).toBe(true);
     expect(query('.app-sidebar')?.hasAttribute('inert')).toBe(false);
 

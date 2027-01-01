@@ -180,6 +180,28 @@
   visibility: visible;
 }
 
+/* Card H1 (spec 10 §11): the collapse icon at the right end of the tree
+   header row — same 24 px button idiom as the row "+", always visible. */
+.tree-collapse {
+  align-items: center;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 1.5rem;
+  justify-content: center;
+  padding: 0;
+  width: 1.5rem;
+}
+
+.tree-collapse:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
 /* Inline create draft row (spec 10 §2): grows when the error line wraps
    under the input; the input itself reuses `.rename-input`. */
 .tree-row--draft {

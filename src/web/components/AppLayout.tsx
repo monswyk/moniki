@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -10,7 +12,7 @@ import {
 } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Footer } from './Footer';
-import { IconHelp, IconMoon, IconSearch } from './icons';
+import { IconHelp, IconMoon, IconPanelExpand, IconSearch } from './icons';
 import { TenantMenu } from './TenantMenu';
 import { useMenuNavigation } from './menu-nav';
 import { Wordmark } from './Wordmark';
@@ -33,6 +35,20 @@ const KEYBOARD_RESIZE_STEP = 16;
 
 export function clampSidebarWidth(value: number): number {
   return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)));
+}
+
+/**
+ * Collapse toggle of the left tree (card H1, spec 10 §11). AppLayout owns
+ * the collapsed state and the narrow-screen drawer; NavTree renders the
+ * collapse icon in the tree's header row and reaches the behaviour through
+ * this context — the same `toggleLeft` the header button used to call. The
+ * value is `null` outside AppLayout, so a tree rendered on its own (unit
+ * tests, future standalone hosts) simply omits the icon.
+ */
+const SidebarToggleContext = createContext<(() => void) | null>(null);
+
+export function useSidebarToggle(): (() => void) | null {
+  return useContext(SidebarToggleContext);
 }
 
 function readStoredWidth(): number {
@@ -234,185 +250,196 @@ export function AppLayout({
   const leftOpen = !isNarrow || leftDrawerOpen;
   const sidebarClass = `app-sidebar${isNarrow ? ' is-drawer' : ''}${leftOpen ? ' is-open' : ''}`;
   const drawerOpen = isNarrow && leftDrawerOpen;
+  // Card H1 (spec 10 §11): the rail at the left edge replaces the old header
+  // button — while the tree is collapsed (wide) or the drawer is closed
+  // (narrow) it is the way back to the tree.
+  const showLeftRail = isNarrow ? !leftDrawerOpen : leftCollapsed;
   const avatarInitials = initialsOf(userName);
 
   return (
-    <div
-      className={shellClass}
-      style={{ '--layout-left-width': `${sidebarWidth}px` } as CSSProperties}
-    >
-      <header className="app-topbar">
-        <button
-          type="button"
-          className="app-topbar__icon"
-          aria-label={t('common:navToggle')}
-          aria-expanded={isNarrow ? leftDrawerOpen : !leftCollapsed}
-          onClick={toggleLeft}
-        >
-          ☰
-        </button>
-        <Link to={`/t/${tenantKey}`} className="app-topbar__home">
-          <Wordmark size="header" />
-        </Link>
-        {/* Page screen of 27.12.2026 (card F2): left toggle + wordmark, then
-            right-aligned search (320 px), tenant selector, theme toggle,
-            avatar; the right-panel toggle stays where spec 10 §10 keeps it. */}
-        <label className="topbar-search">
-          <IconSearch />
-          <input
-            ref={searchRef}
-            type="search"
-            aria-label={t('common:search')}
-            placeholder={t('common:searchPlaceholder', { tenant: tenantName })}
-          />
-          <kbd>⌘K</kbd>
-        </label>
-        <div className="app-topbar__group">
-          <TenantMenu
-            tenants={tenants}
-            currentKey={tenantKey}
-            open={openMenu === 'tenant'}
-            onOpen={() => setOpenMenu('tenant')}
-            onClose={() => setOpenMenu(null)}
-          />
-          {rightSidebar !== undefined && (
+    <SidebarToggleContext.Provider value={toggleLeft}>
+      <div
+        className={shellClass}
+        style={{ '--layout-left-width': `${sidebarWidth}px` } as CSSProperties}
+      >
+        <header className="app-topbar">
+          {/* Card H1 (spec 10 §11): no navigation toggle here any more — the
+              wordmark starts the header at the left edge; collapse and expand
+              live at the tree itself. */}
+          <Link to={`/t/${tenantKey}`} className="app-topbar__home">
+            <Wordmark size="header" />
+          </Link>
+          {/* Page screen of 27.12.2026 (card F2): wordmark on the left, then
+              right-aligned search (320 px), tenant selector, theme toggle,
+              avatar; the right-panel toggle stays where spec 10 §10 keeps it. */}
+          <label className="topbar-search">
+            <IconSearch />
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label={t('common:search')}
+              placeholder={t('common:searchPlaceholder', { tenant: tenantName })}
+            />
+            <kbd>⌘K</kbd>
+          </label>
+          <div className="app-topbar__group">
+            <TenantMenu
+              tenants={tenants}
+              currentKey={tenantKey}
+              open={openMenu === 'tenant'}
+              onOpen={() => setOpenMenu('tenant')}
+              onClose={() => setOpenMenu(null)}
+            />
+            {rightSidebar !== undefined && (
+              <button
+                type="button"
+                className="app-topbar__icon"
+                aria-label={t('common:rightPanelToggle')}
+                aria-expanded={!rightCollapsed}
+                onClick={toggleRight}
+              >
+                ⇥
+              </button>
+            )}
             <button
               type="button"
               className="app-topbar__icon"
-              aria-label={t('common:rightPanelToggle')}
-              aria-expanded={!rightCollapsed}
-              onClick={toggleRight}
+              aria-label={t('common:themeToggle')}
+              onClick={toggleTheme}
             >
-              ⇥
+              <IconMoon />
+            </button>
+            <div className="user-menu">
+              <button
+                ref={userMenu.buttonRef}
+                type="button"
+                className="app-topbar__avatar"
+                aria-label={userName}
+                aria-haspopup="menu"
+                aria-expanded={openMenu === 'user'}
+                onClick={() => setOpenMenu(openMenu === 'user' ? null : 'user')}
+                onKeyDown={userMenu.onButtonKeyDown}
+              >
+                {avatarInitials}
+              </button>
+              {openMenu === 'user' && (
+                <div
+                  ref={userMenu.panelRef}
+                  className="user-menu__panel"
+                  role="menu"
+                  onKeyDown={userMenu.onPanelKeyDown}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="user-menu__item"
+                    onClick={openSettings}
+                  >
+                    {t('settings:title')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="user-menu__item"
+                    onClick={openHelp}
+                  >
+                    <span className="user-menu__icon" aria-hidden="true">
+                      <IconHelp />
+                    </span>
+                    {t('help:nav')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="user-menu__item"
+                    onClick={signOut}
+                    disabled={logout.isPending}
+                  >
+                    {t('common:logout')}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <div className="app-body" ref={bodyRef}>
+          {showLeftRail && (
+            <button
+              type="button"
+              className="app-left-rail"
+              aria-label={t('common:expandTree')}
+              title={t('common:expandTree')}
+              onClick={toggleLeft}
+            >
+              <IconPanelExpand />
             </button>
           )}
-          <button
-            type="button"
-            className="app-topbar__icon"
-            aria-label={t('common:themeToggle')}
-            onClick={toggleTheme}
+          <nav
+            className={sidebarClass}
+            aria-label={t('common:navLabel')}
+            inert={isNarrow && !leftDrawerOpen}
           >
-            <IconMoon />
-          </button>
-          <div className="user-menu">
-            <button
-              ref={userMenu.buttonRef}
-              type="button"
-              className="app-topbar__avatar"
-              aria-label={userName}
-              aria-haspopup="menu"
-              aria-expanded={openMenu === 'user'}
-              onClick={() => setOpenMenu(openMenu === 'user' ? null : 'user')}
-              onKeyDown={userMenu.onButtonKeyDown}
-            >
-              {avatarInitials}
-            </button>
-            {openMenu === 'user' && (
-              <div
-                ref={userMenu.panelRef}
-                className="user-menu__panel"
-                role="menu"
-                onKeyDown={userMenu.onPanelKeyDown}
+            {isNarrow && (
+              <button
+                type="button"
+                className="app-drawer__close"
+                aria-label={t('common:closePanel')}
+                onClick={() => setLeftDrawerOpen(false)}
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="user-menu__item"
-                  onClick={openSettings}
-                >
-                  {t('settings:title')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="user-menu__item"
-                  onClick={openHelp}
-                >
-                  <span className="user-menu__icon" aria-hidden="true">
-                    <IconHelp />
-                  </span>
-                  {t('help:nav')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="user-menu__item"
-                  onClick={signOut}
-                  disabled={logout.isPending}
-                >
-                  {t('common:logout')}
-                </button>
-              </div>
+                ✕
+              </button>
             )}
-          </div>
-        </div>
-      </header>
-
-      <div className="app-body" ref={bodyRef}>
-        <nav
-          className={sidebarClass}
-          aria-label={t('common:navLabel')}
-          inert={isNarrow && !leftDrawerOpen}
-        >
-          {isNarrow && (
+            {sidebar}
+          </nav>
+          {!isNarrow && !leftCollapsed && (
+            <div
+              className="app-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('common:resizeSidebar')}
+              aria-valuemin={MIN_SIDEBAR_WIDTH}
+              aria-valuemax={MAX_SIDEBAR_WIDTH}
+              aria-valuenow={sidebarWidth}
+              tabIndex={0}
+              onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onKeyDown={onResizerKeyDown}
+            />
+          )}
+          <main className="app-main">
+            {breadcrumbs !== undefined && (
+              <nav className="app-breadcrumbs" aria-label={t('common:breadcrumbs')}>
+                {breadcrumbs}
+              </nav>
+            )}
+            {pageHeader !== undefined && <div className="app-page-header">{pageHeader}</div>}
+            <div className="app-content">{children}</div>
+          </main>
+          {rightSidebar !== undefined && (
+            <aside
+              className={`app-rightbar${rightSidebarClassName !== undefined ? ` ${rightSidebarClassName}` : ''}`}
+              aria-label={t('common:sidePanelLabel')}
+            >
+              {rightSidebar}
+            </aside>
+          )}
+          {drawerOpen && (
             <button
               type="button"
-              className="app-drawer__close"
+              className="app-scrim"
               aria-label={t('common:closePanel')}
               onClick={() => setLeftDrawerOpen(false)}
-            >
-              ✕
-            </button>
+            />
           )}
-          {sidebar}
-        </nav>
-        {!isNarrow && !leftCollapsed && (
-          <div
-            className="app-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t('common:resizeSidebar')}
-            aria-valuemin={MIN_SIDEBAR_WIDTH}
-            aria-valuemax={MAX_SIDEBAR_WIDTH}
-            aria-valuenow={sidebarWidth}
-            tabIndex={0}
-            onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onKeyDown={onResizerKeyDown}
-          />
-        )}
-        <main className="app-main">
-          {breadcrumbs !== undefined && (
-            <nav className="app-breadcrumbs" aria-label={t('common:breadcrumbs')}>
-              {breadcrumbs}
-            </nav>
-          )}
-          {pageHeader !== undefined && <div className="app-page-header">{pageHeader}</div>}
-          <div className="app-content">{children}</div>
-        </main>
-        {rightSidebar !== undefined && (
-          <aside
-            className={`app-rightbar${rightSidebarClassName !== undefined ? ` ${rightSidebarClassName}` : ''}`}
-            aria-label={t('common:sidePanelLabel')}
-          >
-            {rightSidebar}
-          </aside>
-        )}
-        {drawerOpen && (
-          <button
-            type="button"
-            className="app-scrim"
-            aria-label={t('common:closePanel')}
-            onClick={() => setLeftDrawerOpen(false)}
-          />
-        )}
-      </div>
+        </div>
 
-      <div className="app-footer">
-        <Footer />
+        <div className="app-footer">
+          <Footer />
+        </div>
       </div>
-    </div>
+    </SidebarToggleContext.Provider>
   );
 }

@@ -96,6 +96,30 @@ export function IconChevronDown() {
   );
 }
 
+/** Card H1 (spec 10 §11): collapse the left tree — panel outline with its
+ * divider on the left and a left-pointing chevron in the panel body. */
+export function IconPanelCollapse() {
+  return (
+    <Svg>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="m16 9.5-2.5 2.5 2.5 2.5" />
+    </Svg>
+  );
+}
+
+/** Card H1 (spec 10 §11): expand the collapsed tree again — same panel with
+ * a right-pointing chevron. */
+export function IconPanelExpand() {
+  return (
+    <Svg>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="m13 9.5 2.5 2.5-2.5 2.5" />
+    </Svg>
+  );
+}
+
 /** Magnifier for the header search field (Page.dc.html / Overview.dc.html). */
 export function IconSearch() {
   return (

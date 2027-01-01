@@ -343,6 +343,27 @@ button.tenant-select__trigger:hover {
   display: none;
 }
 
+/* Card H1 (spec 10 §11): collapsed tree = 24 px strip at the left edge.
+   The whole strip is the expand button (click anywhere opens the tree or,
+   on narrow screens, the drawer); the content uses the freed width. */
+.app-left-rail {
+  align-items: flex-start;
+  background: var(--side);
+  border: 0;
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  flex: 0 0 24px;
+  justify-content: center;
+  padding: 18px 0 0;
+}
+
+.app-left-rail:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
 /* Center column */
 .app-main {
   display: flex;

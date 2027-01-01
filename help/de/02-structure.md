@@ -12,7 +12,7 @@ Wenn Vaults für den Tenant aktiviert sind, teilt sich der Baum in zwei einklapp
 
 ## Der Navigationsbaum
 
-Der Baum ist auf jeder Seite Deines Mandanten sichtbar. Zeilen klappen auf und zu, und der Baum merkt sich, was Du geöffnet hattest. Die aktuelle Zeile ist hervorgehoben und wird sichtbar scrollt.
+Der Baum ist auf jeder Seite Deines Mandanten sichtbar. Zeilen klappen auf und zu, und der Baum merkt sich, was Du geöffnet hattest. Die aktuelle Zeile ist hervorgehoben und wird sichtbar scrollt. Das Symbol am rechten Rand des Baumkopfs blendet den ganzen Baum aus; dann steht ein schmaler Streifen mit einem Aufklapp-Symbol am linken Rand, und ein Klick irgendwo darauf bringt den Baum zurück. Auf kleinen Bildschirmen öffnet der Streifen den Baum als Overlay, und dasselbe Symbol schliesst ihn wieder.
 
 ## Etwas erstellen
 
