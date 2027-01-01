@@ -135,8 +135,9 @@ row id, protection flag, current version, content hash and the version list,
 and one `.vault.json` per vault with the folder tree and the vault's role
 grants. The mirror is declared and checksummed in `files[]` like every other
 entry but is **never read back**: restore uses the NDJSON files exclusively.
-Node names that cannot be mirrored safely (path separators, `..`, control
-characters) make the export fail — the mirror never silently drops a file.
+Node names that cannot be mirrored safely (empty names, `.` or `..`, the
+path separators `/` and `\`, control characters) make the export fail — the
+mirror never silently drops a file.
 
 **Never exported** (and never deleted by a restore): `sessions`, `api_tokens`,
 `oauth_*`, `invitations`, `page_collab_state` (Yjs live state), `import_jobs`,

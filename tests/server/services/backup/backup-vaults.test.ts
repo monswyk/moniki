@@ -106,7 +106,6 @@ function ctxFor(user: Partial<ServiceContext['user']>, tenantId?: string): Servi
  * attachment node with real stored bytes, versions, a non-resolving link and
  * an admin plus a reader grant. */
 async function createVaultFixture(tenantId: string, id: VaultIds): Promise<void> {
-  const s = scoped(handle.db, tenantId);
   await handle.db
     .insertInto('vaults')
     .values({
@@ -417,6 +416,13 @@ async function readEntry(zipPath: string, name: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** Re-reads a stored object through the same adapter the export uses. */
+async function readStorage(key: string): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of worldStorage.get(key)) chunks.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks);
+}
+
 async function manifestOf(zipPath: string): Promise<Record<string, any>> {
   return JSON.parse((await readEntry(zipPath, 'manifest.json')).toString('utf8'));
 }
@@ -545,6 +551,54 @@ describe('vault scope export (card V11 task 1 and 2)', () => {
     );
     await rm(archive, { force: true });
   }, 30_000);
+
+  it('an unmirrortable node name fails the export instead of dropping the file', async () => {
+    // Spec 11 section 3.1 + spec 13 §2: empty names, path separators and
+    // control characters are corruption rows — the export refuses rather
+    // than write a ZIP entry no extractor can place on disk.
+    const badId = randomUUID();
+    const s = scoped(handle.db, world.t1);
+    await handle.db
+      .insertInto('vault_nodes')
+      .values({
+        id: badId,
+        tenant_id: world.t1,
+        vault_id: vault.v1,
+        parent_id: null,
+        kind: 'file',
+        name: 'bad\u0007name.md',
+        name_key: 'bad\u0007name.md',
+        protected: false,
+        content: 'x',
+        content_hash: createHash('sha256').update('x', 'utf8').digest('hex'),
+        version: 1,
+        position: 5120,
+        created_at: T0,
+        updated_at: T0,
+        created_by: world.u1,
+        updated_by: null,
+      })
+      .execute();
+    try {
+      let validation: { issues?: { path: string; message: string }[] } | null = null;
+      try {
+        await exportArchive(vaultAdminCtx, 'vault', vault.v1, 'vault-bad-name');
+      } catch (error) {
+        validation = error as { issues?: { path: string; message: string }[] };
+      }
+      expect(validation).not.toBeNull();
+      const issue = validation!.issues?.find((i) => i.path === 'vault.name');
+      expect(issue?.message).toMatch(/cannot be mirrored/i);
+      // The control character reaches the message escaped, not raw.
+      expect(issue?.message).toContain('"bad\\u0007name.md"');
+    } finally {
+      await s.deleteFrom('vault_nodes').where('id', '=', badId).execute();
+    }
+    // Clean row again — the very next export succeeds.
+    const archive = await exportArchive(vaultAdminCtx, 'vault', vault.v1, 'vault-name-fixed');
+    expect((await manifestOf(archive)).entities.vault_nodes).toBe(6);
+    await rm(archive, { force: true });
+  }, 30_000);
 });
 
 describe('vault round trip (card V11 task 4)', () => {
@@ -628,6 +682,58 @@ describe('tenant scope carries vaults (card V11 task 1 and 5)', () => {
   }, 30_000);
 });
 
+describe('instance scope carries vaults (card V11 task 1)', () => {
+  it('restores vaults byte for byte through an instance round trip', async () => {
+    // The card's TESTS line demands the instance round trip with vaults in
+    // it: manifest pins, the readable `.md` inside the archive, a full wreck
+    // of the vault, and the fingerprint plus storage bytes back afterwards.
+    const archive = await exportArchive(rootCtx, 'instance', undefined, 'instance-vaults');
+    const manifest = await manifestOf(archive);
+    expect(manifest.format_version).toBe(2);
+    expect(manifest.entities.vaults).toBe(1);
+    expect(manifest.entities.vault_nodes).toBe(6);
+    expect(manifest.entities.vault_file_versions).toBe(2);
+    const prefix = vaultFilesPrefix(world.t1, 'team');
+    const md = await readEntry(archive, `${prefix}docs/notes.md`);
+    expect(md.equals(Buffer.from(NOTES_MD, 'utf8'))).toBe(true);
+
+    const before = await vaultFingerprint();
+    const storageKey = `${world.t1}/${vault.att.slice(0, 2)}/${vault.att}-diagram.png`;
+    const s = scoped(handle.db, world.t1);
+    await s.deleteFrom('vault_file_versions').execute();
+    await s.deleteFrom('vault_links').execute();
+    await s.deleteFrom('vault_nodes').where('vault_id', '=', vault.v1).execute();
+    await s.deleteFrom('vaults').where('id', '=', vault.v1).execute();
+    await s.deleteFrom('permissions').where('object_type', '=', 'vault').execute();
+    await worldStorage.delete(storageKey);
+    // A page change proves the instance restore really ran.
+    await s
+      .updateTable('pages')
+      .set({ title: 'verändert nach Instance-Restore' })
+      .where('id', '=', world.p1)
+      .execute();
+    const job = await restoreScope(rootCtx, archive, 'instance', undefined, 'instance');
+    const counts = JSON.parse(job.counts_json!) as Record<string, number>;
+    expect(counts.vaults).toBe(1);
+    expect(counts.vault_nodes).toBe(6);
+    expect(counts.vault_file_versions).toBe(2);
+    expect(await vaultFingerprint()).toBe(before);
+    const row = await s
+      .selectFrom('vault_nodes')
+      .select(['content', 'version'])
+      .where('id', '=', vault.notes)
+      .executeTakeFirstOrThrow();
+    expect(row.content).toBe(NOTES_MD); // byte for byte, CRLF included
+    expect(row.version).toBe(2);
+    // The attachment bytes come back into object storage, byte for byte.
+    const restored = await readStorage(storageKey);
+    expect(restored.equals(ATTACHMENT_A1_BYTES)).toBe(true);
+    // The tenant switch rides the instance archive as well.
+    expect(await switchOf(world.t1)).toBe(true);
+    await rm(archive, { force: true });
+  }, 90_000);
+});
+
 describe('archives of the previous format (card V11 task 3)', () => {
   it('a version 1 archive without vault data restores and never deletes vaults', async () => {
     // A v1-shaped archive exported before the vault existed would replace the
@@ -686,6 +792,49 @@ describe('rights and the vaults switch (card V11 task 5 and 6)', () => {
 
   it('a vault admin may not export the tenant scope', async () => {
     await expect(resolveBackupScope(vaultAdminCtx, 'tenant', world.t1)).rejects.toThrow(/tenant/i);
+  });
+
+  it('the vault scope export gate needs the admin role on that vault', async () => {
+    // Card task 6 on the export side, through the real gate in
+    // resolveBackupScope: the vault admin exports their own vault, a reader
+    // and a stranger are refused, a foreign tenant's vault is invisible.
+    const archive = await exportArchive(vaultAdminCtx, 'vault', vault.v1, 'vault-admin-gate');
+    const manifest = await manifestOf(archive);
+    expect(manifest.scope).toMatchObject({ type: 'vault', id: vault.v1 });
+    expect(manifest.entities.vaults).toBe(1);
+    await rm(archive, { force: true });
+
+    const readerCtx = ctxFor(
+      { id: world.u4, email: 'reader@acme.example', tenantRole: 'user' },
+      world.t1,
+    );
+    const strangerCtx = ctxFor(
+      { id: world.u6, email: 'stranger@acme.example', tenantRole: 'user' },
+      world.t1,
+    );
+    await expect(resolveBackupScope(readerCtx, 'vault', vault.v1)).rejects.toThrow(/admin role/i);
+    await expect(resolveBackupScope(strangerCtx, 'vault', vault.v1)).rejects.toThrow(/admin role/i);
+
+    const foreign = randomUUID();
+    await handle.db
+      .insertInto('vaults')
+      .values({
+        id: foreign,
+        tenant_id: world.t2,
+        key: 'globex',
+        name: 'Globex Vault',
+        position: 1024,
+        created_at: T0,
+        updated_at: T0,
+        created_by: world.u3,
+        updated_by: null,
+      })
+      .execute();
+    try {
+      await expect(resolveBackupScope(adminCtx, 'vault', foreign)).rejects.toThrow(/not found/i);
+    } finally {
+      await handle.db.deleteFrom('vaults').where('id', '=', foreign).execute();
+    }
   });
 
   it('export and restore work while the tenant has vaults switched off', async () => {

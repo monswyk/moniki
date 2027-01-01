@@ -468,6 +468,11 @@ export async function writeBackupArchiveFile(
 ): Promise<BackupManifest> {
   await mkdir(dirname(filePath), { recursive: true });
   const out = createWriteStream(filePath);
+  // A destroyed write stream emits 'error'; with no listener that lands as an
+  // uncaught exception instead of letting the catch below finish its close
+  // await (card V11 review round 1: the first test with a failing export
+  // deadlocked the call). The generator's own error is the one rethrown.
+  out.on('error', () => {});
   const failWrites = (err: unknown): void => {
     if (!out.destroyed) {
       out.destroy(err as Error);
@@ -563,12 +568,35 @@ function mirrorBoolean(value: unknown): boolean {
   return value === true || value === 1;
 }
 
+/** C0 controls and DEL — forbidden in node names by spec 13 §2. Written as a
+ * code-point scan so no control-character regex literal enters the source. */
+function hasControlCharacter(name: string): boolean {
+  for (const char of name) {
+    const code = char.codePointAt(0)!;
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function mirrorSegment(name: string): string {
-  // Node names may not contain '/' or be dot-names (spec 13 §2) — a violating
-  // row is corruption and must not smuggle a traversal path into the ZIP.
-  if (name === '.' || name === '..' || name.includes('/')) {
+  // Spec 13 §2 forbids empty names, dot-names, '/', '\' and control
+  // characters outright — a violating row is corruption and must not smuggle
+  // a traversal or unloadable path into the ZIP. Spec 11 section 3.1: such a
+  // name fails the export; the mirror never silently drops a file.
+  if (
+    name === '' ||
+    name === '.' ||
+    name === '..' ||
+    name.includes('/') ||
+    name.includes('\\') ||
+    hasControlCharacter(name)
+  ) {
     throw new ValidationError([
-      { path: 'vault.name', message: `Vault node name "${name}" cannot be mirrored into the ZIP` },
+      {
+        path: 'vault.name',
+        // JSON.stringify keeps control characters escaped in the message.
+        message: `Vault node name ${JSON.stringify(name)} cannot be mirrored into the ZIP`,
+      },
     ]);
   }
   return name;
