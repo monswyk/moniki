@@ -259,8 +259,8 @@ Details: [`help/en/04-moving-objects.md`](help/en/04-moving-objects.md).
 
 Edits stay a **Draft** until you publish them — readers with read-only access see only
 the published version. Use the publish control in the page bar (it reads **Draft**, then
-**Published**); after a change it becomes **Publish changes**. **Unpublish** hides the
-page from readers again. Details: [`help/en/06-versions-publish.md`](help/en/06-versions-publish.md).
+**Published**); after a change it becomes **Publish changes**. Clicking the
+**Published** switch again hides the page from readers. Details: [`help/en/06-versions-publish.md`](help/en/06-versions-publish.md).
 
 ## Versions
 
@@ -290,11 +290,14 @@ Details: [`help/en/05-diagrams-voice.md`](help/en/05-diagrams-voice.md).
 
 ## Users, groups and permissions
 
-Settings → **Users**, **Groups** and **Permissions**. Create users and invite them,
-collect users in groups, and grant a role (reader, editor, admin) to any user or group on
-any level — the effective role of a node is inherited from its parents unless you grant
-explicitly. A book can be marked public so signed-out visitors read its published pages.
-Details: [`help/en/02-structure.md`](help/en/02-structure.md).
+Settings → **Users and groups**: the **Users** tab invites people (**Invite user**, as
+**Member** or **Tenant admin**), the **Groups** tab collects them in groups (**Create
+group**). Object roles (reader, editor, admin): in the web UI you grant them on vaults via
+**Manage access** (Settings → Vaults); grants for spaces, projects and books (chapters and
+pages inherit from their book) go through the API or the MCP tools `list_permissions`,
+`set_permission` and `remove_permission`. The effective role of a node is the most specific
+grant on its path. Marking a book public (`is_public`, books API) lets signed-out visitors
+read its published pages. Details: [`help/en/10-api-mcp.md`](help/en/10-api-mcp.md).
 
 ## Vaults: the wiki for your AI agents
 
@@ -302,8 +305,9 @@ Turn vaults on per tenant in **Settings → Vaults** (tenant admins only). From 
 
 - **New vault** creates an empty vault; **Import folder** fills one from a ZIP export or
   a browser-picked folder (an Obsidian vault works directly). A check pass first lists
-  name clashes and broken links, then a **skip / replace / keep both** choice imports.
-  **Export** writes the vault back to a ZIP.
+  name clashes and broken links; you then choose what happens to existing files —
+  **Keep both**, **Replace them** or **Keep the existing ones** — and the import runs as
+  a job with progress. **Export** writes the vault back to a ZIP.
 - **Edit files like pages**: click a file in the VAULTS area and write; autosave keeps
   the Markdown byte-identical where you changed nothing. **View Markdown** shows the
   stored source. Frontmatter shows as properties, `[[` links suggest files, pasted images
