@@ -1174,3 +1174,9 @@ no objects in schema `public` — only the harness-managed
 - i18n: new `common:collapseTree`/`common:expandTree`, `common:navToggle` removed (check-i18n fails unused keys); the add-ons have no common.json, so en-only.
 - Spec: docs/spec/10-lightweight-ux.md §11 states the new position (overrides the §9 header summary); help/en + help/de 02-structure describe the rail (rule w); README never mentioned the toggle.
 - Tests: layout.test.tsx covers collapse via a context probe, the rail and persistence (9/9); new e2e tests/e2e/tree-collapse-h1.test.ts (Chromium 1440x900 and 390x844: collapse via tree icon, expand via rail, reload keeps state, drawer opens/closes at small viewport, screenshots); vault-tree-v7 openDrawer now clicks the rail. Version 0.2.44.
+
+## 2027-01-01 - Moniki R1: set version to 0.9.0 (card t_9c81e467)
+
+- 0.9.0 – version set to 0.9.0 (release candidate line). Minor jump in place of the usual patch bump of rule o, as the card instructs: `package.json` + `package-lock.json` via `npm version 0.9.0 --no-git-tag-version`.
+- Grep for the old version found no other pins: `compose.yaml` uses `ghcr.io/monswyk/moniki:${MONIKI_VERSION:-latest}`, the Unraid template carries no version. Footer, `/healthz` and MCP `serverInfo` read the package version through `src/server/version.ts` and report 0.9.0 (healthz/mcp/footer tests assert it dynamically against `package.json`).
+- No tag created — v0.9.0 is set by Torsten only (rule v). Open points: none.
